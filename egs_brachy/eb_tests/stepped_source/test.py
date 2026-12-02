@@ -5,19 +5,16 @@ with variable activity) with previous calculations made when egs_brachy was in
 a known good state.
 
 """
-import math
 import os
-import re
 
-from eb_tests.utils import (compare_3ddose_files, doses_approx_equal,
-                            extract_all_doses, read3ddose)
+from eb_tests.utils import read3ddose
 
 EGSINP = "stepped.egsinp"
 TIME_LIMIT_S_PER_MHZ = 1000/2993. # s / MHz
 NCOMPARE = 20
 
 def get_n_highest_dose_pairs(dose1, dose2, n=NCOMPARE):
-    return sorted(zip(dose1, dose2))[-NCOMPARE:]
+    return sorted(zip(dose1, dose2))[-n:]
 
 def compare_results(egslst, inp_name):
 
@@ -30,6 +27,6 @@ def compare_results(egslst, inp_name):
 
     doses_close = max(dose_diff) < 0.01
 
-    rd, gs =  list(zip(*dose_pairs))
+    gs, rd = list(zip(*dose_pairs))
     return doses_close, rd, gs
 

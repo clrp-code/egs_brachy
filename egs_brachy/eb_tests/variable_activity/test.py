@@ -5,12 +5,9 @@ calculations from when egs_brachy was in a known good state.
 
 """
 
-import math
 import os
-import re
 
-from eb_tests.utils import (doses_approx_equal, extract_all_doses, read3ddose,
-                            values_close)
+from eb_tests.utils import read3ddose, values_close
 
 EGSINP = "variable.egsinp"
 TIME_LIMIT_S_PER_MHZ = 100/2993. # s / MHz

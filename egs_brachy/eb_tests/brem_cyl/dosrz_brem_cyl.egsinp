@@ -8,6 +8,15 @@ TITLE= brem target
 # dose in the z = 0.05cm voxel scored by egs_brachy will be
 # significantly underestimated due to electrons passing through
 # the target and being deposited in the first scoring voxel
+#
+# The media are not in the PEGS4 data files distributed with EGSnrc so
+# this input is meant to be run in pegsless mode (i.e. without the -p
+# option) using the egs_brachy material data file:
+#
+#     dosrznrc -i dosrz_brem_cyl
+#
+# Before running, replace /path/to in the media definition block at the end
+# of this file with the full path to your egs_brachy directory.
 
 ##########################
 :start I/O control:
@@ -134,3 +143,15 @@ PLOT PLANAR REGION IZ= 1
 :stop plot control:
 #########################
 
+##########################
+:start media definition:
+
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+
+    material data file = /path/to/egs_brachy/lib/media/material.dat
+
+:stop media definition:
+#########################
