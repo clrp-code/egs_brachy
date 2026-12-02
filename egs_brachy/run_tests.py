@@ -211,8 +211,10 @@ def run_all_tests():
     pass_count = 0
     warn_count = 0
 
-    pass_count += check_material_dat_duplicates()
-    pass_count += check_muendat_duplicates()
+    # checks of the data files, counted as tests
+    data_checks = [check_material_dat_duplicates, check_muendat_duplicates]
+    for check in data_checks:
+        pass_count += check()
 
     all_tests = find_tests()
     orig_cwd = os.getcwd()
@@ -273,9 +275,10 @@ def run_all_tests():
         cleanup()
 
     print(("="*80))
-    print(("Tests finished %d/%d passed with %d warnings" % (pass_count, len(all_tests)+2, warn_count)))
+    n_tests = len(all_tests) + len(data_checks)
+    print(("Tests finished %d/%d passed with %d warnings" % (pass_count, n_tests, warn_count)))
 
-    return pass_count == len(all_tests)
+    return pass_count == n_tests
 
 
 if __name__ == "__main__":
