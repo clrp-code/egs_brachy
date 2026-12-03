@@ -13,13 +13,18 @@ TIME_LIMIT_S_PER_MHZ = 185/2993. # s / MHz
 # NOTE: all uncertainties in this file are relative uncertainties expressed as
 # fractions (0.01 == 1%), not percent.
 
+# The expected doses below were calculated with EGSnrc v2026 (EGSnrc_CLRP
+# updated to the v2026 release). They depend on the EGSnrc version: v2026
+# calculates the mean excitation energy of Ti10W90 with ESTAR (639.6 eV,
+# previously 722.7 eV), which lowers the dose in the first slab by 2%.
+
 # (dose, uncertainty) in the four water slabs calculated with dosrznrc using
 # dosrz_brem_cyl.egsinp (1E8 histories, pegsless mode)
 DOSRZ_NRC_DOSES = [
-    (3.0266E-13, 0.0001),
-    (1.0829E-16, 0.0024),
-    (6.074E-17, 0.0026),
-    (4.056E-17, 0.0026),
+    (2.9629E-13, 0.0001),
+    (1.0796E-16, 0.0024),
+    (6.056E-17, 0.0026),
+    (4.046E-17, 0.0026),
 ]
 
 # egs_brachy tracklength doses in the four water slabs as
@@ -27,10 +32,10 @@ DOSRZ_NRC_DOSES = [
 # The doses are the mean of 30 runs of brem_cyl.egsinp with different RNG
 # seeds.
 TLEN_DOSES = [
-    (3.727E-16, 0.0020, 0.0091),
-    (1.0863E-16, 0.0019, 0.0094),
-    (6.088E-17, 0.0017, 0.0096),
-    (4.070E-17, 0.0017, 0.0100),
+    (3.714E-16, 0.0020, 0.0092),
+    (1.0805E-16, 0.0022, 0.0094),
+    (6.046E-17, 0.0020, 0.0096),
+    (4.043E-17, 0.0021, 0.0100),
 ]
 
 # a dose passes if it is within N_SIGMA combined uncertainties (uncertainty
