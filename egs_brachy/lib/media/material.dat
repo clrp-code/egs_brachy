@@ -6,8 +6,10 @@
 #
 #    I-values: compounds, tissues and gases have an explicit
 #    "ivalue" (mean excitation energy, in MeV), calculated with
-#    the ICRU 37 rule for compounds. Alloys and mixtures of free
-#    elements have none and take the value EGSnrc calculates.
+#    the ICRU 37 rule for compounds. Liquid water (78 eV) and
+#    graphite (81 eV) have the ICRU 90 values. Pure elements,
+#    alloys and mixtures of free elements have none and take
+#    the value EGSnrc calculates.
 #    The values are written and checked by material_ivalues.py
 #    in this directory: read its header before adding a medium.
 #
@@ -22,7 +24,7 @@ medium = WATER_0.998
 rho = 0.998
 elements = H, O
 number of atoms = 2, 1
-ivalue = 75.32e-6
+ivalue = 78.0e-6
 bremsstrahlung correction = NRC
 
 
@@ -30,7 +32,7 @@ medium = WATER_1.000
 rho = 1.000
 elements = H, O
 number of atoms = 2, 1
-ivalue = 75.32e-6
+ivalue = 78.0e-6
 bremsstrahlung correction = NRC
 
 
@@ -67,83 +69,100 @@ bremsstrahlung correction = NRC
 #################################################
 
 medium = Ru
+rho = 12.41
+elements = RU
 bremsstrahlung correction = NRC
-density correction file = ruthenium
 
 
 medium = Ti
+rho = 4.54
+elements = TI
 bremsstrahlung correction = NRC
-density correction file = titanium
 
 
 medium = Ag
+rho = 10.5
+elements = AG
 bremsstrahlung correction = NRC
-density correction file = silver
 
 
 medium = W
+rho = 19.3
+elements = W
 bremsstrahlung correction = NRC
-density correction file = tungsten
 
 
 medium = I
+rho = 4.93
+elements = I
 bremsstrahlung correction = NRC
-density correction file = iodine
 
 
 medium = Pd
+rho = 12.02
+elements = PD
 bremsstrahlung correction = NRC
-density correction file = palladium
 
 
 medium = Al
+rho = 2.6989
+elements = AL
 bremsstrahlung correction = NRC
-density correction file = aluminum
 
 
 medium = Cu
+rho = 8.96
+elements = CU
 bremsstrahlung correction = NRC
-density correction file = copper
 
 
 medium = Pb
+rho = 11.35
+elements = PB
 bremsstrahlung correction = NRC
-density correction file = lead
 
 
 medium = Co
+rho = 8.9
+elements = CO
 bremsstrahlung correction = NRC
-density correction file = cobalt
 
 
 medium = Ar
+rho = 0.001662
+elements = AR
+gas pressure = 1.0
 bremsstrahlung correction = NRC
-density correction file = argon
 
 
 medium = Pt
+rho = 21.45
+elements = PT
 bremsstrahlung correction = NRC
-density correction file = platinum
 
 
 medium = Ir
+rho = 22.42
+elements = IR
 bremsstrahlung correction = NRC
-density correction file = iridium
 
 
 medium = Au
+rho = 19.32
+elements = AU
 bremsstrahlung correction = NRC
-density correction file = gold
 
 
 medium = Ni
+rho = 8.902
+elements = NI
 bremsstrahlung correction = NRC
-density correction file = nickel
 
 
 medium = Mo
+rho = 10.22
+elements = MO
 bremsstrahlung correction = NRC
-density correction file = molybdenum
 
 #################################################
 ##
@@ -180,8 +199,9 @@ bremsstrahlung correction = NRC
 
 
 medium = Yb169
+rho = 6.73
+elements = YB
 bremsstrahlung correction = NRC
-density correction file = ytterbium
 
 
 medium = C12H18NCl
@@ -424,8 +444,10 @@ bremsstrahlung correction = NRC
 
 
 medium = Graphite2.26
+rho = 2.265
+elements = C
+ivalue = 81.0e-6
 bremsstrahlung correction = NRC
-density correction file = carbon_graphite_2.265g_cm3
 
 
 medium = Ti44.4Ni55.6

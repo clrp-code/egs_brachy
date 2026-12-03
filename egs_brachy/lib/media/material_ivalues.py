@@ -16,8 +16,13 @@ material.dat therefore gives an explicit "ivalue" (in MeV) to every compound,
 tissue and gas, equal to the ICRU 37 value, and none to the alloys and
 mixtures listed in MIXTURES below, which take the v2026 value.
 
-A few media carry a tabulated I-value instead (TABULATED below): they used to
-be defined by a NIST density correction file and keep the value of that file.
+A few media carry a tabulated I-value instead (TABULATED below): liquid water
+and graphite have the ICRU Report 90 values, and nine media that used to be
+defined by a NIST density correction file keep the value of that file.
+
+Pure elements have no ivalue line: EGSnrc uses the same elemental I-values as
+the NIST density correction files, and it calculates the density-effect
+correction itself. No medium uses a density correction file any more.
 
 Usage
 -----
@@ -74,10 +79,17 @@ MIXTURES = {
     "Ti_grade2",
 }
 
-# Media whose I-value is a tabulated one, not the result of the rule: the value
-# of the NIST density correction file that defined the medium before (ICRU 37
-# and ICRU 44 data), in eV. The composition and density are from the same file.
+# Media whose I-value is a tabulated one, not the result of the rule, in eV.
 TABULATED = {
+    # ICRU Report 90: liquid water 78 eV (was 75 eV), graphite 81 eV (was 78 eV).
+    # For graphite, ICRU 90 also asks for the crystal density, 2.265 g/cm3, in
+    # the density-effect correction, which is the density of Graphite2.26.
+    "WATER_0.998": "78.0",
+    "WATER_1.000": "78.0",
+    "Graphite2.26": "81.0",
+    # The value of the NIST density correction file that defined the medium
+    # before (ICRU 37 and ICRU 44 data). The composition and density are from
+    # the same file.
     "AgI": "543.548",
     "PMMA": "74.0",
     "ADIPOSE2_WW86": "64.78",
@@ -175,7 +187,9 @@ def composition(medium):
     if "elements" not in k:
         return None
     zs = [atomic_number(s) for s in k["elements"].split(",") if s.strip()]
-    if "number of atoms" in k:
+    if len(zs) == 1:
+        atoms = [1.0]
+    elif "number of atoms" in k:
         atoms = [float(x) for x in k["number of atoms"].split(",") if x.strip()]
     elif "mass fractions" in k:
         fractions = [float(x) for x in k["mass fractions"].split(",") if x.strip()]
@@ -232,10 +246,13 @@ def ivalue_ev(medium):
 
 
 def expected_ivalue(medium):
-    """The I-value in eV a compound should have, as the text written in material.dat."""
+    """The I-value in eV a medium should state, as the text written in
+    material.dat, or None if it should have no ivalue line."""
     if medium["name"] in TABULATED:
         return TABULATED[medium["name"]]
-    return "%.2f" % i_compound(medium)
+    if kind(medium) == "compound":
+        return "%.2f" % i_compound(medium)
+    return None
 
 
 def format_ivalue(medium):
@@ -258,7 +275,9 @@ def check(path=MATERIAL_DAT):
             problems.append(str(e))
             continue
         given = ivalue_ev(m)
-        if k == "compound":
+        if m["name"] in TABULATED and given is None:
+            problems.append("%s has no ivalue; it should have '%s'" % (m["name"], format_ivalue(m)))
+        elif expected_ivalue(m) is not None:
             want = float(expected_ivalue(m))
             if given is None:
                 problems.append(
@@ -268,7 +287,7 @@ def check(path=MATERIAL_DAT):
                 )
             elif abs(given - want) > TOLERANCE_EV:
                 problems.append(
-                    "%s: ivalue is %.2f eV but its composition gives %.2f eV "
+                    "%s: ivalue is %.2f eV but should be %.2f eV "
                     "(run material_ivalues.py --write)" % (m["name"], given, want)
                 )
         elif given is not None:
@@ -277,12 +296,12 @@ def check(path=MATERIAL_DAT):
 
 
 def write(path=MATERIAL_DAT):
-    """Add or update the ivalue line of every compound. Returns the number of
-    lines added or changed."""
+    """Add or update the ivalue line of every compound and tabulated medium.
+    Returns the number of lines added or changed."""
     media, lines = parse_material_dat(path)
     edits = []  # (line number, replace?, text)
     for m in media:
-        if kind(m) != "compound":
+        if expected_ivalue(m) is None:
             continue
         text = format_ivalue(m)
         if "ivalue" in m["lines"]:
@@ -290,7 +309,7 @@ def write(path=MATERIAL_DAT):
             if lines[n].strip() != text:
                 edits.append((n, True, text))
         else:
-            after = m["lines"].get("number of atoms", m["lines"].get("mass fractions"))
+            after = m["lines"].get("number of atoms", m["lines"].get("mass fractions", m["lines"]["elements"]))
             edits.append((after + 1, False, text))
     for n, replace, text in sorted(edits, reverse=True):
         if replace:
@@ -310,7 +329,7 @@ def listing(path=MATERIAL_DAT):
         k = kind(m)
         if k == "density file":
             out.append("%-28s %-12s (from %s)" % (m["name"], k, m["keys"]["density correction file"]))
-        elif k == "compound":
+        elif expected_ivalue(m) is not None:
             source = "tabulated" if m["name"] in TABULATED else "ICRU 37 rule"
             out.append("%-28s %-12s %8.2f eV (ivalue, %s)" % (m["name"], k, float(expected_ivalue(m)), source))
         else:
