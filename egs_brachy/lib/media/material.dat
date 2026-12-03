@@ -193,8 +193,11 @@ bremsstrahlung correction = NRC
 
 
 medium = AgI
+rho = 5.68
+elements = AG, I
+mass fractions = 0.459458, 0.540542
+ivalue = 543.548e-6
 bremsstrahlung correction = NRC
-density correction file = silveriodide
 
 
 medium = ADV_PD_POLY
@@ -538,8 +541,11 @@ bremsstrahlung correction = NRC
 #################################################
 
 medium = PMMA
+rho = 1.19
+elements = H, C, O
+mass fractions = 0.080538, 0.599848, 0.319614
+ivalue = 74.0e-6
 bremsstrahlung correction = NRC
-density correction file = polymethylmethacrylate__lucite___perspex___plexiglas_
 
 
 medium = DENSIMET_D176
@@ -717,8 +723,11 @@ bremsstrahlung correction = NRC
 
 
 medium = ADIPOSE2_WW86
+rho = 0.95
+elements = H, C, N, O, NA, S, CL
+mass fractions = 0.114, 0.598, 0.007, 0.278, 0.001, 0.001, 0.001
+ivalue = 64.78e-6
 bremsstrahlung correction = NRC
-density correction file = adiposetissue_icru_1986
 
 
 medium = ADIPOSE3_WW86
@@ -738,8 +747,11 @@ bremsstrahlung correction = NRC
 
 
 medium = CORTICAL_BONE_WW86
+rho = 1.92
+elements = H, C, N, O, NA, MG, P, S, CA
+mass fractions = 0.034, 0.155, 0.042, 0.435, 0.001, 0.002, 0.103, 0.003, 0.225
+ivalue = 111.972e-6
 bremsstrahlung correction = NRC
-density correction file = bone_cortical_icru_1986
 
 
 medium = GLAND1_WW86
@@ -751,12 +763,18 @@ bremsstrahlung correction = NRC
 
 
 medium = GLAND2_WW86
+rho = 1.02
+elements = H, C, N, O, NA, P, S, CL
+mass fractions = 0.106, 0.332, 0.03, 0.527, 0.001, 0.001, 0.002, 0.001
+ivalue = 70.294e-6
 bremsstrahlung correction = NRC
-density correction file = breasttissue_icru_1986
 # WW98 is a typo of WW86
 medium = GLAND2_WW98
+rho = 1.02
+elements = H, C, N, O, NA, P, S, CL
+mass fractions = 0.106, 0.332, 0.03, 0.527, 0.001, 0.001, 0.002, 0.001
+ivalue = 70.294e-6
 bremsstrahlung correction = NRC
-density correction file = breasttissue_icru_1986
 
 
 medium = GLAND3_WW86
@@ -768,8 +786,11 @@ bremsstrahlung correction = NRC
 
 
 medium = LUNG_BLOODFILLED_WW86
+rho = 0.26
+elements = H, C, N, O, NA, P, S, CL, K
+mass fractions = 0.103, 0.105, 0.031, 0.749, 0.002, 0.002, 0.003, 0.003, 0.002
+ivalue = 75.166e-6
 bremsstrahlung correction = NRC
-density correction file = lung_inflated_icru_1986
 
 
 medium = MUSCLE1_WW86
@@ -781,8 +802,11 @@ bremsstrahlung correction = NRC
 
 
 medium = MUSCLE2_WW86
+rho = 1.05
+elements = H, C, N, O, NA, P, S, CL, K
+mass fractions = 0.102, 0.143, 0.034, 0.71, 0.001, 0.002, 0.003, 0.001, 0.004
+ivalue = 74.621e-6
 bremsstrahlung correction = NRC
-density correction file = muscle_skeletal_icru_1986
 
 
 medium = MUSCLE3_WW86
@@ -836,8 +860,11 @@ bremsstrahlung correction = NRC
 
 
 medium = HEART_BLOODFILLED_WW86
+rho = 1.06
+elements = H, C, N, O, NA, P, S, CL, K, FE
+mass fractions = 0.103, 0.121, 0.032, 0.734, 0.001, 0.001, 0.002, 0.003, 0.002, 0.001
+ivalue = 74.811e-6
 bremsstrahlung correction = NRC
-density correction file = heart_blood-filled_icru_1986
 
 
 medium = SPONGIOSA_WW86

@@ -16,6 +16,9 @@ material.dat therefore gives an explicit "ivalue" (in MeV) to every compound,
 tissue and gas, equal to the ICRU 37 value, and none to the alloys and
 mixtures listed in MIXTURES below, which take the v2026 value.
 
+A few media carry a tabulated I-value instead (TABULATED below): they used to
+be defined by a NIST density correction file and keep the value of that file.
+
 Usage
 -----
     material_ivalues.py --check   compare material.dat with the rule (default)
@@ -69,6 +72,21 @@ MIXTURES = {
     "Ti44.4Ni55.6",
     "Ti6Al4V_ELI",
     "Ti_grade2",
+}
+
+# Media whose I-value is a tabulated one, not the result of the rule: the value
+# of the NIST density correction file that defined the medium before (ICRU 37
+# and ICRU 44 data), in eV. The composition and density are from the same file.
+TABULATED = {
+    "AgI": "543.548",
+    "PMMA": "74.0",
+    "ADIPOSE2_WW86": "64.78",
+    "CORTICAL_BONE_WW86": "111.972",
+    "GLAND2_WW86": "70.294",
+    "GLAND2_WW98": "70.294",
+    "LUNG_BLOODFILLED_WW86": "75.166",
+    "MUSCLE2_WW86": "74.621",
+    "HEART_BLOODFILLED_WW86": "74.811",
 }
 
 # Element symbols, elemental I-values (eV) and atomic weights, as in the PEGS4
@@ -213,8 +231,15 @@ def ivalue_ev(medium):
     return None if v is None else float(v) * 1e6
 
 
-def format_ivalue(i_ev):
-    return "ivalue = %.2fe-6" % i_ev
+def expected_ivalue(medium):
+    """The I-value in eV a compound should have, as the text written in material.dat."""
+    if medium["name"] in TABULATED:
+        return TABULATED[medium["name"]]
+    return "%.2f" % i_compound(medium)
+
+
+def format_ivalue(medium):
+    return "ivalue = %se-6" % expected_ivalue(medium)
 
 
 def check(path=MATERIAL_DAT):
@@ -224,6 +249,8 @@ def check(path=MATERIAL_DAT):
     problems = []
     for name in sorted(MIXTURES - names):
         problems.append("%s is listed in MIXTURES but is not in material.dat" % name)
+    for name in sorted(set(TABULATED) - names):
+        problems.append("%s is listed in TABULATED but is not in material.dat" % name)
     for m in media:
         try:
             k = kind(m)
@@ -232,12 +259,12 @@ def check(path=MATERIAL_DAT):
             continue
         given = ivalue_ev(m)
         if k == "compound":
-            want = i_compound(m)
+            want = float(expected_ivalue(m))
             if given is None:
                 problems.append(
                     "%s has no ivalue. If it is a compound or tissue add '%s' "
                     "(or run material_ivalues.py --write); if it is an alloy or a "
-                    "mixture of free elements add it to MIXTURES." % (m["name"], format_ivalue(want))
+                    "mixture of free elements add it to MIXTURES." % (m["name"], format_ivalue(m))
                 )
             elif abs(given - want) > TOLERANCE_EV:
                 problems.append(
@@ -257,7 +284,7 @@ def write(path=MATERIAL_DAT):
     for m in media:
         if kind(m) != "compound":
             continue
-        text = format_ivalue(i_compound(m))
+        text = format_ivalue(m)
         if "ivalue" in m["lines"]:
             n = m["lines"]["ivalue"]
             if lines[n].strip() != text:
@@ -284,7 +311,8 @@ def listing(path=MATERIAL_DAT):
         if k == "density file":
             out.append("%-28s %-12s (from %s)" % (m["name"], k, m["keys"]["density correction file"]))
         elif k == "compound":
-            out.append("%-28s %-12s %8.2f eV (ivalue)" % (m["name"], k, i_compound(m)))
+            source = "tabulated" if m["name"] in TABULATED else "ICRU 37 rule"
+            out.append("%-28s %-12s %8.2f eV (ivalue, %s)" % (m["name"], k, float(expected_ivalue(m)), source))
         else:
             out.append("%-28s %-12s calculated by EGSnrc" % (m["name"], k))
     return out
