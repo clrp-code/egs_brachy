@@ -1444,6 +1444,14 @@ egs\_view is available in [PIRS-898](https://nrc-cnrc.github.io/EGSnrc/doc/pirs8
 Instructions to generate and visualize particle tracks are available in the [Getting Started with EGSnrc
 guide](https://nrc-cnrc.github.io/EGSnrc/).
 
+egs\_view (EGSnrc v2026 and later) also has an input file editor with
+autocompletion, tooltips describing each input, and underlining of inputs it
+does not recognize. To use it with egs\_brachy, choose `egs_brachy` in the
+`Application` menu of the editor tab; the egs\_brachy input blocks are then
+known to the editor and `Insert example > Application Specific` inserts a
+template of them. Inputs inside the files of `include file` directives are not
+checked.
+
 
 \section runtests Test Suite
 

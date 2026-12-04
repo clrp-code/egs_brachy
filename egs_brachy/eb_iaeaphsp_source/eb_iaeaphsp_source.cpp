@@ -342,7 +342,42 @@ void EB_IAEASource::resetCounter() {
     count = 0;
 }
 
+static bool EB_IAEA_SOURCE_LOCAL inputSet = false;
+
 extern "C" {
+
+    /* input definitions for the egs_view input editor */
+    static void setInputs() {
+        inputSet = true;
+
+        setBaseSourceInputs(false, false);
+
+        srcBlockInput->getSingleInput("library")->setValues({"eb_iaeaphsp_source"});
+
+        // Format: name, isRequired, description, vector string of allowed values
+        srcBlockInput->addSingleInput("header file", true, "The path to the .IAEAheader file of a phase space scored by egs_brachy; the .IAEAphsp file must be in the same directory.");
+    }
+
+    EB_IAEA_SOURCE_EXPORT string getExample() {
+        string example;
+        example = {
+            R"(
+    # Example of eb_iaeaphsp_source
+    #:start source:
+        name = my_source
+        library = eb_iaeaphsp_source
+        header file = /path to some file.IAEAheader/
+    :stop source:
+)"};
+        return example;
+    }
+
+    EB_IAEA_SOURCE_EXPORT shared_ptr<EGS_BlockInput> getInputs() {
+        if (!inputSet) {
+            setInputs();
+        }
+        return srcBlockInput;
+    }
 
     EB_IAEA_SOURCE_EXPORT EGS_BaseSource *createSource(EGS_Input *input, EGS_ObjectFactory *f) {
         return createSourceTemplate<EB_IAEASource>(input,f,"iaea phsp source");

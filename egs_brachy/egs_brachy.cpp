@@ -54,6 +54,8 @@
 #include "egs_ausgab_object.h"
 #include "egs_rndm.h"
 #include "egs_run_control.h"
+#include "egs_shapes.h"
+#include "egs_input_struct.h"
 
 
 using namespace std;
@@ -2799,6 +2801,292 @@ int EB_UniformRunControl::finishSimulation() {
     }
     /*I am not a watcher job, do not combine results yet!*/
     return 0;
+}
+
+/* Input definitions for the egs_view input editor (autocompletion, tooltips
+ * and validation). egs_view loads the egs_brachy library and calls these when
+ * egs_brachy is selected in the editor's Application menu. Keep them in step
+ * with the inputs read above when adding or changing an input. */
+namespace {
+
+const vector<string> eb_yes_no = {"yes", "no"};
+const vector<string> eb_file_formats = {"text", "gzip"};
+
+/* the inputs common to the Monte Carlo volume calculations: the two volume
+ * correction blocks and the source overlap check */
+void addBoundingShapeInputs(shared_ptr<EGS_BlockInput> block) {
+    block->addSingleInput("density of random points (cm^-3)", false, "The number of random points per cm^3 of the bounding shape.");
+
+    auto shapePtr = block->addBlockInput("shape");
+    setShapeInputs(shapePtr);
+    shapePtr->addSingleInput("shape volume", false, "The volume of the bounding shape, in cm^3. If given, it is used instead of the volume calculated from the shape inputs; it is needed for shapes other than a box, a cylinder, a sphere or a spherical shell.");
+}
+
+void addVolumeCorrectionInputs(shared_ptr<EGS_BlockInput> block) {
+    block->addSingleInput("correction type", false, "What to do with the voxels that overlap other geometries: correct their volume, set their dose to zero, or nothing. Defaults to none.", {"none", "correct", "zero dose"});
+    addBoundingShapeInputs(block);
+    block->addSingleInput("total coverage threshold %", false, "A voxel covered by more than this percentage is treated as fully covered: its volume is set to zero and no dose is scored there. Given as a percentage, or as a fraction between 0 and 1. Defaults to 99.9.");
+
+    auto rngPtr = block->addBlockInput("rng definition");
+    auto typePtr = rngPtr->addSingleInput("type", false, "The random number generator used to sample points. Defaults to sobol for a box shape, ranmar otherwise.", {"sobol", "ranmar"});
+    rngPtr->addSingleInput("initial seed", false, "The initial seed of the Sobol sequence.")->addDependency(typePtr, "sobol");
+    rngPtr->addSingleInput("initial seeds", false, "The two initial seeds of the ranmar generator.")->addDependency(typePtr, "ranmar");
+}
+
+}
+
+extern "C" {
+
+    APP_EXPORT shared_ptr<EGS_InputStruct> getAppSpecificInputs() {
+        shared_ptr<EGS_InputStruct> appInput = make_shared<EGS_InputStruct>();
+        const string app = "egs_brachy";
+
+        // Run control: the inputs egs_brachy adds to the standard block
+        auto runPtr = appInput->addBlockInput("run control");
+        runPtr->setAppName(app);
+        runPtr->addSingleInput("egsdat file format", false, "Whether the egsdat file is written as text or gzipped. Defaults to text.", eb_file_formats);
+        runPtr->addSingleInput("interval wait time", false, "For parallel runs, the time in ms between checks for the completion of the other jobs. Defaults to 1000.");
+        runPtr->addSingleInput("number of intervals", false, "For parallel runs, the number of times to check for the completion of the other jobs. Defaults to 5.");
+        runPtr->addSingleInput("watcher jobs", false, "For parallel runs, the indices of the jobs that wait for the others and combine the results. Defaults to the last job.");
+        runPtr->addSingleInput("check jobs completed", false, "For parallel runs, whether a watcher job checks that the other jobs have completed before combining the results. Defaults to yes.", eb_yes_no);
+
+        // Run mode
+        auto modePtr = appInput->addBlockInput("run mode");
+        modePtr->setAppName(app);
+        modePtr->addSingleInput("run mode", false, "The type of simulation. superposition: only one source of the EGS_ASwitchedEnvelope simulation geometry is active for each history (TG-43 style superposition, no intersource attenuation). volume correction only: run the volume corrections, print the results and quit. Defaults to normal.", {"normal", "superposition", "volume correction only"});
+        modePtr->addSingleInput("single generator", false, "Whether all particles are initiated in the first source and moved to the other sources as they escape it. Defaults to yes; always enabled in some situations, e.g. with particle recycling.", eb_yes_no);
+
+        // Geometry definition: the inputs egs_brachy adds to the standard block
+        auto geomPtr = appInput->addBlockInput("geometry definition");
+        geomPtr->setAppName(app);
+        geomPtr->addSingleInput("source geometries", true, "The names of all the geometries that make up the source. A single name when the source is loaded with egs_glib, or the list of sub-geometries when it is defined inline.");
+        geomPtr->addSingleInput("phantom geometries", true, "The names of the geometries to score dose in. They must be of type EGS_XYZGeometry, EGS_RZGeometry or EGS_cSpheres.");
+        geomPtr->addSingleInput("source envelope geometry", false, "The name of the EGS_ASwitchedEnvelope geometry that contains the sources. Only required for the superposition run mode.");
+
+        // Volume correction
+        auto vcPtr = appInput->addBlockInput("volume correction");
+        vcPtr->setAppName(app);
+
+        auto srcVCPtr = vcPtr->addBlockInput("source volume correction");
+        addVolumeCorrectionInputs(srcVCPtr);
+
+        auto extraVCPtr = vcPtr->addBlockInput("extra volume correction");
+        addVolumeCorrectionInputs(extraVCPtr);
+
+        auto fileVCPtr = vcPtr->addBlockInput("volume correction from file");
+        fileVCPtr->addSingleInput("phantom file", true, "The name of a phantom followed by the path to a file of precomputed volumes for it (text or gzip). This input can be repeated.");
+
+        auto regVolPtr = vcPtr->addBlockInput("phantom region volumes");
+        regVolPtr->addSingleInput("phantom name", true, "The name of the phantom to set region volumes for.");
+        regVolPtr->addSingleInput("region numbers", true, "A list of region numbers of the phantom.");
+        regVolPtr->addSingleInput("region volumes", true, "The volume in cm^3 of each of the regions listed in 'region numbers'.");
+
+        // Source definition: the inputs egs_brachy adds to the standard block
+        auto srcPtr = appInput->addBlockInput("source definition");
+        srcPtr->setAppName(app);
+        srcPtr->addSingleInput("source weights", false, "A list of relative weights, one per source: relative activities, or relative dwell times in superposition run mode. Missing weights are set to 1.");
+
+        auto srcLocPtr = srcPtr->addBlockInput("transformations", true);
+        addTransformationBlock(srcLocPtr);
+
+        auto coordPtr = srcPtr->addBlockInput("source coordinate transform");
+        addTransformationBlock(coordPtr);
+
+        auto overlapPtr = srcPtr->addBlockInput("source overlap check");
+        overlapPtr->addSingleInput("check source overlaps", false, "Whether to check for overlapping sources before the simulation starts. Defaults to no.", eb_yes_no);
+        overlapPtr->addSingleInput("warning mode", false, "Whether overlapping sources stop the simulation (fatal) or only print a warning. Defaults to fatal.", {"fatal", "warning"});
+        overlapPtr->addSingleInput("excluded geometries", false, "The names of geometries to leave out of the overlap check.");
+        addBoundingShapeInputs(overlapPtr);
+
+        // Scoring options
+        auto scorePtr = appInput->addBlockInput("scoring options");
+        scorePtr->setAppName(app);
+        scorePtr->addSingleInput("muen file", false, "The path to the file with the mass energy absorption coefficients for the media that dose is scored in. Required for tracklength scoring.");
+        scorePtr->addSingleInput("muen for media", false, "A list of the media to load muen data for. Dose is set to zero in phantom media that have no muen data.");
+        scorePtr->addSingleInput("score tracklength dose", false, "Whether to score dose with a tracklength estimator (collision kerma). Defaults to yes.", eb_yes_no);
+        scorePtr->addSingleInput("score energy deposition", false, "Whether to score dose from the energy deposited in interactions. Defaults to no.", eb_yes_no);
+        scorePtr->addSingleInput("score scatter dose", false, "Whether to score primary and scatter dose separately (normalized to the total radiant energy). Only for single source simulations without recycling and with particles initiated inside the source. Defaults to no.", eb_yes_no);
+        scorePtr->addSingleInput("dose file format", false, "Whether the 3ddose files are written as text or gzipped. Defaults to text.", eb_file_formats);
+        scorePtr->addSingleInput("output egsphant files", false, "Whether to write an egsphant file for each phantom. Defaults to no.", eb_yes_no);
+        scorePtr->addSingleInput("egsphant file format", false, "Whether the egsphant files are written as text or gzipped. Defaults to text.", eb_file_formats);
+        scorePtr->addSingleInput("output voxel info files", false, "Whether to write a voxel info file for each phantom. Defaults to no.", eb_yes_no);
+        scorePtr->addSingleInput("voxel info file format", false, "Whether the voxel info files are written as text or gzipped. Defaults to text.", eb_file_formats);
+        scorePtr->addSingleInput("output volume correction files for phantoms", false, "The names of the phantoms to write a file of corrected region volumes for.");
+        scorePtr->addSingleInput("volume correction file format", false, "Whether the volume correction files are written as text or gzipped. Defaults to text.", eb_file_formats);
+        scorePtr->addSingleInput("record initial particle positions", false, "The number of initial particle positions to write to a .pinit file. Defaults to 0.");
+        scorePtr->addSingleInput("current result phantom region", false, "The phantom name and region number used for the result shown after each batch and for the statistical accuracy sought. Defaults to region 0 of the first phantom.");
+        scorePtr->addSingleInput("dose scaling factor", false, "A constant factor applied to all the dose files. Defaults to 1.");
+        scorePtr->addSingleInput("scale xcc", false, "A medium name and a factor to scale its elastic scattering cross sections by. This input can be repeated.");
+        scorePtr->addSingleInput("scale bc", false, "A medium name and a factor to scale its bc (multiple scattering) parameter by. This input can be repeated.");
+
+        auto muenMedPtr = scorePtr->addBlockInput("muen for medium");
+        muenMedPtr->addSingleInput("transport medium", true, "The name of a medium that particles are transported in.");
+        muenMedPtr->addSingleInput("scoring medium", true, "The name of the medium whose muen data is used to score dose in the transport medium (e.g. dose to water in tissue).");
+
+        auto specPtr = scorePtr->addBlockInput("spectrum scoring");
+        auto specTypePtr = specPtr->addSingleInput("type", false, "The type of spectrum to score. Defaults to surface count.", {"surface count", "energy weighted surface", "fluence in region", "energy fluence in region"});
+        specPtr->addSingleInput("particle type", false, "The type of particle to score. Defaults to photon.", {"photon", "electron", "positron"});
+        specPtr->addSingleInput("minimum energy", false, "The lower bound of the spectrum, in MeV. Defaults to 0.001.");
+        specPtr->addSingleInput("maximum energy", false, "The upper bound of the spectrum, in MeV. Defaults to the maximum energy of the source.");
+        specPtr->addSingleInput("number of bins", false, "The number of energy bins. Defaults to 100.");
+        auto specFmtPtr = specPtr->addSingleInput("output format", false, "The format of the spectrum file. Defaults to xmgr.", {"xmgr", "csv", "egsnrc"});
+        specPtr->addSingleInput("file extension", false, "A custom extension for the spectrum file.");
+        specPtr->addSingleInput("egsnrc format mode", false, "The mode of the egsnrc spectrum format.", {"0", "1", "2"})->addDependency(specFmtPtr, "egsnrc");
+        auto specGeomPtr = specPtr->addSingleInput("geometry", true, "The name of the geometry that contains the scoring region. It must not overlap other geometries.");
+        specGeomPtr->addDependency(specTypePtr, "fluence in region");
+        specGeomPtr->addDependency(specTypePtr, "energy fluence in region");
+        auto specRegPtr = specPtr->addSingleInput("scoring region", false, "The region of the geometry to score the fluence in. Defaults to 0.");
+        specRegPtr->addDependency(specTypePtr, "fluence in region");
+        specRegPtr->addDependency(specTypePtr, "energy fluence in region");
+
+        auto phspPtr = scorePtr->addBlockInput("phsp scoring");
+        phspPtr->addSingleInput("phsp output directory", false, "The directory the .IAEAheader and .IAEAphsp files are written to. Defaults to the current working directory.");
+        phspPtr->addSingleInput("access mode", false, "Whether to write a new phase space file or append to an existing one. Defaults to append.", {"append", "write"});
+        phspPtr->addSingleInput("kill after scoring", false, "Whether particles are discarded once they are scored, which speeds up phase space generation. Defaults to no.", eb_yes_no);
+        phspPtr->addSingleInput("print header", false, "Whether to print the IAEA header when the results are output. Defaults to no.", eb_yes_no);
+        phspPtr->addSingleInput("boundary step", false, "The distance in cm that a particle is moved along its direction before it is scored, so that it does not start on the source surface. Defaults to 1E-4.");
+
+        // Variance reduction
+        auto vrPtr = appInput->addBlockInput("variance reduction");
+        vrPtr->setAppName(app);
+        auto globalRRPtr = vrPtr->addSingleInput("global range rejection", false, "Whether to use range rejection outside of the sources. Defaults to yes.", eb_yes_no);
+        vrPtr->addSingleInput("global range rejection max energy", false, "The maximum total energy in MeV (including rest mass) of electrons that range rejection is applied to outside of the sources. At least 0.512; defaults to 2.511.")->addDependency(globalRRPtr, "yes");
+        auto sourceRRPtr = vrPtr->addSingleInput("source range rejection", false, "Whether to use range rejection inside the sources. Defaults to no.", eb_yes_no);
+        vrPtr->addSingleInput("source range rejection max energy", false, "The maximum total energy in MeV (including rest mass) of electrons that range rejection is applied to inside the sources. At least 0.512; defaults to 2.511.")->addDependency(sourceRRPtr, "yes");
+        vrPtr->addSingleInput("split brem photons", false, "The number of photons each bremsstrahlung photon is split into. Splitting is used if greater than 1.");
+        vrPtr->addSingleInput("bcse medium", false, "A medium name and an enhancement factor for bremsstrahlung cross section enhancement in that medium.");
+        vrPtr->addSingleInput("russian roulette", false, "Whether to play Russian roulette with charged particles, with a survival probability set by the brem splitting number and the BCSE factor. Defaults to no.", eb_yes_no);
+
+        auto recyclePtr = vrPtr->addBlockInput("particle recycling");
+        recyclePtr->addSingleInput("times to reuse recycled particles", true, "The number of times a particle escaping the source is reused at each source location.");
+        recyclePtr->addSingleInput("rotate recycled particles", false, "Whether each reused particle is rotated by a random angle about the z-axis. Enforced when particles are reused more than once. Defaults to no.", eb_yes_no);
+
+        // The editor looks up a nested block without a library by its title
+        // alone and finds the egs++ block of that title first, so the inputs
+        // that egs_brachy adds to these two blocks are added to the egs++ ones
+        auto rngPtr = appInput->addBlockInput("rng definition");
+        rngPtr->setAppName(app);
+        rngPtr->addSingleInput("initial seed", false, "The initial seed of the Sobol sequence (type = sobol), for the random points of volume corrections and region discovery.");
+
+        auto shapePtr = appInput->addBlockInput("shape");
+        shapePtr->setAppName(app);
+        shapePtr->addSingleInput("shape volume", false, "For the bounding shape of a volume correction: its volume in cm^3. If given, it is used instead of the volume calculated from the shape inputs.");
+
+        // Transport parameters: the inputs egs_brachy adds to the standard block
+        auto mcPtr = appInput->addBlockInput("MC transport parameter");
+        mcPtr->setAppName(app);
+        mcPtr->addSingleInput("Fluorescent Photon Cutoff", false, "Fluorescent photons with an energy at or below this value, in MeV, are discarded.");
+        mcPtr->addSingleInput("Source ECUT", false, "The electron cutoff energy in MeV (including rest mass) inside the sources. Defaults to Global ECUT.");
+        mcPtr->addSingleInput("Source PCUT", false, "The photon cutoff energy in MeV inside the sources. Defaults to Global PCUT.");
+
+        return appInput;
+    }
+
+    APP_EXPORT string getAppSpecificExample() {
+        string example;
+        example = {
+            R"(
+# The egs_brachy input blocks. Complete input files are in
+# $EGS_HOME/egs_brachy/lib/examples
+
+:start run mode:
+    run mode = normal # normal, superposition, volume correction only
+:stop run mode:
+
+:start geometry definition:
+
+    # the phantom that dose is scored in
+    :start geometry:
+        name = phantom
+        library = egs_glib
+        include file = $EGS_HOME/egs_brachy/lib/geometry/phantoms/2.0cmx2.0cmx2.0cm_1mm_xyz_water.geom
+    :stop geometry:
+
+    # the source
+    :start geometry:
+        name = seed
+        library = egs_glib
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/I125_LDR/OncoSeed_6711/OncoSeed_6711.geom
+    :stop geometry:
+
+    # the sources inscribed in the phantom
+    :start geometry:
+        name = phantom_and_seeds
+        library = egs_autoenvelope
+        base geometry = phantom
+
+        :start inscribed geometry:
+            inscribed geometry name = seed
+
+            :start transformations:
+                include file = $EGS_HOME/egs_brachy/lib/geometry/transformations/single_seed_at_origin
+            :stop transformations:
+
+            :start region discovery:
+                action = discover
+                density of random points (cm^-3) = 1E8
+                include file = $EGS_HOME/egs_brachy/lib/geometry/sources/I125_LDR/OncoSeed_6711/boundary.shape
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+    simulation geometry = phantom_and_seeds
+
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct # none, correct, zero dose
+        density of random points (cm^-3) = 1E8
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/I125_LDR/OncoSeed_6711/boundary.shape
+    :stop source volume correction:
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+        name = 6711
+        library = egs_isotropic_source
+        charge = 0
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/I125_LDR/OncoSeed_6711/OncoSeed_6711.shape
+
+        :start spectrum:
+            type = tabulated spectrum
+            spectrum file = $EGS_HOME/egs_brachy/lib/spectra/I125_NCRP_line.spectrum
+        :stop spectrum:
+    :stop source:
+
+    # one transformation per source, the same as for the inscribed geometry
+    :start transformations:
+        include file = $EGS_HOME/egs_brachy/lib/geometry/transformations/single_seed_at_origin
+    :stop transformations:
+
+    simulation source = 6711
+
+:stop source definition:
+
+:start scoring options:
+    score tracklength dose = yes
+    score energy deposition = no
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:
+
+:start variance reduction:
+    :start particle recycling:
+        times to reuse recycled particles = 1
+        rotate recycled particles = no
+    :stop particle recycling:
+:stop variance reduction:
+
+# transport parameters for low energy sources
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
+)"};
+        return example;
+    }
+
 }
 
 #ifdef BUILD_APP_LIB
