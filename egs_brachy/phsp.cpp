@@ -73,6 +73,15 @@ PHSPControl::PHSPControl(EGS_Input *inp, EGS_AffineTransform *trans, EGS_Advance
 
     fname = egsJoinPath(dir, app->getOutputFile())+".phsp";
 
+    if (app->getNparallel() > 0) {
+        egsWarning(
+            "\nPHSPControl:: phase space scoring is not supported in parallel runs.\n"
+            "Each job writes its own file (%s.*) with its own number of original\n"
+            "histories; the files are not combined. Each file may be used as a source\n"
+            "on its own, but not concatenated without also summing the number of\n"
+            "original histories in the header.\n\n", fname.c_str());
+    }
+
     vector<string> yn_choices;
     yn_choices.push_back("no");
     yn_choices.push_back("yes");
