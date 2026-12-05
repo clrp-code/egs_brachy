@@ -777,7 +777,10 @@ int EB_Application::initSource() {
     }
 
     string stype = source->getObjectType();
-    is_phsp_source = stype == "EGS_PhspSource" || stype == "EB_IAEAPHSPSource";
+    // sources reading particles from a file created from a known number of
+    // original histories: doses are normalized to the original histories
+    // (source->getFluence()), not to the number of particles read
+    is_phsp_source = stype == "EGS_PhspSource" || stype == "EB_IAEAPHSPSource" || stype == "IAEA_PhspSource";
 
     if (is_phsp_source && !single_generator) {
         single_generator = true;
