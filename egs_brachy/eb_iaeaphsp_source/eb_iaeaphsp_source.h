@@ -117,7 +117,15 @@ public:
 
     EGS_Float getFluence() const;
 
-    void setSimulationChunk(EGS_I64 nstart, EGS_I64 nrun);
+    /*! \brief Select the part of the phase space used for the next chunk of
+     * histories of a parallel run.
+     *
+     * Called by the job control file run control object before each chunk of
+     * \a nrun histories, \a nstart being the number of histories handed out
+     * so far over all jobs. The file is divided in \a npar * \a nchunk parts
+     * and the part matching the chunk of histories is used, so that parallel
+     * jobs do not read the same particles. */
+    void setSimulationChunk(EGS_I64 nstart, EGS_I64 nrun, int npar, int nchunk) override;
     bool storeState(ostream &data) const;
     bool setState(istream &data);
     bool addState(istream &data);
@@ -144,7 +152,7 @@ protected:
                  Nused,   //!< Number of particles used so far
                  Npos,      //!< Next record to be read
                  Nfirst,    //!< first record this source can use
-                 Nlast,     //!< Last record this source can use
+                 Nlast,     //!< Last record this source can use (inclusive)
                  Nread,     //!< Number of particles read from file so far
                  count;     //!< Particles delivered so far
 
@@ -152,6 +160,11 @@ protected:
              i_parallel;
 
     void openPHSPFile();
+
+    /*! \brief Restrict the source to part \a ipart (starting at 0) of the
+     * phase space divided in \a nparts equal parts, and move to its first
+     * record. */
+    void setPhspPortion(EGS_I64 ipart, EGS_I64 nparts);
     void initSourceParams();
 
     static IAEA_I32 next_source_id;

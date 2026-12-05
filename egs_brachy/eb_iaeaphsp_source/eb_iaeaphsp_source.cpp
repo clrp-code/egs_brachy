@@ -101,6 +101,16 @@ EB_IAEASource::EB_IAEASource(EGS_Input *input, EGS_ObjectFactory *f) :
     ss << "    Max energy of particles       = " << Emax << " MeV" << endl;
     description = ss.str();
 
+    // In a parallel run, give each job its own part of the file. The job
+    // control file run control refines this for every chunk of histories
+    // (setSimulationChunk); other run controls (e.g. uniform) never call
+    // setSimulationChunk, and without this all jobs would read the same
+    // particles starting from the first record.
+    int i_job = i_parallel - app->getFirstParallel();
+    if (n_parallel > 1 && i_job >= 0 && i_job < n_parallel) {
+        setPhspPortion(i_job, n_parallel);
+    }
+
 }
 
 
@@ -148,7 +158,7 @@ void EB_IAEASource::initSourceParams() {
     iaea_get_used_original_particles(p_source_id, &i64tmp);
     Nused = (IAEA_I64)i64tmp;
 
-    Npos = 0;
+    Npos = 1;
     Nlast = Nparticle;
     Nfirst = 1;
 
@@ -160,6 +170,22 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
     IAEA_I32 n_stat, type, extra_ints;
     IAEA_Float Ei, wti, xi, yi, zi, ui, vi, wi, extra_floats;
 
+    if (Npos > Nlast) {
+        // all records available to this source have been used: start over
+        egsInformation(
+            "\nEB_IAEASource:: reached the last phsp record available to this source (%lld).\n"
+            "Restarting from record %lld: particles are being reused, so statistical\n"
+            "uncertainties may be underestimated\n",
+            (long long)Nlast, (long long)Nfirst
+        );
+        IAEA_I32 result;
+        iaea_set_record(p_source_id, &Nfirst, &result);
+        if (result != 0) {
+            egsFatal("EB_IAEASource:: failed to set record to %lld\n", (long long)Nfirst);
+        }
+        Npos = Nfirst;
+    }
+
     iaea_get_particle(
         p_source_id, &n_stat,
         &type, &Ei, &wti,
@@ -168,6 +194,7 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
         &extra_floats, &extra_ints
     );
     Nread++;
+    Npos++;
 
     if (n_stat < 0) {
         egsInformation(
@@ -177,6 +204,7 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
         );
         IAEA_I32 result;
         iaea_set_record(p_source_id, &Nfirst, &result);
+        Npos = Nfirst;
         return getNextParticle(rndm, q, latch, E, wt, x, u);
     }
 
@@ -228,26 +256,54 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
 }
 
 
-void EB_IAEASource::setSimulationChunk(IAEA_I64 nstart, IAEA_I64 nrun) {
+void EB_IAEASource::setSimulationChunk(EGS_I64 nstart, EGS_I64 nrun, int npar, int nchunk) {
 
-    if (nstart < 0 || nrun < 1 || nstart + nrun > Nparticle) {
+    // The run is divided in npar*nchunk chunks of nrun histories; nstart is
+    // the number of histories handed out so far over all jobs. Use the part
+    // of the phase space matching the chunk about to be simulated.
+    EGS_I64 nparts = (EGS_I64)npar*nchunk;
+    if (nstart < 0 || nrun < 1 || nparts < 1) {
         egsWarning(
-            "EB_IAEASource::setSimulationChunk(): illegal attempt "
-            "to set the simulation chunk between %lld and %lld ignored\n",
-            nstart, nstart + nrun - 1);
+            "EB_IAEASource::setSimulationChunk(): illegal simulation chunk "
+            "(nstart=%lld nrun=%lld npar=%d nchunk=%d) ignored\n",
+            (long long)nstart, (long long)nrun, npar, nchunk);
         return;
     }
 
-    Nfirst = nstart + 1;
-    Nlast = Nfirst + nrun;
+    EGS_I64 ipart = nstart/nrun;
+    if (ipart > nparts - 1) {
+        // remainder of the histories: reuse the last part of the file
+        ipart = nparts - 1;
+    }
+
+    setPhspPortion(ipart, nparts);
+
+}
+
+void EB_IAEASource::setPhspPortion(EGS_I64 ipart, EGS_I64 nparts) {
+
+    EGS_I64 per_part = nparts > 0 ? Nparticle/nparts : 0;
+
+    if (per_part < 1 || ipart < 0 || ipart >= nparts) {
+        // fewer records than parts: every job uses the whole file
+        Nfirst = 1;
+        Nlast = Nparticle;
+    } else {
+        Nfirst = ipart*per_part + 1;
+        // the last part also takes the records left over by the division
+        Nlast = ipart == nparts - 1 ? Nparticle : Nfirst - 1 + per_part;
+    }
     Npos = Nfirst;
 
     IAEA_I32 res;
     iaea_set_record(p_source_id, &Npos, &res);
 
-    if (res !=0) {
-        egsFatal("EB_IAEASource:: failed to set record to %d", Npos);
+    if (res != 0) {
+        egsFatal("EB_IAEASource:: failed to set record to %lld\n", (long long)Npos);
     }
+
+    egsInformation("EB_IAEASource: using phsp records %lld to %lld\n",
+                   (long long)Nfirst, (long long)Nlast);
 
 }
 
@@ -325,6 +381,12 @@ bool EB_IAEASource::setState(istream &data) {
         return res;
     }
 
+
+    // data files written before the position was tracked hold Npos = 0, and
+    // a job that just used its last record holds Npos = Nlast + 1
+    if (Npos < Nfirst || Npos > Nlast) {
+        Npos = Nfirst;
+    }
 
     IAEA_I32 ires;
     iaea_set_record(p_source_id, &Npos, &ires);
