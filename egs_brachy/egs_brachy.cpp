@@ -2886,7 +2886,7 @@ extern "C" {
         srcPtr->setAppName(app);
         srcPtr->addSingleInput("source weights", false, "A list of relative weights, one per source: relative activities, or relative dwell times in superposition run mode. Missing weights are set to 1.");
 
-        auto srcLocPtr = srcPtr->addBlockInput("transformations", true);
+        auto srcLocPtr = srcPtr->addBlockInput("transformations");
         addTransformationBlock(srcLocPtr);
 
         auto coordPtr = srcPtr->addBlockInput("source coordinate transform");
@@ -2916,7 +2916,7 @@ extern "C" {
         scorePtr->addSingleInput("record initial particle positions", false, "The number of initial particle positions to write to a .pinit file. Defaults to 0.");
         scorePtr->addSingleInput("current result phantom region", false, "The phantom name and region number used for the result shown after each batch and for the statistical accuracy sought. Defaults to region 0 of the first phantom.");
         scorePtr->addSingleInput("dose scaling factor", false, "A constant factor applied to all the dose files. Defaults to 1.");
-        scorePtr->addSingleInput("scale xcc", false, "A medium name and a factor to scale its elastic scattering cross sections by. This input can be repeated.");
+        scorePtr->addSingleInput("scale xcc", false, "A medium name and a factor to scale its xcc (multiple scattering) parameter by. This input can be repeated.");
         scorePtr->addSingleInput("scale bc", false, "A medium name and a factor to scale its bc (multiple scattering) parameter by. This input can be repeated.");
 
         auto muenMedPtr = scorePtr->addBlockInput("muen for medium");
@@ -2940,7 +2940,7 @@ extern "C" {
         specRegPtr->addDependency(specTypePtr, "energy fluence in region");
 
         auto phspPtr = scorePtr->addBlockInput("phsp scoring");
-        phspPtr->addSingleInput("phsp output directory", false, "The directory the .IAEAheader and .IAEAphsp files are written to. Defaults to the current working directory.");
+        phspPtr->addSingleInput("phsp output directory", false, "The directory the .IAEAheader and .IAEAphsp files are written to. Defaults to the directory the other output files of the run are written to, in $EGS_HOME/egs_brachy.");
         phspPtr->addSingleInput("access mode", false, "Whether to write a new phase space file or append to an existing one. Defaults to append.", {"append", "write"});
         phspPtr->addSingleInput("kill after scoring", false, "Whether particles are discarded once they are scored, which speeds up phase space generation. Defaults to no.", eb_yes_no);
         phspPtr->addSingleInput("print header", false, "Whether to print the IAEA header when the results are output. Defaults to no.", eb_yes_no);
@@ -2958,7 +2958,7 @@ extern "C" {
         vrPtr->addSingleInput("russian roulette", false, "Whether to play Russian roulette with charged particles, with a survival probability set by the brem splitting number and the BCSE factor. Defaults to no.", eb_yes_no);
 
         auto recyclePtr = vrPtr->addBlockInput("particle recycling");
-        recyclePtr->addSingleInput("times to reuse recycled particles", true, "The number of times a particle escaping the source is reused at each source location.");
+        recyclePtr->addSingleInput("times to reuse recycled particles", false, "The number of times a particle escaping the source is reused at each source location. Defaults to 1.");
         recyclePtr->addSingleInput("rotate recycled particles", false, "Whether each reused particle is rotated by a random angle about the z-axis. Enforced when particles are reused more than once. Defaults to no.", eb_yes_no);
 
         // The editor looks up a nested block without a library by its title
@@ -2975,7 +2975,7 @@ extern "C" {
         // Transport parameters: the inputs egs_brachy adds to the standard block
         auto mcPtr = appInput->addBlockInput("MC transport parameter");
         mcPtr->setAppName(app);
-        mcPtr->addSingleInput("Fluorescent Photon Cutoff", false, "Fluorescent photons with an energy at or below this value, in MeV, are discarded.");
+        mcPtr->addSingleInput("Fluorescent Photon Cutoff", false, "Fluorescent photons with an energy at or below this value, in MeV, are discarded. Defaults to 0.001.");
         mcPtr->addSingleInput("Source ECUT", false, "The electron cutoff energy in MeV (including rest mass) inside the sources. Defaults to Global ECUT.");
         mcPtr->addSingleInput("Source PCUT", false, "The photon cutoff energy in MeV inside the sources. Defaults to Global PCUT.");
 
