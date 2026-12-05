@@ -16,9 +16,9 @@ material.dat therefore gives an explicit "ivalue" (in MeV) to every compound,
 tissue and gas, equal to the ICRU 37 value, and none to the alloys and
 mixtures listed in MIXTURES below, which take the v2026 value.
 
-A few media carry a tabulated I-value instead (TABULATED below): liquid water
-and graphite have the ICRU Report 90 values, and nine media that used to be
-defined by a NIST density correction file keep the value of that file.
+A few media carry a tabulated I-value instead (TABULATED below): liquid water,
+graphite and air have the ICRU Report 90 values, and nine media that used to
+be defined by a NIST density correction file keep the value of that file.
 
 Pure elements have no ivalue line: EGSnrc uses the same elemental I-values as
 the NIST density correction files, and it calculates the density-effect
@@ -87,6 +87,14 @@ TABULATED = {
     "WATER_0.998": "78.0",
     "WATER_1.000": "78.0",
     "Graphite2.26": "81.0",
+    # ICRU Report 90: dry air 85.7 eV (unchanged from ICRU 37). The rule gives
+    # 86.1 to 86.2 eV. The humid air media take the same value: the water
+    # vapour in them would lower it by about 0.1 eV only.
+    "AIR_TG43": "85.7",
+    "AIR_TG43_LD": "85.7",
+    "AIR_TG43_Dry": "85.7",
+    "AIR_PHANT": "85.7",
+    "AIR_0.0012": "85.7",
     # The value of the NIST density correction file that defined the medium
     # before (ICRU 37 and ICRU 44 data). The composition and density are from
     # the same file.

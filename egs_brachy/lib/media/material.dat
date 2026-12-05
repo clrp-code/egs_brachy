@@ -6,8 +6,9 @@
 #
 #    I-values: compounds, tissues and gases have an explicit
 #    "ivalue" (mean excitation energy, in MeV), calculated with
-#    the ICRU 37 rule for compounds. Liquid water (78 eV) and
-#    graphite (81 eV) have the ICRU 90 values. Pure elements,
+#    the ICRU 37 rule for compounds. Liquid water (78 eV),
+#    graphite (81 eV) and air (85.7 eV) have the ICRU 90 values.
+#    Pure elements,
 #    alloys and mixtures of free elements have none and take
 #    the value EGSnrc calculates.
 #    The values are written and checked by material_ivalues.py
@@ -40,7 +41,7 @@ medium = AIR_TG43
 rho = 0.0012
 elements = H, C, N, O, AR
 mass fractions = 0.0732, 0.0123, 75.0325, 23.6077, 1.2743
-ivalue = 86.08e-6
+ivalue = 85.7e-6
 gas pressure = 1.0
 bremsstrahlung correction = NRC
 
@@ -49,7 +50,7 @@ medium = AIR_TG43_LD
 rho = 1.20e-13
 elements = H, C, N, O, AR 
 mass fractions = 0.0732, 0.0123, 75.0325, 23.6077, 1.2743
-ivalue = 86.08e-6
+ivalue = 85.7e-6
 gas pressure = 1.0
 bremsstrahlung correction = NRC
 
@@ -58,7 +59,7 @@ medium = AIR_TG43_Dry
 rho = 0.001196
 elements = H, C, N, O, AR
 mass fractions = 0.0, 0.0124, 75.5268, 23.1781, 1.2827
-ivalue = 86.20e-6
+ivalue = 85.7e-6
 gas pressure = 1.0
 bremsstrahlung correction = NRC
 
@@ -1139,7 +1140,7 @@ medium = AIR_PHANT
 rho = 0.0012
 elements = H, C, N, O, AR
 mass fractions = 0.0732, 0.0123, 75.0325, 23.6077, 1.2743
-ivalue = 86.08e-6
+ivalue = 85.7e-6
 gas pressure = 1.0
 bremsstrahlung correction = NRC
 
@@ -1249,7 +1250,7 @@ medium = AIR_0.0012
 rho = 1.2000E-03
 elements = N, O, AR
 mass fractions = 7.55000E-01, 2.32000E-01, 1.30000E-02
-ivalue = 86.22e-6
+ivalue = 85.7e-6
 bremsstrahlung correction = NRC
 gas pressure = 1.0
 
