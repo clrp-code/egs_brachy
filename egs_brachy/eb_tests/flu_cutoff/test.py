@@ -1,7 +1,7 @@
 """
 
 A test for ensuring that the fluorescent photon cutoff works.  A monoenergetic
-source of 0.015keV is placed within a thin Ti sphere and photon counts are
+source of 0.015 MeV is placed within a thin Ti sphere and photon counts are
 scored on the outer surface of the sphere. Normally there would be a
 fluorescent peak at ~4.5keV so when the `fluorescent photon cutoff` setting is
 set to 0.005 MeV that peak should not be present.
@@ -11,10 +11,8 @@ feature is working correctly 100% of photons should be in the 10-20keV range.
 
 """
 
-import math
-import re
 
-from eb_tests.utils import read_csv_spectrum, values_close
+from eb_tests.utils import read_csv_spectrum
 
 EGSINP = "flu_cutoff.egsinp"
 TIME_LIMIT_S_PER_MHZ = 2/2993. # s / MHz
