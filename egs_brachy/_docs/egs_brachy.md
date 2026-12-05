@@ -632,7 +632,8 @@ To enable this option you need to add a `phsp scoring` block to the `scoring
 options` input section. The `phsp scoring` block has the following inputs:
 
 1. 'phsp output directory': (Optional) Controls where the .IAEAheader & .IAEAphsp files
-   are written too. Defaults to the current working directory.
+   are written to. Defaults to the directory the other output files of the run
+   are written to, in `$EGS_HOME/egs_brachy`.
 
 2. 'access mode': (Optional) Controls whether egs_brachy should write to a new file or
    append to an existing phsp file. Options are `write` and `append` (default).
@@ -1443,6 +1444,14 @@ egs\_view application distributed with EGSnrc. A brief overview of
 egs\_view is available in [PIRS-898](https://nrc-cnrc.github.io/EGSnrc/doc/pirs898/group__Geometry.html#geometry_view).
 Instructions to generate and visualize particle tracks are available in the [Getting Started with EGSnrc
 guide](https://nrc-cnrc.github.io/EGSnrc/).
+
+egs\_view (EGSnrc v2026 and later) also has an input file editor with
+autocompletion, tooltips describing each input, and underlining of inputs it
+does not recognize. To use it with egs\_brachy, choose `egs_brachy` in the
+`Application` menu of the editor tab; the egs\_brachy input blocks are then
+known to the editor and `Insert example > Application Specific` inserts a
+template of them. Inputs inside the files of `include file` directives are not
+checked.
 
 
 \section runtests Test Suite
