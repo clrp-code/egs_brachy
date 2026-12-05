@@ -632,7 +632,8 @@ To enable this option you need to add a `phsp scoring` block to the `scoring
 options` input section. The `phsp scoring` block has the following inputs:
 
 1. 'phsp output directory': (Optional) Controls where the .IAEAheader & .IAEAphsp files
-   are written too. Defaults to the current working directory.
+   are written to. Defaults to the directory the other output files of the run
+   are written to, in `$EGS_HOME/egs_brachy`.
 
 2. 'access mode': (Optional) Controls whether egs_brachy should write to a new file or
    append to an existing phsp file. Options are `write` and `append` (default).
