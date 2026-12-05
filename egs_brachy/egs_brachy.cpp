@@ -1980,6 +1980,15 @@ void EB_Application::outputResults() {
         egsInformation("Particles recycled  = %d\n", recycle_opts->nrecycle);
     }
     egsInformation("Effective histories  = %.5G\n", effective_histories);
+    egsInformation(
+        "Doses are in Gy per effective history per source (number of sources = %d);\n"
+        "an effective history is %s%s.\n"
+        "Unlike other EGSnrc applications, doses are not divided by source->getFluence()\n"
+        "except for phase space sources.\n",
+        nsources,
+        is_phsp_source ? "an original history of the phase space file" : "a history started by the source",
+        recycle_opts ? ", counted once per recycled particle" : ""
+    );
 
 
     egsInformation("\n\nGeometry Errors\n%s\n", sep.c_str());
