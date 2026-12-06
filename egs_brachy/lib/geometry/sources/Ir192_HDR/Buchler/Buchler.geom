@@ -26,6 +26,10 @@
 #       parameter database for high-energy brachytherapy sources, Med. Phys. 50 (2023)
 #       1928-1941
 #
+# The cable has the effective density of 5.6 g/cm3 given by Ballester et al,
+# Phys. Med. Biol. 46 (2001) N79-N90. The model of the CLRP TG-43 databases
+# (versions 1 and 2) used 8.0 g/cm3.
+#
 #
 
 :start geometry definition:
@@ -58,14 +62,14 @@
             thickness = 5.876
             top radii = 0.055
             bottom radii = 0.055
-            media = SS_AISI301
+            media = SS_AISI301_p5.6
         :stop layer:
         
         :start layer:
             thickness = 0.134
             top radii = 0.055 0.08
             bottom radii = 0.055 0.08
-            media = SS_AISI301, SS_AISI321
+            media = SS_AISI301_p5.6, SS_AISI321
         :stop layer:
 
         :start layer:
