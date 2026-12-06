@@ -7,12 +7,9 @@ Gold standard dose distribution was generated with egs_brachy and  gold_standard
 
 """
 
-import math
 import os
-import re
 
-from eb_tests.utils import (compare_3ddose_files, doses_approx_equal,
-                            extract_all_doses, read3ddose)
+from eb_tests.utils import read3ddose
 
 EGSINP = "tg43mode_zeroweight.egsinp"
 TIME_LIMIT_S_PER_MHZ = 2000/2993. # s / MHz
