@@ -1000,7 +1000,6 @@ histories.  The number of
 histories reported as `current case` at the end of a run using a phase space
 source is the number of histories delivered, not the number of particles read.
 
-=======
 It should be noted that phase space sources are treated slightly differently
 than other source types when particle recycling is enabled. This is discussed
 below in the particle recycling section.
