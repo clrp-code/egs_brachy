@@ -607,6 +607,13 @@ void PHSPControl::outputResults() {
         }
         iaea_destroy_source(&id, &result);
         is_open = false;
+
+        // A parallel job that started once the other jobs had run all the
+        // histories has nothing to combine: do not leave its empty file
+        if (app->getIparallel() > 0 && num_total == 0 && num_orig == 0) {
+            removePhsp(fname);
+            egsInformation("\nThe empty phase space file of this job was deleted\n");
+        }
     }
 
 }
