@@ -5,8 +5,6 @@ are consistent with previously calculated values.
 
 """
 
-import math
-import os
 import re
 
 from eb_tests.utils import values_close
@@ -25,9 +23,9 @@ def compare_results(egslst, inp_name):
 
 
     actual_results = {
-        "initialized": float(re.findall("Total Energy Initialized\s*:(.*?) MeV", egslst,re.S)[0]),
-        "escaping_source": float(re.findall("Total Energy Escaping Sources\s*:(.*?) MeV", egslst,re.S)[0]),
-        "escaping_geom": float(re.findall("Total Energy Escaping Geometry\s*:(.*?) MeV", egslst,re.S)[0]),
+        "initialized": float(re.findall(r"Total Energy Initialized\s*:(.*?) MeV", egslst,re.S)[0]),
+        "escaping_source": float(re.findall(r"Total Energy Escaping Sources\s*:(.*?) MeV", egslst,re.S)[0]),
+        "escaping_geom": float(re.findall(r"Total Energy Escaping Geometry\s*:(.*?) MeV", egslst,re.S)[0]),
     }
 
     all_good = True

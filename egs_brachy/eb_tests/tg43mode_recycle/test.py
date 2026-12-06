@@ -4,19 +4,16 @@ A test to ensure superposition mode calculations with recycling turned on
 result in the same dose as superposition mode calculations without recycling.
 
 """
-import math
 import os
-import re
 
-from eb_tests.utils import (compare_3ddose_files, doses_approx_equal,
-                            extract_all_doses, read3ddose)
+from eb_tests.utils import read3ddose
 
 EGSINP = "tg43mode_recycling.egsinp"
 TIME_LIMIT_S_PER_MHZ = 1000/2993. # s / MHz
 NCOMPARE = 50
 
 def get_n_highest_dose_pairs(dose1, dose2, n=NCOMPARE):
-    return sorted(zip(dose1, dose2))[-NCOMPARE:]
+    return sorted(zip(dose1, dose2))[-n:]
 
 def compare_results(egslst, inp_name):
 
@@ -29,6 +26,6 @@ def compare_results(egslst, inp_name):
 
     doses_close = max(dose_diff) < 0.01
 
-    rd, gs =  list(zip(*dose_pairs))
+    gs, rd = list(zip(*dose_pairs))
     return doses_close, rd, gs
 
