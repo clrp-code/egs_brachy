@@ -1,7 +1,8 @@
 # Phase space scored in parallel jobs, for the phsp_parallel_scoring test.
 #
 # The same simulation as the phsp_history test (phase space scored around an
-# x-ray target with bremsstrahlung splitting), with fewer histories.
+# x-ray target with bremsstrahlung splitting), with fewer histories and the
+# phase space written to the default directory, with the other output files.
 
 :start run control:
     ncase = 90000
@@ -129,7 +130,6 @@
     current result phantom region = phantom 1
 
     :start phsp scoring:
-        phsp output directory = .
         access mode = write
         kill after scoring = no
     :stop phsp scoring:

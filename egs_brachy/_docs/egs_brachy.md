@@ -676,22 +676,28 @@ example of running a phase space source.
 #### Parallel runs
 
 A phase space can be scored in a parallel run.  Each job writes its own file,
-`<input file>_wN.phsp.IAEAheader/.IAEAphsp` for job `N`, with its own number of
-original histories.  When the results of the jobs are combined (by the last job
-of the run, or by a run with `calculation = combine`), the particles of the job
-files are copied to a single file, `<input file>.phsp.IAEAheader/.IAEAphsp`,
+`<output name>_wN.phsp.IAEAheader/.IAEAphsp` for job `N` (the output name is
+that of the input file unless another is given with `-o`), with its own number
+of original histories.  When the results of the jobs are combined (by the last
+job of the run, or by a run with `calculation = combine`), the particles of the
+job files are copied to a single file, `<output name>.phsp.IAEAheader/.IAEAphsp`,
 whose header holds the sum of the original histories of the jobs.  Use this
-combined file as the source of later simulations.
+combined file as the source of later simulations.  The files are in the
+`phsp output directory` or, by default, with the other output files of the run.
 
 - The combined file is written again from the job files each time the results
   are combined, whatever the `access mode`.  The `access mode` applies to the
   files of the jobs.
 - The job files are not deleted: the phase space temporarily takes twice the
-  disk space, and the job files can be removed once the combined file exists.
+  disk space.  The job files can be removed once the combined file exists;
+  remove all of them, since combining the results again would write the
+  combined file from the job files that are left.
 - Only the files of the jobs whose results are combined are used.  If the
-  phase space file of one of these jobs is missing or incomplete, a warning is
-  printed and its particles and histories are left out of the combined file,
-  which remains correctly normalized.
+  phase space file of one of these jobs is missing, or its size does not match
+  its header, a warning is printed and its particles and histories are left
+  out of the combined file, which remains correctly normalized.  If a job file
+  cannot be read at all, the files are not combined and an existing combined
+  file is left as it is.
 - Do not concatenate job files by hand: the number of original histories in
   the header would be wrong, and with it the normalization of doses calculated
   from the file.

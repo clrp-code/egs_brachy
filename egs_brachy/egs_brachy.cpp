@@ -2103,7 +2103,10 @@ int EB_Application::runSimulation() {
     // Complete the phase space file of this run now, with the histories of
     // this run: when the results of parallel jobs are combined later, the
     // counters hold the histories of all the jobs.
-    if (phsp && phsp->needsFinish()) {
+    // (result is 0 only if a simulation was run, not when results were only
+    // analyzed or combined, or the simulation failed to start: the file,
+    // which may be the phase space of an earlier run, is then left alone.)
+    if (result == 0 && phsp && phsp->needsFinish()) {
         // number of original histories of the particles written: for a
         // phase space source, those of the part of its file that was read
         phsp->finish(is_phsp_source ? (EGS_I64)(source->getFluence() + 0.5) : current_case);
@@ -2582,8 +2585,12 @@ int EB_Application::combineResults() {
     // This is only done for the final results: by the last job of a parallel
     // run, or when combining the results of a finished run (no job index),
     // and not each time a watcher job combines the jobs finished so far.
-    if (phsp && ok && (final_job || i_parallel == 0)) {
-        phsp->combine(jobs_added);
+    if (phsp && (final_job || i_parallel == 0)) {
+        if (ok) {
+            phsp->combine(jobs_added);
+        } else {
+            egsWarning("The phase space files of the jobs were not combined because of the errors above\n");
+        }
     }
 
     if (ndat > 0) {

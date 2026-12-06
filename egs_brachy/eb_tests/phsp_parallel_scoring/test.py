@@ -13,6 +13,9 @@ reproduce the doses and uncertainties of the combined parallel run that scored
 it: this checks the normalization of the combined file and that the particles
 of each history are still delivered together.
 
+Finally the combined file is deleted and the results are combined again with
+calculation = combine, which must write the same combined file.
+
 """
 
 import glob
@@ -45,6 +48,11 @@ EXPECTED = {
         'has_all_particles': True,
         'doses_agree': True,
         'uncertainties_agree': True,
+    },
+    'combine_only': {
+        'job_files': N_JOBS,
+        'histories': N_HISTORIES,
+        'has_all_particles': True,
     },
     'uniform': {
         'job_files': N_JOBS,
@@ -82,6 +90,12 @@ def score_in_parallel(extra_args):
     for p in procs:
         p.communicate(timeout=TIMEOUT_S)
 
+    return read_phsp_files()
+
+
+def read_phsp_files():
+    """Return what the combined phase space file and the job files hold"""
+
     job_headers = glob.glob("%s_w*.phsp%s" % (PARALLEL_INP, IAEAPhaseSpace.header_ext))
     n_job_particles = sum(IAEAPhaseSpace(h).num_particles() for h in job_headers)
 
@@ -95,6 +109,24 @@ def score_in_parallel(extra_args):
     }
 
     return results, n_particles
+
+
+def combine_only():
+    """Delete the combined phase space and combine the results of the jobs
+    again without running a simulation"""
+
+    for ext in (IAEAPhaseSpace.header_ext, IAEAPhaseSpace.phsp_ext):
+        os.remove("%s.phsp%s" % (PARALLEL_INP, ext))
+
+    with open(PARALLEL_INP+".egsinp") as f:
+        inp = f.read()
+
+    with open(PARALLEL_INP+".egsinp", "w") as f:
+        f.write(inp.replace("ncase = %d" % N_HISTORIES, "ncase = %d\n    calculation = combine" % N_HISTORIES))
+
+    run("egs_brachy -i %s" % PARALLEL_INP)
+
+    return read_phsp_files()
 
 
 def compare_with_scoring_run(n_particles):
@@ -132,6 +164,8 @@ def compare_results(egslst, inp_name):
         doses_agree, uncs_agree = compare_with_scoring_run(n_particles)
         actual['jcf']['doses_agree'] = doses_agree
         actual['jcf']['uncertainties_agree'] = uncs_agree
+
+        actual['combine_only'], _ = combine_only()
 
         actual['uniform'], _ = score_in_parallel("-u")
     finally:
