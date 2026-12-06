@@ -62,6 +62,7 @@ MIXTURES = {
     "Pt75Ir25",
     "Pt90Ir10",
     "SS_AISI301",
+    "SS_AISI301_p5.6",
     "SS_AISI304",
     "SS_AISI304_p5.6",
     "SS_AISI304_p7.9",
