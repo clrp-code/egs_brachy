@@ -1122,7 +1122,10 @@ egs_brachy has three methods available for doing voxel volume correction
 calculations in rectilinear, cylindrical and spherical geometries.  There is a
 'fast' method that uses the same technique described in the egs_autoenvelope
 documentation and a more general purpose routine which can be used for larger
-volumes with multiple overlapping phantom geometries. In addition to those two
+volumes with multiple overlapping phantom geometries. For rectilinear phantoms
+the general purpose routine can trace rays along the voxel rows instead of
+sampling random points (see \ref voxrayvc), which is much faster for large
+objects such as applicators and eye plaques. In addition to those two
 methods, corrected voxel volumes can be precomputed (either manually or by
 egs\_brachy) and read from a file. Finally, there is a fourth method,
 `phantom region volumes` that can be used to specify manually calcualted
@@ -1257,6 +1260,90 @@ The input block for the general purpose volume corrections is shown below:
 :stop volume correction:
 
 \endverbatim
+
+\subsubsection voxrayvc Voxel ray volume corrections
+
+For phantoms of type EGS_XYZGeometry, the general purpose volume correction can
+use rays instead of random points. Rays are traced through the simulation
+geometry along the voxel rows, in the x, y and z directions in turn. The parts
+of a ray that are not in the phantom are covered, and the covered fraction of
+a voxel is the mean covered fraction of the rays that pass through it. A first
+pass sorts the voxels into uncovered, fully covered and partly covered, and
+only the rows that hold partly covered voxels are traced in detail.
+
+Compared to random points, the position along a ray is integrated exactly and
+one ray serves every voxel of its row, so that large objects are corrected in
+seconds rather than minutes. For the COMS 16 mm eye plaque template, 8 rays per
+voxel edge take about one second and give volumes at least as accurate as
+1E9 random points per cm^3, which take about ten minutes.
+
+The method is selected with `method = voxel rays` in the `extra volume
+correction` block:
+
+\verbatim
+
+:start volume correction:
+
+    :start extra volume correction:
+
+        correction type = correct # correct, none, zero dose
+        method = voxel rays       # random points (default), voxel rays
+
+        rays per voxel edge = 8   # optional (default 8, at least 2)
+        ray subsets = 8           # optional (default 8, between 2 and 8)
+
+        # the voxels this box touches are the ones that get corrected
+        :start shape:
+
+            type = box
+            box size = 3.7 3.7 14.1
+
+            :start transformation:
+                translation = 0 0 0.9
+            :stop transformation:
+
+        :stop shape:
+
+        # optional: ranmar seeds for the positions of the rays
+        :start rng definition:
+            type = ranmar
+            initial seeds = two integers
+        :stop rng definition:
+
+    :stop extra volume correction:
+
+:stop volume correction:
+
+\endverbatim
+
+- `rays per voxel edge` sets the number of rays: its square per voxel, direction
+  and subset. The error on the covered fraction of a partly covered voxel is
+  about 0.5% of the voxel volume with 4 and 0.15% with 8, and the time taken
+  goes as the square.
+- `ray subsets` is the number of independent sets of rays, each with its own
+  random offset. The spread between them gives the uncertainty on each
+  corrected volume, which is added to the uncertainty on the dose in the same
+  way as for random points.
+- The bounding shape must be a `box`. It is placed with a `transformation`
+  input and may be rotated; a `midpoint` input is ignored for a box. The box
+  only selects the voxels to look at: a voxel it touches is corrected for
+  everything that covers it, inside the box or not. Sources in those voxels
+  count as covering them.
+- All phantoms must be of type EGS_XYZGeometry (the voxels do not have to be
+  of equal size). For other phantoms use random points.
+- A feature much thinner than the voxel size divided by `rays per voxel edge`
+  (for example a wire of 0.1 mm in 1 mm voxels with the default 8 rays) can be
+  missed if it is more than a voxel away from any other surface. Use more rays
+  per voxel edge if the geometry has such features.
+- The positions of the rays are the same for every job of a parallel run
+  unless the seeds are changed, so that all jobs use the same volumes.
+- `method = voxel rays` is not available for the `source volume correction`.
+
+See [ex_hdr_source_with_applicator_voxel_rays.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/lib/examples/ex_hdr_source_with_applicator_voxel_rays.egsinp)
+for an example with an applicator,
+[eb_tests/volume_correction_voxel_rays/vr.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/volume_correction_voxel_rays/vr.egsinp)
+for a test with nested phantoms, and the eye plaque input templates in
+`lib/geometry/eye_plaques`.
 
 \subsubsection vcfile Volume calculations from file
 

@@ -1,0 +1,184 @@
+#A sample input file for testing the voxel ray volume correction
+#
+#  Two nested rectilinear phantoms:
+#
+#     outer : 4 cm cube of 5 mm voxels
+#     inner : 2 cm cube of 2 mm voxels, inscribed at the centre of outer
+#
+#  and three objects that cover part of them:
+#
+#     source : sphere of radius 0.1 cm at the origin. It is shared equally
+#              by the 8 inner voxels that meet there.
+#     slab   : 1.2 x 1.2 x 0.02 cm box at z = 0.71. It covers 10% of each of
+#              the 36 inner voxels it passes through.
+#     ball   : sphere of radius 0.45 cm at (1.03, 0.07, -0.04). It sticks out
+#              of inner, so that it covers voxels of both phantoms.
+#
+#  The outer voxels that inner occupies are fully covered.
+#
+#  test.py compares the corrected volume of every voxel with its analytical
+#  value.
+
+:start run control:
+    ncase = 1
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+
+:stop media definition:
+
+:start run mode:
+    run mode = volume correction only # normal, superposition, or volume correction only
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = outer
+        library = egs_ndgeometry
+        type    = EGS_XYZGeometry
+        x-slabs = -2, 0.5, 8
+        y-slabs = -2, 0.5, 8
+        z-slabs = -2, 0.5, 8
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = inner
+        library = egs_ndgeometry
+        type    = EGS_XYZGeometry
+        x-slabs = -1, 0.2, 10
+        y-slabs = -1, 0.2, 10
+        z-slabs = -1, 0.2, 10
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = source
+        library = egs_spheres
+        radii = 0.1
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = slab
+        library = egs_box
+        box size = 1.2 1.2 0.02
+        :start media input:
+            media = PMMA
+        :stop media input:
+        :start transformation:
+            translation = 0 0 0.71
+        :stop transformation:
+    :stop geometry:
+
+    :start geometry:
+        name = ball
+        library = egs_spheres
+        radii = 0.45
+        midpoint = 1.03 0.07 -0.04
+        :start media input:
+            media = PMMA
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = inner_w_source
+        library = egs_genvelope
+        base geometry = inner
+        inscribed geometries = source slab
+    :stop geometry:
+
+    :start geometry:
+        name = outer_w_inner
+        library = egs_genvelope
+        base geometry = outer
+        inscribed geometries = inner_w_source
+    :stop geometry:
+
+    :start geometry:
+        name = final
+        library = egs_genvelope
+        base geometry = outer_w_inner
+        inscribed geometries = ball
+    :stop geometry:
+
+    source geometries = source
+
+    phantom geometries = outer inner
+
+    simulation geometry = final
+
+:stop geometry definition:
+
+:start volume correction:
+
+    :start extra volume correction:
+
+        correction type = correct # correct, none, zero dose
+        method = voxel rays       # random points (default), voxel rays
+        rays per voxel edge = 8   # optional (default 8)
+
+        # the voxels this box touches are the ones that get corrected
+        :start shape:
+            type = box
+            box size = 4
+        :stop shape:
+
+    :stop extra volume correction:
+
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+
+        library = egs_isotropic_source
+        name = point_source
+        charge = 0
+
+        :start shape:
+            type = sphere
+            position = 0 0 0
+            radius = 0.0000001
+        :stop shape:
+
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.05
+        :stop spectrum:
+
+    :stop source:
+
+    :start transformations :
+        :start transformation:
+            translation = 0, 0, 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = point_source
+
+:stop source definition:
+
+:start scoring options:
+
+    score energy deposition = no
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+    output volume correction files for phantoms = outer inner
+
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default

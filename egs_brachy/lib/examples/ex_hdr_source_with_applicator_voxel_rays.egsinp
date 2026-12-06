@@ -1,0 +1,151 @@
+##############################################################################
+#
+# Generic MBDCA working group source with generic shielded applicator. The
+# volumes of the phantom voxels that the applicator partly covers are
+# corrected with the voxel ray method, which takes a few seconds here. With
+# random points the same correction takes minutes and is worth precomputing
+# (see ex_hdr_source_with_applicator_create_volume_correction.egsinp).
+#
+##############################################################################
+
+#-------------------------------------------------------------------------------
+:start run control:
+    ncase = 1e5
+    geometry error limit = 100
+:stop run control:
+
+#-------------------------------------------------------------------------------
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+#-------------------------------------------------------------------------------
+:start media definition:
+    AE = 0.512
+    UE = 2.012
+    AP = 0.001
+    UP = 1.500
+    
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat    
+:stop media definition:
+
+#-------------------------------------------------------------------------------
+:start geometry definition:
+
+    :start geometry:
+        library = egs_glib
+        name = air_box
+        include file = $EGS_HOME/egs_brachy/lib/geometry/phantoms/50cmx50cmx50cm_box_xyz_air.geom
+    :stop geometry:
+
+    :start geometry:
+        library = egs_glib
+        name = phantom
+        include file = $EGS_HOME/egs_brachy/lib/geometry/phantoms/20.1cmx20.1cmx20.1cm_1mm_xyz_water.geom
+    :stop geometry:
+
+    :start geometry:
+        library = egs_glib
+        name = applicator
+        include file = $EGS_HOME/egs_brachy/lib/geometry/applicators/TG186/TG186_applicator.geom
+    :stop geometry:
+
+    :start geometry:
+        library = egs_glib
+        name = seed
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Ir192_HDR/MBDCA-WG/MBDCA-WG.geom
+    :stop geometry:
+
+    :start geometry:
+        name = applicator_with_seed
+        library = egs_genvelope
+        base geometry = applicator
+        inscribed geometries = seed
+    :stop geometry:
+
+    :start geometry:
+        name = phantom_with_applicator
+        library = egs_genvelope
+        base geometry = phantom
+        inscribed geometries = applicator_with_seed
+    :stop geometry:
+
+    :start geometry:
+        name = final
+        library = egs_genvelope
+        base geometry = air_box
+        inscribed geometries = phantom_with_applicator
+    :stop geometry:
+
+    source geometries = seed
+
+    phantom geometries = phantom
+
+    simulation geometry = final
+
+:stop geometry definition:
+
+
+#-------------------------------------------------------------------------------
+:start volume correction:
+
+    # the applicator geometry is not considered a source by egs_brachy,
+    # so the 'extra volume correction' input block has to be used instead
+    # of the usual 'source volume correction'
+
+    :start extra volume correction:
+        correction type = correct
+        method = voxel rays       # needs a box shape and EGS_XYZGeometry phantoms
+        rays per voxel edge = 8   # optional (default 8); more rays, smaller uncertainty
+
+        # A box around the applicator. The voxels it touches are the ones
+        # that get corrected.
+        :start shape:
+            type = box
+            box size = 3.7 3.7 14.1
+            :start transformation:
+                translation = 0 0 0.9
+            :stop transformation:
+        :stop shape:
+    :stop extra volume correction:
+
+:stop volume correction:
+
+#-------------------------------------------------------------------------------
+:start source definition:
+
+    :start source:
+
+        library = egs_isotropic_source
+        name = MBDCA-WG
+        charge = 0
+
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Ir192_HDR/MBDCA-WG/MBDCA-WG.shape
+
+        :start spectrum:
+            type = tabulated spectrum
+            spectrum file = $EGS_HOME/egs_brachy/lib/spectra/Ir192_NNDC_2.6_line.spectrum
+        :stop spectrum:
+
+    :stop source:
+
+    :start transformations:
+        include file = $EGS_HOME/egs_brachy/lib/geometry/transformations/single_seed_at_origin
+    :stop transformations:
+
+    simulation source = MBDCA-WG
+
+:stop source definition:
+
+#-------------------------------------------------------------------------------
+:start scoring options:
+
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+
+:stop scoring options:
+
+#-------------------------------------------------------------------------------
+# Transport parameters
+include file = $EGS_HOME/egs_brachy/lib/transport/high_energy_default
+
