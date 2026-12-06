@@ -35,7 +35,7 @@
 
         :start media input:
             media = WATER_0.998, WATER_0.998
-			# ACRYLIC, SS_MARIELLE
+			# ACRYLIC, SS_EYE_PLAQUE
             set medium = 0 0
             set medium = 1 1
         :stop media input:
@@ -62,7 +62,7 @@
 
         :start media input:
             media = WATER_0.998
-			# SS_MARIELLE
+			# SS_EYE_PLAQUE
             set medium = 0 0
         :stop media input:
     :stop geometry:
@@ -81,7 +81,7 @@
 
         :start media input:
             media = WATER_0.998, WATER_0.998
-			# ACRYLIC, SS_MARIELLE
+			# ACRYLIC, SS_EYE_PLAQUE
             set medium = 0 0
             set medium = 1 1
         :stop media input:

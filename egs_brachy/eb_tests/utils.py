@@ -1,12 +1,9 @@
-import math
 import re
-
-REG_DOSE_UNC_RE = "\s+(\d)+\s+\d+\s+\d+\..*?\s+(.*?)\s+\+/-\s+(.*?)%\s+(.*?)\s+\+/-\s+(.*?)%"
 
 
 def extract_all_doses(egslst):
-    """return all regions and doses from egslst file. This may
-    include doses from more than one phantom"""
+    """return all regions and doses from egslst file, sorted by region
+    number. This may include doses from more than one phantom"""
 
     # regex to match scientific notation +[+-]?(?:0|[1-9]\d*)(?:\.\d*)?(?:[eE][+\-]?\d+)
     sci_not = r"[+-]?(?:0|[1-9]\d*)(?:\.\d*)?(?:[eE][+\-]?\d+)"
@@ -19,7 +16,7 @@ def extract_all_doses(egslst):
             \s+({sci_not})\s+\+\/\-\s+(\d+\.\d+)%             # edep dose and unc
     """.format(sci_not=sci_not), re.X)
 
-    return sorted(r.findall(egslst))
+    return sorted(r.findall(egslst), key=lambda row: (int(row[0]),) + row[1:])
 
 def values_close(a, b, max_percent_diff=0.001):
     if a == 0:
@@ -31,17 +28,17 @@ def values_close_abs(a, b, max_diff=0.001):
     return abs(a-b) < max_diff
 
 def read_csv_spectrum(fname):
-    f = open(fname, "r")
-    header = f.readline()
     energies = []
     counts = []
     unc = []
 
-    for line in f.readlines():
-        e, c, u = list(map(float, line.strip().split(",")))
-        energies.append(e)
-        counts.append(c)
-        unc.append(u)
+    with open(fname, "r") as f:
+        f.readline()  # skip header
+        for line in f:
+            e, c, u = list(map(float, line.strip().split(",")))
+            energies.append(e)
+            counts.append(c)
+            unc.append(u)
 
     return energies, counts, unc
 
@@ -93,13 +90,19 @@ def compare_3ddose_files(f1, f2, max_percent_diff=None):
 
     bounds_keys = ('xbounds', 'ybounds', 'zbounds',)
     for k in bounds_keys:
+        if len(d1[k]) != len(d2[k]):
+            print((k, " have different lengths"))
+            return False
         bounds_close = all([values_close(b1,b2) for b1,b2 in zip(d1[k], d2[k])])
         if not bounds_close:
             print((k, " are different"))
             return False
 
+    if len(d1['doses']) != len(d2['doses']):
+        print(("Number of voxels differ: %d vs %d" % (len(d1['doses']), len(d2['doses']))))
+        return False
+
     doses_and_uncs = list(zip(d1['doses'], d1['uncs'], d2['doses'], d2['uncs']))
-    dose_diffs = [abs((a-b)/a) for a,_,b,_ in doses_and_uncs]
 
     doses_close = all([doses_approx_equal(d1, d1u, d2, d2u, max_percent_diff=max_percent_diff, compare_unc=False)
                         for d1, d1u, d2, d2u in doses_and_uncs])

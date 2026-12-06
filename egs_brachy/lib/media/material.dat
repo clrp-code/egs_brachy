@@ -187,7 +187,7 @@ density correction file = silveriodide
 medium = ADV_PD_POLY
 rho = 1.2
 elements = H, C, N, CL, PD
-mass fractions = 0.08, 0.9, 0.03, 0.07, 0.01
+mass fractions = 0.08, 0.9, 0.003, 0.007, 0.01
 bremsstrahlung correction = NRC
 
 
@@ -296,7 +296,16 @@ bremsstrahlung correction = NRC
 medium = SS_AISI301
 rho = 8.0
 elements = C, SI, CR, P, MN, FE, S, NI
-mass fractions = 0.15, 1, 17, 0.045, 2, 71.77, 0.03, 7
+mass fractions = 0.15, 1, 17, 0.045, 2, 72.775, 0.03, 7
+bremsstrahlung correction = NRC
+
+
+# cable of the Buchler G0814 source: effective density of Ballester et al,
+# Phys. Med. Biol. 46 (2001) N79-N90
+medium = SS_AISI301_p5.6
+rho = 5.6
+elements = C, SI, CR, P, MN, FE, S, NI
+mass fractions = 0.15, 1, 17, 0.045, 2, 72.775, 0.03, 7
 bremsstrahlung correction = NRC
 
 
@@ -569,10 +578,10 @@ mass fractions = 0.6, 0.32, 0.08
 bremsstrahlung correction = NRC
 
 
-medium = SS_MARIELLE
+medium = SS_EYE_PLAQUE
 rho = 7.9
-elements = FE, C, MN, S 
-mass fractions = 0.9905, 0.015, 0.05, 0.03 
+elements = FE, C, MN, SI
+mass fractions = 0.9905, 0.0015, 0.005, 0.003
 bremsstrahlung correction = NRC
 
 ###########################################################
@@ -986,15 +995,15 @@ bremsstrahlung correction = NRC
 
 medium = MINERALBONE_PHANT
 rho = 1.92
-elements = H, C, N, O, NA, MG, P, S
-mass fractions = 3.6, 15.9, 4.2, 44.8, 0.3, 0.2, 9.4, 0.3
+elements = H, C, N, O, NA, MG, P, S, CA
+mass fractions = 3.6, 15.9, 4.2, 44.8, 0.3, 0.2, 9.4, 0.3, 21.3
 bremsstrahlung correction = NRC
 
 
 medium = CRANIUM_PHANT
 rho = 1.245
-elements = H, C, N, O, NA, MG, P, S, CL, K
-mass fractions = 8.1, 31.7, 2.8, 45.1, 0.2, 0.1, 3.7, 0.3, 0.1, 0.1
+elements = H, C, N, O, NA, MG, P, S, CL, K, CA
+mass fractions = 8.1, 31.7, 2.8, 45.1, 0.2, 0.1, 3.7, 0.3, 0.1, 0.1, 7.8
 bremsstrahlung correction = NRC
 
 
@@ -1037,15 +1046,15 @@ bremsstrahlung correction = NRC
 
 medium = TEETH_PHANT
 rho = 2.75
-elements = H, C, N, O, MG, P
-mass fractions = 2.2, 9.5, 2.9, 42.1, 0.7, 13.7
+elements = H, C, N, O, MG, P, CA
+mass fractions = 2.2, 9.5, 2.9, 42.1, 0.7, 13.7, 28.9
 bremsstrahlung correction = NRC
 
 
 medium = MANDIBLE_PHANT
 rho = 1.189
-elements = H, C, N, O, NA, MG, P, S, CL, K
-mass fractions = 8.7, 35.7, 2.6, 42.9, 0.2, 0.1, 3, 0.3, 0.1, 0.1
+elements = H, C, N, O, NA, MG, P, S, CL, K, CA
+mass fractions = 8.7, 35.7, 2.6, 42.9, 0.2, 0.1, 3, 0.3, 0.1, 0.1, 6.3
 bremsstrahlung correction = NRC
 
 
@@ -1188,7 +1197,7 @@ bremsstrahlung correction = NRC
 medium = H7C5O3
 rho = 1.2
 elements = H, C, O
-mass fractions = 7, 5, 3
+number of atoms = 7, 5, 3
 bremsstrahlung correction = NRC
 
 
@@ -1196,15 +1205,25 @@ bremsstrahlung correction = NRC
 medium = C12H10O3
 rho = 1.3
 elements = C, H, O
-mass fractions = 12, 10, 3
+number of atoms = 12, 10, 3
 bremsstrahlung correction = NRC
 
 
-# Used in the Pd well of directional Pd103 CivaDots source (50%pd+50% epoxy polymer (C64H95H95N3O18))
+# Used in the Pd well of directional Pd103 CivaDots source: Pd mixed with the
+# epoxy polymer C64H95N3O18, by mass. The nominal loading is 35% Pd
+# (Rivard, Brachytherapy 16, 421-432, 2017); 50% is the upper end of the
+# range of loadings.
+medium = PD(35)_C64H95N3O18(65)
+rho = 1.599
+elements = PD, C, H, N, O
+mass fractions = 0.35, 0.4183, 0.05211, 0.02287, 0.15672
+bremsstrahlung correction = NRC
+
+
 medium = PD(50)_C64H95N3O18(50)
 rho = 1.9987
 elements = PD, C, H, N, O
-mass fractions = 0.5, 0.178, 0.264, 0.008, 0.05
+mass fractions = 0.5, 0.32178, 0.04008, 0.01759, 0.12055
 bremsstrahlung correction = NRC
 
 
@@ -1212,7 +1231,7 @@ bremsstrahlung correction = NRC
 medium = C64H95N3O18
 rho = 1.06
 elements = C, H, N, O
-mass fractions = 64, 95, 3, 18
+number of atoms = 64, 95, 3, 18
 bremsstrahlung correction = NRC
 
 #########################################################################
