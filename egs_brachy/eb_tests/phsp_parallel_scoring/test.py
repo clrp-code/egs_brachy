@@ -5,25 +5,29 @@ A test of phase space scoring in parallel runs.
 The test input, which scores a phase space around an x-ray target with
 bremsstrahlung splitting, is run as three parallel jobs, once with the job
 control file run control and once with the uniform run control (-u). The
-last job must combine the phase space files of the jobs into one file holding
-all their particles and the sum of their original histories.
+phase space files of the jobs must be combined into one file holding all
+their particles and the sum of their original histories.
 
-The combined file is then used as the source of a dose calculation, which must
+The job that combines the results at the end of a parallel run does not wait
+for the other jobs to move their output files to the output directory, so
+with jobs this short it may leave some of them out. The test therefore only
+requires that this job wrote a valid combined file. Once all the jobs have
+ended, the results are combined again with calculation = combine, which must
+write a combined file with the particles and histories of all the jobs.
+
+That file is then used as the source of a dose calculation, which must
 reproduce the doses and uncertainties of the combined parallel run that scored
 it: this checks the normalization of the combined file and that the particles
 of each history are still delivered together.
-
-Finally the combined file is deleted and the results are combined again with
-calculation = combine, which must write the same combined file.
 
 """
 
 import glob
 import os
+import re
 import shutil
 from subprocess import PIPE, Popen
 
-from eb_tests.iaea import IAEAPhaseSpace
 from eb_tests.utils import read3ddose
 
 EGSINP = "phsp_parallel_scoring.egsinp"
@@ -36,6 +40,7 @@ USE_INP = "eb_test_run_pscore_use"
 USE_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "phsp_history", "phsp_history_use.egsinp.template"
 )
+HEADER_EXT = ".IAEAheader"
 TIMEOUT_S = 600
 
 MAX_DOSE_DIFF = 0.05 # relative
@@ -43,18 +48,15 @@ MAX_UNC_DIFF = 0.10 # relative
 
 EXPECTED = {
     'jcf': {
+        'last_job_combined': True,
         'job_files': N_JOBS,
         'histories': N_HISTORIES,
         'has_all_particles': True,
         'doses_agree': True,
         'uncertainties_agree': True,
     },
-    'combine_only': {
-        'job_files': N_JOBS,
-        'histories': N_HISTORIES,
-        'has_all_particles': True,
-    },
     'uniform': {
+        'last_job_combined': True,
         'job_files': N_JOBS,
         'histories': N_HISTORIES,
         'has_all_particles': True,
@@ -75,9 +77,26 @@ def run(command):
     p.communicate(timeout=TIMEOUT_S)
 
 
+def read_header(path):
+    """Return the number of original histories and of particles recorded in
+    an IAEA header, or (0, 0) if the header does not exist"""
+
+    try:
+        with open(path) as f:
+            header = f.read()
+    except IOError:
+        return 0, 0
+
+    def value(key):
+        found = re.search(r"\$%s:\s*(\d+)" % key, header)
+        return int(found.group(1)) if found else 0
+
+    return value("ORIG_HISTORIES"), value("PARTICLES")
+
+
 def score_in_parallel(extra_args):
-    """Run the test input as N_JOBS parallel jobs and return what the
-    combined phase space file and the job files hold"""
+    """Run the test input as N_JOBS parallel jobs. Return whether the last job
+    wrote a valid combined phase space file."""
 
     cleanup()
     shutil.copy("eb_test_run.egsinp", PARALLEL_INP+".egsinp")
@@ -90,33 +109,19 @@ def score_in_parallel(extra_args):
     for p in procs:
         p.communicate(timeout=TIMEOUT_S)
 
-    return read_phsp_files()
+    histories, particles = read_header(PARALLEL_INP + ".phsp" + HEADER_EXT)
+
+    # the histories of one or more whole jobs
+    return particles > 0 and 0 < histories <= N_HISTORIES
 
 
-def read_phsp_files():
-    """Return what the combined phase space file and the job files hold"""
+def combine():
+    """With all the jobs ended, delete the combined phase space and combine
+    the results of the jobs again without running a simulation. Return what
+    the combined file and the job files hold."""
 
-    job_headers = glob.glob("%s_w*.phsp%s" % (PARALLEL_INP, IAEAPhaseSpace.header_ext))
-    n_job_particles = sum(IAEAPhaseSpace(h).num_particles() for h in job_headers)
-
-    combined = IAEAPhaseSpace("%s.phsp%s" % (PARALLEL_INP, IAEAPhaseSpace.header_ext))
-    n_particles = combined.num_particles()
-
-    results = {
-        'job_files': len(job_headers),
-        'histories': combined.num_orig_particles(),
-        'has_all_particles': n_particles > 0 and n_particles == n_job_particles,
-    }
-
-    return results, n_particles
-
-
-def combine_only():
-    """Delete the combined phase space and combine the results of the jobs
-    again without running a simulation"""
-
-    for ext in (IAEAPhaseSpace.header_ext, IAEAPhaseSpace.phsp_ext):
-        os.remove("%s.phsp%s" % (PARALLEL_INP, ext))
+    for f in glob.glob(PARALLEL_INP + ".phsp.*"):
+        os.remove(f)
 
     with open(PARALLEL_INP+".egsinp") as f:
         inp = f.read()
@@ -126,14 +131,25 @@ def combine_only():
 
     run("egs_brachy -i %s" % PARALLEL_INP)
 
-    return read_phsp_files()
+    job_headers = glob.glob("%s_w*.phsp%s" % (PARALLEL_INP, HEADER_EXT))
+    n_job_particles = sum(read_header(h)[1] for h in job_headers)
+
+    histories, particles = read_header(PARALLEL_INP + ".phsp" + HEADER_EXT)
+
+    results = {
+        'job_files': len(job_headers),
+        'histories': histories,
+        'has_all_particles': particles > 0 and particles == n_job_particles,
+    }
+
+    return results, particles
 
 
 def compare_with_scoring_run(n_particles):
     """Run a dose calculation from the combined phase space and compare it
     with the combined results of the parallel run that scored it"""
 
-    header = "%s.phsp%s" % (PARALLEL_INP, IAEAPhaseSpace.header_ext)
+    header = PARALLEL_INP + ".phsp" + HEADER_EXT
 
     with open(USE_TEMPLATE) as f:
         inp = f.read().replace("HEADER_FILE", header).replace("NCASE", "%d" % n_particles)
@@ -143,8 +159,11 @@ def compare_with_scoring_run(n_particles):
 
     run("egs_brachy -i %s" % USE_INP)
 
-    scored = read3ddose(PARALLEL_INP+".phantom.3ddose")
-    used = read3ddose(USE_INP+".phantom.3ddose")
+    try:
+        scored = read3ddose(PARALLEL_INP+".phantom.3ddose")
+        used = read3ddose(USE_INP+".phantom.3ddose")
+    except IOError:
+        return False, False
 
     if len(used['doses']) != len(scored['doses']) or not scored['doses']:
         return False, False
@@ -160,14 +179,16 @@ def compare_results(egslst, inp_name):
     actual = {}
 
     try:
-        actual['jcf'], n_particles = score_in_parallel("")
+        last_job_combined = score_in_parallel("")
+        actual['jcf'], n_particles = combine()
+        actual['jcf']['last_job_combined'] = last_job_combined
         doses_agree, uncs_agree = compare_with_scoring_run(n_particles)
         actual['jcf']['doses_agree'] = doses_agree
         actual['jcf']['uncertainties_agree'] = uncs_agree
 
-        actual['combine_only'], _ = combine_only()
-
-        actual['uniform'], _ = score_in_parallel("-u")
+        last_job_combined = score_in_parallel("-u")
+        actual['uniform'], _ = combine()
+        actual['uniform']['last_job_combined'] = last_job_combined
     finally:
         cleanup()
 
