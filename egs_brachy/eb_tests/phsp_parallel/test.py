@@ -16,8 +16,9 @@ import math
 import os
 import re
 import shutil
-from subprocess import PIPE, Popen
 
+from eb_tests.iaea import IAEAPhaseSpace
+from eb_tests.parallel import run_parallel_jobs
 from eb_tests.utils import read3ddose
 
 EGSINP = "phsp_parallel.egsinp"
@@ -25,27 +26,31 @@ TIME_LIMIT_S_PER_MHZ = 20/2993. # s / MHz
 
 N_JOBS = 3
 N_CHUNKS = 10 # default number of chunks per job of the job control file run control
-N_PHSP_RECORDS = 318872 # in eb_tests/phsp_run/phsp_run_gen.phsp
+# phase space used as the source: its number of records is read from the header
+PHSP = "eb_tests/phsp_run/phsp_run_gen.phsp"
 PARALLEL_INP = "eb_test_run_parallel"
 TIMEOUT_S = 600
+MAX_ATTEMPTS = 5
 MAX_SIGMA = 5.
 
 RECORDS_RE = re.compile(r"EB_IAEASource: using phsp records (\d+) to (\d+)")
 
-EXPECTED = {
-    'jcf': {
-        'chunks': N_JOBS*N_CHUNKS,
-        'overlapping_chunks': 0,
-        'records_covered': N_PHSP_RECORDS,
-        'doses_agree': True,
-    },
-    'uniform': {
-        'parts': N_JOBS,
-        'overlapping_parts': 0,
-        'records_covered': N_PHSP_RECORDS,
-        'doses_agree': True,
-    },
-}
+
+def expected_results(n_records):
+    return {
+        'jcf': {
+            'chunks': N_JOBS*N_CHUNKS,
+            'overlapping_chunks': 0,
+            'records_covered': n_records,
+            'doses_agree': True,
+        },
+        'uniform': {
+            'parts': N_JOBS,
+            'overlapping_parts': 0,
+            'records_covered': n_records,
+            'doses_agree': True,
+        },
+    }
 
 
 def cleanup():
@@ -60,16 +65,12 @@ def run_parallel(extra_args):
     """Run N_JOBS parallel jobs and return the record ranges reported by each
     job, in the order they were reported."""
 
-    cleanup()
-    shutil.copy("eb_test_run.egsinp", PARALLEL_INP+".egsinp")
-
-    procs = []
-    for job in range(1, N_JOBS + 1):
-        command = "egs_brachy -i %s -P %d -j %d %s" % (PARALLEL_INP, N_JOBS, job, extra_args)
-        procs.append(Popen(command, shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, close_fds=True))
-
-    for p in procs:
-        p.communicate(timeout=TIMEOUT_S)
+    # the run is repeated if a job did not start (see run_parallel_jobs)
+    for attempt in range(MAX_ATTEMPTS):
+        cleanup()
+        shutil.copy("eb_test_run.egsinp", PARALLEL_INP+".egsinp")
+        if run_parallel_jobs(PARALLEL_INP, N_JOBS, extra_args, timeout=TIMEOUT_S):
+            break
 
     ranges = []
     for job in range(1, N_JOBS + 1):
@@ -108,6 +109,8 @@ def compare_results(egslst, inp_name):
 
     single = read3ddose(inp_name+".phantom.3ddose")
 
+    expected = expected_results(IAEAPhaseSpace(PHSP + IAEAPhaseSpace.header_ext).num_particles())
+
     actual = {}
 
     try:
@@ -136,4 +139,4 @@ def compare_results(egslst, inp_name):
     finally:
         cleanup()
 
-    return actual == EXPECTED, actual, EXPECTED
+    return actual == expected, actual, expected

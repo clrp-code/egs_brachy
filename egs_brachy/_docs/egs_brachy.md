@@ -1031,6 +1031,11 @@ are chunks of histories (job control file run control, the default) or jobs
 particles than its part of the file holds, it restarts from the first record of
 its part and prints a message; the particles are then reused and the
 statistical uncertainties are underestimated unless particle recycling is used.
+With the job control file run control, if the number of histories is not a
+multiple of the number of chunks (jobs times chunks per job, 10 by default),
+the histories left over are run from the last part of the file, which is then
+read by two chunks.  Choose a number of histories that is a multiple of the
+number of chunks to avoid this.
 
 A restarted run (`calculation = restart`) continues from the record at which
 the earlier run stopped, so that it does not use the same particles again.  In
