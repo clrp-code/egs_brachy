@@ -28,6 +28,7 @@ import re
 import shutil
 from subprocess import PIPE, Popen
 
+from eb_tests.parallel import run_parallel_jobs
 from eb_tests.utils import read3ddose
 
 EGSINP = "phsp_parallel_scoring.egsinp"
@@ -49,7 +50,7 @@ MAX_UNC_DIFF = 0.10 # relative
 EXPECTED = {
     'jcf': {
         'last_job_combined': True,
-        'job_files': N_JOBS,
+        'has_all_job_files': True,
         'histories': N_HISTORIES,
         'has_all_particles': True,
         'doses_agree': True,
@@ -57,7 +58,7 @@ EXPECTED = {
     },
     'uniform': {
         'last_job_combined': True,
-        'job_files': N_JOBS,
+        'has_all_job_files': True,
         'histories': N_HISTORIES,
         'has_all_particles': True,
     },
@@ -101,13 +102,7 @@ def score_in_parallel(extra_args):
     cleanup()
     shutil.copy("eb_test_run.egsinp", PARALLEL_INP+".egsinp")
 
-    procs = []
-    for job in range(1, N_JOBS + 1):
-        command = "egs_brachy -i %s -P %d -j %d %s" % (PARALLEL_INP, N_JOBS, job, extra_args)
-        procs.append(Popen(command, shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, close_fds=True))
-
-    for p in procs:
-        p.communicate(timeout=TIMEOUT_S)
+    run_parallel_jobs(PARALLEL_INP, N_JOBS, extra_args, timeout=TIMEOUT_S)
 
     histories, particles = read_header(PARALLEL_INP + ".phsp" + HEADER_EXT)
 
@@ -136,8 +131,12 @@ def combine():
 
     histories, particles = read_header(PARALLEL_INP + ".phsp" + HEADER_EXT)
 
+    # a job that started once the others had run all the histories has no
+    # results and no phase space file
+    n_jobs_with_results = len(glob.glob("%s_w*.egsdat" % PARALLEL_INP))
+
     results = {
-        'job_files': len(job_headers),
+        'has_all_job_files': 0 < len(job_headers) == n_jobs_with_results,
         'histories': histories,
         'has_all_particles': particles > 0 and particles == n_job_particles,
     }

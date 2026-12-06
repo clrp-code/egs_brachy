@@ -25,6 +25,8 @@ import os
 import re
 from subprocess import PIPE, Popen
 
+from eb_tests.parallel import run_parallel_jobs
+
 EGSINP = "phsp_append.egsinp"
 TIME_LIMIT_S_PER_MHZ = 20/2993. # s / MHz
 
@@ -113,9 +115,7 @@ def compare_results(egslst, inp_name):
         particles.append(n)
 
         write_input(inp, delete=True)
-        procs = [run("-P %d -j %d" % (N_JOBS, job)) for job in range(1, N_JOBS + 1)]
-        for p in procs:
-            p.communicate(timeout=TIMEOUT_S)
+        run_parallel_jobs(APPEND_INP, N_JOBS, timeout=TIMEOUT_S)
 
         write_input(inp, calculation="combine", delete=True)
         run().communicate(timeout=TIMEOUT_S)
