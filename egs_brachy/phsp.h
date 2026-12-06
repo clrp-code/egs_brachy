@@ -75,10 +75,12 @@ class PHSPControl : public Subscriber {
     bool is_open;   ///< the phase space file of this run is open for writing
     bool is_finished; ///< the phase space file of this run is complete: no more particles are written
     bool combine_done; ///< the files of the jobs of a parallel run were combined
+    bool delete_job_files; ///< delete the files of the jobs once they are combined
 
     IAEA_I64 num_written; ///< Number of particles written to phsp file
     IAEA_I64 num_total;   ///< Number of particles in the completed file
     IAEA_I64 num_orig;    ///< Number of original histories of the completed file
+    IAEA_I64 num_orig_at_open; ///< Original histories of the particles in the file when it was opened
 
     string combined_fname;   ///< root name of the combined file of a parallel run
     int n_combined;          ///< number of job files combined
@@ -100,6 +102,10 @@ class PHSPControl : public Subscriber {
 
     /*! \brief create/open new source and set extra numbers  */
     void initSource();
+
+    /*! \brief stop if the existing file cannot be appended to because it
+     * does not record which particles belong to the same history */
+    void checkAppendable();
 
     /*! \brief open the phase space file of this run if it is not open yet */
     void openIfNeeded();
@@ -129,13 +135,14 @@ public:
         cur_history = history;
     }
 
-    /*! \brief complete the phase space file of this run: record the number
-     * of original histories \a n_orig_particles in the header. The file is
-     * closed by outputResults().
+    /*! \brief complete the phase space file of this run: add the number of
+     * histories \a n_histories simulated in this run to the original
+     * histories of the particles that were already in the file, and record
+     * the sum in the header. The file is closed by outputResults().
      *
      * Called once at the end of the simulation of this run (or job of a
      * parallel run), before the results of parallel jobs are combined. */
-    void finish(EGS_I64 n_orig_particles);
+    void finish(EGS_I64 n_histories);
 
     /*! \brief combine the phase space files of the jobs \a jobs of a
      * parallel run into a single file.
@@ -143,7 +150,8 @@ public:
      * The particles of all the job files are copied to one file named after
      * the combined run, with the sum of the original histories of the jobs in
      * its header. The first particle of each job file starts a new history.
-     * The job files are kept. Returns the number of job files combined. */
+     * The job files are kept unless their deletion was requested. Returns the
+     * number of job files combined. */
     int combine(const vector<int> &jobs);
 
     /*! \brief true if the phase space file of this run still has to be
