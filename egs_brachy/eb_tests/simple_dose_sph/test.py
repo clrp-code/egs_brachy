@@ -17,7 +17,7 @@ TIME_LIMIT_S_PER_MHZ = 22/2993. # s / MHz
 # Expected values are {region: (dose, relative uncertainty)}.
 #
 # Doses are the mean of 40 runs of simple_dose_sph.egsinp with different RNG
-# seeds (egs_brachy main @ 22dd7b2), so their own statistical uncertainty is
+# seeds (egs_brachy main @ eb88a4c), so their own statistical uncertainty is
 # ~6x smaller than that of a single run and is neglected below. The
 # uncertainty is the typical value reported by a single run.
 #
@@ -26,16 +26,16 @@ TIME_LIMIT_S_PER_MHZ = 22/2993. # s / MHz
 # number of histories so they are not compared.
 expected_doses = {
     "tlen": {
-        0: (5.2249e-12, 0.00055),
-        1: (1.1168e-12, 0.00021),
-        2: (4.2923e-13, 0.00015),
-        3: (2.1266e-13, 0.00016),
-        4: (1.3321e-13, 0.00015),
+        0: (5.2314e-12, 0.00055),
+        1: (1.1170e-12, 0.00021),
+        2: (4.2962e-13, 0.00015),
+        3: (2.1270e-13, 0.00015),
+        4: (1.3333e-13, 0.00015),
     },
     "edep": {
-        0: (5.214e-12, 0.0073),
-        2: (4.286e-13, 0.0057),
-        4: (1.3303e-13, 0.0057),
+        0: (5.220e-12, 0.0073),
+        2: (4.290e-13, 0.0057),
+        4: (1.3309e-13, 0.0057),
     },
 }
 
