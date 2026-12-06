@@ -34,7 +34,7 @@
         radii = 1.405, 1.505
 
         :start media input:
-            media = ACRYLIC, SS_MARIELLE
+            media = ACRYLIC, SS_EYE_PLAQUE
             set medium = 0 0
             set medium = 1 1
         :stop media input:
@@ -59,7 +59,7 @@
         radii = 0.90
 
         :start media input:
-            media = SS_MARIELLE
+            media = SS_EYE_PLAQUE
             set medium = 0 0
         :stop media input:
     :stop geometry:
@@ -77,7 +77,7 @@
         radii = 0.800, 0.90
 
         :start media input:
-            media = ACRYLIC, SS_MARIELLE
+            media = ACRYLIC, SS_EYE_PLAQUE
             set medium = 0 0
             set medium = 1 1
         :stop media input:
