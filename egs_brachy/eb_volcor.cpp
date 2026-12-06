@@ -432,7 +432,9 @@ double VolumeCorrector::correctGeneralVolumes() {
 // its row, and every voxel gets exactly the same number of rays.
 //
 // The bounding box only selects the voxels to look at: a voxel it touches is
-// corrected for everything that covers it, inside the box or not.
+// corrected for everything that covers it, inside the box or not. Sources
+// count as covering a voxel unless the source volume correction has run, in
+// which case they are left to it.
 //
 //   1. A coarse pass (`rays per voxel edge`^2 rays per voxel row, along each
 //      axis) classifies the voxels the bounding box touches as not covered,
@@ -489,10 +491,12 @@ double voxWeightVariance(double sum, double sum2, double n) {
 }
 
 // Trace the simulation geometry along a ray and collect the parts of it,
-// as distances from the origin, that are not in the phantom. Returns false
+// as distances from the origin, that are not in the phantom. With
+// skip_sources_of set, the parts of the ray in a source are not collected
+// either: they are left to the source volume correction. Returns false
 // if the ray was abandoned after repeated zero length steps.
 bool traceCovered(EGS_BaseGeometry *geom, EB_Phantom *phantom, const EGS_Vector &origin,
-                  const EGS_Vector &u, EGS_Float length,
+                  const EGS_Vector &u, EGS_Float length, GeomInfo *skip_sources_of,
                   vector<pair<EGS_Float, EGS_Float> > &intervals) {
 
     const EGS_Float eps = 1E-10;
@@ -518,7 +522,9 @@ bool traceCovered(EGS_BaseGeometry *geom, EB_Phantom *phantom, const EGS_Vector 
         } else {
             zero_steps = 0;
         }
-        if (!phantom->globalRegIsInPhant(ireg) && t > 0) {
+        bool covered = !phantom->globalRegIsInPhant(ireg) &&
+                       !(skip_sources_of && skip_sources_of->isSource(ireg));
+        if (covered && t > 0) {
             if (!intervals.empty() && intervals.back().second >= s) {
                 intervals.back().second = s + t;
             } else {
@@ -573,6 +579,12 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
     EGS_RandomGenerator *rng = opts->getRayRNG();
 
     bool zero_dose = opts->mode == ZERO_DOSE;
+
+    // sources are left to the source volume correction when it has run, as
+    // for random points: the rays do not count them, and what the rays find
+    // is taken off the volume the source correction left
+    GeomInfo *skip_sources_of = sources_corrected ? ginfo : 0;
+
     double total_covered = 0;
     EGS_I64 nrays_total = 0;
     EGS_I64 n_stuck = 0;
@@ -663,7 +675,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                             xo[w] = start;
                             EGS_Vector origin(xo[0], xo[1], xo[2]);
                             nrays_total++;
-                            if (!traceCovered(base_geom, phantom, origin, u, length, intervals)) {
+                            if (!traceCovered(base_geom, phantom, origin, u, length, skip_sources_of, intervals)) {
                                 n_stuck++;
                                 continue;
                             }
@@ -773,7 +785,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                                 bool traced = false;
                                 for (int attempt = 0; attempt < 4 && !traced; attempt++) {
                                     EGS_Vector origin(xo[0], xo[1], xo[2]);
-                                    traced = traceCovered(base_geom, phantom, origin, u, length, intervals);
+                                    traced = traceCovered(base_geom, phantom, origin, u, length, skip_sources_of, intervals);
                                     xo[a] += 1E-7*wa;
                                     xo[b] -= 1E-7*wb;
                                 }
@@ -872,12 +884,23 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                     total_covered += frac*reg_vol;
 
                     double corrected_vol = reg_vol*(1. - frac);
+
+                    // volume and absolute uncertainty left by the source
+                    // volume correction
+                    double prev_abs_unc = 0;
+                    if (sources_corrected && phantom->hasVolCor(reg)) {
+                        double prev_vol = phantom->getCorrectedVolume(reg);
+                        prev_abs_unc = phantom->getVolumeUncertainty(reg)*prev_vol;
+                        corrected_vol = prev_vol - frac*reg_vol;
+                    }
+
                     double unc = 0;
                     bool voxel_covered = corrected_vol / reg_vol <= (1. - opts->covered_threshold);
                     if (voxel_covered || zero_dose) {
                         corrected_vol = 0;
                     } else {
-                        unc = frac_unc*reg_vol/corrected_vol;
+                        double abs_unc = frac_unc*reg_vol;
+                        unc = sqrt(abs_unc*abs_unc + prev_abs_unc*prev_abs_unc)/corrected_vol;
                     }
                     phantom->setCorrectedVolume(reg, corrected_vol, unc);
                 }

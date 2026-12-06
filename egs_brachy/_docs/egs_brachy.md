@@ -1336,7 +1336,8 @@ correction` block:
   input and may be rotated; a `midpoint` input is ignored for a box. The box
   only selects the voxels to look at: a voxel it touches is corrected for
   everything that covers it, inside the box or not. Sources in those voxels
-  count as covering them.
+  count as covering them, unless a source volume correction is also
+  requested: the sources are then left to it, as for random points.
 - All phantoms must be of type EGS_XYZGeometry (the voxels do not have to be
   of equal size). For other phantoms use random points.
 - A feature much thinner than the voxel size divided by `rays per voxel edge`
