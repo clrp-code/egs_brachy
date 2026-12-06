@@ -408,13 +408,15 @@ class VolumeCorrector {
     EGS_AffineTransform *base_transform;
     EGS_AffineTransform *base_transform_inv;
 
+    bool sources_corrected; ///< has the source volume correction been applied?
+
     void setupOptions();
 
     double correctPhantomVolumesForSources();
     double correctGeneralVolumes();
     double correctGeneralVolumesVoxelRays();
     bool phantomsAreXYZ();
-    void applyVolumeCorrections(Options *options, HitCounterT hit_counter);
+    void applyVolumeCorrections(Options *options, HitCounterT hit_counter, const HitCounterT &sq_counter, bool add_to_existing=false);
     map<string, int> loadFileVolumeCorrections();
 
 public:
@@ -426,7 +428,8 @@ public:
         base_geom(base_geom),
         ginfo(geom_info),
 
-        transforms(transforms) {
+        transforms(transforms),
+        sources_corrected(false) {
 
         setupOptions();
 
@@ -469,6 +472,7 @@ public:
 
         clock_t start_time = clock();
         results.other_volume = correctPhantomVolumesForSources();
+        sources_corrected = true;
         clock_t end_time = clock();
         results.time = (end_time-start_time)/(double)CLOCKS_PER_SEC;
 

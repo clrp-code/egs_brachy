@@ -43,9 +43,11 @@
  */
 
 #include <eb_volcor.h>
+#include <algorithm>
 #include <iostream>
 #include <set>
 #include <fstream>
+#include <vector>
 #include "gzstream.h"
 
 namespace ebvolcor {
@@ -393,6 +395,12 @@ double VolumeCorrector::correctGeneralVolumes() {
         EGS_Vector point = gen_opts->getRandomPoint();
         int global_reg = base_geom->isWhere(point);
 
+        // sources are left to the source volume correction when it has run:
+        // counting them here as well would remove them twice
+        if (sources_corrected && ginfo->isSource(global_reg)) {
+            continue;
+        }
+
         for (size_t pidx=0; pidx < phantoms.size(); pidx++) {
             bool phant_is_covered = !phantoms[pidx]->globalRegIsInPhant(global_reg);
             if (!phant_is_covered) {
@@ -407,7 +415,8 @@ double VolumeCorrector::correctGeneralVolumes() {
 
     }
 
-    applyVolumeCorrections(gen_opts, hit_counter);
+    // a point is counted at most once per region, so the squares are the hits
+    applyVolumeCorrections(gen_opts, hit_counter, hit_counter, sources_corrected);
 
     return 0;
 
@@ -904,6 +913,8 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
     EGS_Vector point;
 
     HitCounterT hit_counter;
+    HitCounterT sq_counter;
+    vector<PhantRegT> point_regs;
     EGS_I64 n_in_source = 0;
 
     for (EGS_I64 i=0; i < source_opts->npoints; i++) {
@@ -918,6 +929,9 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
         n_in_source += 1;
         base_transform_inv->transform(point);
 
+        // regions this point lands in, once per source location
+        point_regs.clear();
+
         for (size_t sidx = 0; sidx < transforms.size();  sidx++) {
 
             EGS_Vector transformed(point);
@@ -928,21 +942,44 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
                 bool in_phant = reg >= 0;
 
                 if (in_phant) {
-                    PhantRegT phant_reg(phant, reg);
-                    hit_counter[phant_reg] += 1;
+                    point_regs.push_back(PhantRegT(phant, reg));
                 }
 
             }
         }
+
+        // One point can land in the same region at several source
+        // locations. The points are independent but those copies are not,
+        // so the sum of squares of the per point counts is kept for the
+        // uncertainty.
+        sort(point_regs.begin(), point_regs.end());
+        for (size_t i0 = 0; i0 < point_regs.size();) {
+            size_t i1 = i0;
+            while (i1 < point_regs.size() && point_regs[i1] == point_regs[i0]) {
+                i1++;
+            }
+            EGS_I64 count = i1 - i0;
+            hit_counter[point_regs[i0]] += count;
+            sq_counter[point_regs[i0]] += count*count;
+            i0 = i1;
+        }
     }
 
-    applyVolumeCorrections(source_opts, hit_counter);
+    applyVolumeCorrections(source_opts, hit_counter, sq_counter);
 
     return source_opts->bounds_volume*(double)n_in_source/source_opts->npoints;
 
 }
 
-void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_counter) {
+// With add_to_existing the volume found here is taken off the volume a
+// previous correction left for the region, and the uncertainties of the two
+// corrections are combined. Without it the region volume is corrected from
+// its nominal value and any previous correction is replaced.
+//
+// The volume removed from a region is V_b times the mean over the points of
+// the number of times a point landed in the region, so its variance is
+// V_b^2 * (<c^2> - <c>^2) / n_total, with sq_counter holding the sum of c^2.
+void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_counter, const HitCounterT &sq_counter, bool add_to_existing) {
 
     bool zero_dose = opts->mode == ZERO_DOSE;
     double bounds_vol = opts->bounds_volume;
@@ -956,14 +993,29 @@ void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_coun
             continue;
         }
         EGS_I64 hits = hi->second;
+        HitCounterT::const_iterator sq = sq_counter.find(hi->first);
+        double sq_hits = sq != sq_counter.end() ? double(sq->second) : double(hits);
         double reg_vol = phantoms[phant_idx]->getUncorrectedVolume(phant_reg);
         double corrected_vol = reg_vol - bounds_vol*double(hits)/npoints;
         double unc;
 
+        // volume and absolute uncertainty left by a previous correction
+        double prev_abs_unc = 0;
+        if (add_to_existing && phantoms[phant_idx]->hasVolCor(phant_reg)) {
+            double prev_vol = phantoms[phant_idx]->getCorrectedVolume(phant_reg);
+            prev_abs_unc = phantoms[phant_idx]->getVolumeUncertainty(phant_reg)*prev_vol;
+            corrected_vol = prev_vol - bounds_vol*double(hits)/npoints;
+        }
+
         /* consider a voxel coverd if corrected vol is 0.1% (default) or less of nominal volume */
         bool voxel_covered = corrected_vol / reg_vol <= (1. - opts->covered_threshold);
         if (!(voxel_covered || zero_dose)){
-            unc = bounds_vol/corrected_vol*sqrt(hits*(npoints-hits)/(npoints*npoints*npoints));
+            double mean_hits = hits/npoints;
+            double var_hits = max(0., sq_hits/npoints - mean_hits*mean_hits);
+            unc = bounds_vol/corrected_vol*sqrt(var_hits/npoints);
+            if (prev_abs_unc > 0) {
+                unc = sqrt(unc*unc + prev_abs_unc*prev_abs_unc/(corrected_vol*corrected_vol));
+            }
         } else {
             corrected_vol = 0;
             unc = 0;

@@ -1,0 +1,158 @@
+#A sample input file for testing the source volume correction of a voxel
+#that holds more than one source
+#
+#  phantom : 2 cm cube of eight 1 cm^3 voxels
+#  sources : two spheres of radius 0.2 cm centred on (0.25, 0.5, 0.5) and
+#            (0.75, 0.5, 0.5), both inside the voxel with x, y, z > 0
+#            (region 7)
+#
+#  The bounding shape of the source volume correction is a sphere of radius
+#  0.21 cm, so the two sources together are larger than the bounding shape.
+#
+#  The volume should be as follows
+#
+#     phantom(7)   : V = 1 - 2*Vsource
+#                      = 1 - 2*4/3*PI*0.2*0.2*0.2
+#                      = 0.932979
+#
+#  Each random point lands in region 7 either twice (with probability
+#  p = (0.2/0.21)^3) or not at all, so the relative uncertainty on the volume
+#  should be
+#
+#     Vbound/V*sqrt(4*p*(1-p)/N) with N = 1E8*Vbound
+#
+:start run control:
+    ncase = 1
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+
+:stop media definition:
+
+:start run mode:
+    run mode = volume correction only # normal, superposition, or volume correction only
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type    = EGS_XYZGeometry
+        x-planes = -1, 0, 1
+        y-planes = -1, 0, 1
+        z-planes = -1, 0, 1
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = source
+        library = egs_spheres
+        radii = 0.2
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = final
+        library = egs_autoenvelope
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = source
+            :start transformations:
+                :start transformation:
+                    translation = 0.25 0.5 0.5
+                :stop transformation:
+                :start transformation:
+                    translation = 0.75 0.5 0.5
+                :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                density of random points (cm^-3) = 1E6
+                :start shape:
+                    type = sphere
+                    radius = 0.21
+                    midpoint = 0 0 0
+                :stop shape:
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = source
+
+    phantom geometries = phantom
+
+    simulation geometry = final
+
+:stop geometry definition:
+
+:start volume correction:
+
+    :start source volume correction:
+        correction type = correct # correct, none, zero dose
+        density of random points (cm^-3) = 1E8
+
+        :start shape:
+            type = sphere
+            radius = 0.21
+            midpoint = 0 0 0
+        :stop shape:
+
+    :stop source volume correction:
+
+
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+
+        library = egs_isotropic_source
+        name = point_source
+        charge = 0
+
+        :start shape:
+            type = sphere
+            position = 0 0 0
+            radius = 0.0000001
+        :stop shape:
+
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.05
+        :stop spectrum:
+
+    :stop source:
+
+    :start transformations :
+        :start transformation:
+            translation = 0.25, 0.5, 0.5
+        :stop transformation:
+        :start transformation:
+            translation = 0.75, 0.5, 0.5
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = point_source
+
+:stop source definition:
+
+:start scoring options:
+
+    score energy deposition = no
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+    output volume correction files for phantoms = phantom
+
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
