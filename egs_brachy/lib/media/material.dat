@@ -639,7 +639,7 @@ bremsstrahlung correction = NRC
 
 medium = SS_EYE_PLAQUE
 rho = 7.9
-elements = FE, C, MN, S
+elements = FE, C, MN, SI
 mass fractions = 0.9905, 0.0015, 0.005, 0.003
 bremsstrahlung correction = NRC
 
