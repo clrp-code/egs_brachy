@@ -53,8 +53,8 @@ def compare_results(egslst, inp_name):
     phant_vols = read_vols("phantom", inp_name)
     sph_phant_vols = read_vols("sph_phantom", inp_name)
 
-    vsource = float(re.findall("Volume of Source\s*=\s*(.*)\s*cm", egslst, re.IGNORECASE)[0])
-    bounding_vols = list(map(float, re.findall("Bounding shape volume\s*=\s*(.*)\s*cm", egslst, re.IGNORECASE)))
+    vsource = float(re.findall(r"Volume of Source\s*=\s*(.*)\s*cm", egslst, re.IGNORECASE)[0])
+    bounding_vols = list(map(float, re.findall(r"Bounding shape volume\s*=\s*(.*)\s*cm", egslst, re.IGNORECASE)))
 
     actual = {
         "source_volume": vsource,
