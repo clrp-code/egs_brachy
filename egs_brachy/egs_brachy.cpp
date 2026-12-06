@@ -2009,7 +2009,9 @@ void EB_Application::outputResults() {
     }
 
     if (phsp) {
-        phsp->finish(current_case);
+        // number of original histories of the particles written: for a
+        // phase space source, those of the part of its file that was read
+        phsp->finish(is_phsp_source ? (EGS_I64)(source->getFluence() + 0.5) : current_case);
         phsp->outputResults();
         phsp->destroySource();
     }
@@ -2111,6 +2113,10 @@ int EB_Application::simulateSingleShower() {
     last_case = current_case;
 
     current_case = source->getNextParticle(rndm, p.q, p.latch, p.E, p.wt, p.x, p.u);
+
+    if (phsp) {
+        phsp->setHistory(current_case);
+    }
 
     int initial_source;
     if ((is_phsp_source && !recycle_opts) || !single_generator) {

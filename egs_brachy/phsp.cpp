@@ -57,7 +57,7 @@ bool dirExists(string path) {
 
 
 PHSPControl::PHSPControl(EGS_Input *inp, EGS_AffineTransform *trans, EGS_AdvancedApplication *app, Publisher *pub):
-    num_written(0), transform(trans), boundary_step(1E-4) {
+    num_written(0), cur_history(0), last_written_history(-1), transform(trans), boundary_step(1E-4) {
 
     id = 1;
 
@@ -139,9 +139,12 @@ void PHSPControl::writeParticle(EGS_Particle *p) {
     new_loc += boundary_step*new_dir_norm;
 
 
-    // if particles haven't been split by brem splitting they
-    // should be statistically independent when leaving source
-    IAEA_I32 n_stat = p->wt < 1. ? 0 : 1;
+    // Flag the first particle written from each history. Particles from the
+    // same history (e.g. split brem photons) are correlated, and a source
+    // reading the file needs to know which particles belong together to
+    // calculate uncertainties.
+    IAEA_I32 n_stat = cur_history != last_written_history ? 1 : 0;
+    last_written_history = cur_history;
 
     const IAEA_I32 type = getIAEAParticleType(p);
     const IAEA_Float E = (IAEA_Float)p->E,
