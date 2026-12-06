@@ -1325,6 +1325,13 @@ default. For all other shapes the regular Ranmar RNG will be used (the Sobol
  generator only works for Cartesian coordinate systems). The RNG can
 be overridden as show in the example above.
 
+The uncertainty reported on a corrected volume assumes independent random
+points. Sobol points cover the shape more evenly, so the volumes converge
+faster than that uncertainty suggests: with the Sobol generator the reported
+volume uncertainty, and the part of the dose uncertainty that comes from it,
+is generally an overestimate. Use the Ranmar generator if the reported
+uncertainty needs to describe the actual scatter of the volumes.
+
 
 \subsubsection vcuser Manually specifying voxel volumes
 
