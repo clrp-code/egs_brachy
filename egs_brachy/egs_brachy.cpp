@@ -2107,9 +2107,12 @@ int EB_Application::runSimulation() {
     // analyzed or combined, or the simulation failed to start: the file,
     // which may be the phase space of an earlier run, is then left alone.)
     if (result == 0 && phsp && phsp->needsFinish()) {
-        // number of original histories of the particles written: for a
-        // phase space source, those of the part of its file that was read
-        phsp->finish(is_phsp_source ? (EGS_I64)(source->getFluence() + 0.5) : current_case);
+        // number of histories simulated in this run (a restarted run starts
+        // from the histories of the runs before it): for a phase space
+        // source, the original histories of the part of its file that was
+        // read in this run
+        EGS_Float n_hist = (is_phsp_source ? source->getFluence() : (EGS_Float)current_case) - phsp_hist_start;
+        phsp->finish(phsp_hist_start_set ? (EGS_I64)(n_hist + 0.5) : 0);
     }
 
     timing_blocks.stopTimer();
@@ -2120,6 +2123,12 @@ int EB_Application::runSimulation() {
 int EB_Application::simulateSingleShower() {
 
     last_case = current_case;
+
+    if (phsp && !phsp_hist_start_set) {
+        // histories done before the first shower of this run
+        phsp_hist_start = is_phsp_source ? source->getFluence() : (EGS_Float)current_case;
+        phsp_hist_start_set = true;
+    }
 
     current_case = source->getNextParticle(rndm, p.q, p.latch, p.E, p.wt, p.x, p.u);
 
@@ -2985,6 +2994,7 @@ extern "C" {
         phspPtr->addSingleInput("phsp output directory", false, "The directory the .IAEAheader and .IAEAphsp files are written to. Defaults to the directory the other output files of the run are written to, in $EGS_HOME/egs_brachy.");
         phspPtr->addSingleInput("access mode", false, "Whether to write a new phase space file or append to an existing one. Defaults to append.", {"append", "write"});
         phspPtr->addSingleInput("kill after scoring", false, "Whether particles are discarded once they are scored, which speeds up phase space generation. Defaults to no.", eb_yes_no);
+        phspPtr->addSingleInput("delete job files after combining", false, "For parallel runs, whether the phase space files of the jobs are deleted once they are combined in a single file. Defaults to no.", eb_yes_no);
         phspPtr->addSingleInput("print header", false, "Whether to print the IAEA header when the results are output. Defaults to no.", eb_yes_no);
         phspPtr->addSingleInput("boundary step", false, "The distance in cm that a particle is moved along its direction before it is scored, so that it does not start on the source surface. Defaults to 1E-4.");
 
