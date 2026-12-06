@@ -141,6 +141,25 @@ typedef std::map<PhantRegT, EGS_I64> HitCounterT;
  * An EGS_RNG input can also optionally be included in either of the volume
  * correction inputs to use something other than the EGSnrc default RNG.
  *
+ * The extra volume correction can trace rays along the voxel rows of
+ * EGS_XYZGeometry phantoms instead of sampling random points. This needs a
+ * bounding shape of type box: \verbatim
+
+     :start extra volume correction:
+
+         correction type = correct # correct, none, zero dose
+         method = voxel rays       # random points (default), voxel rays
+         rays per voxel edge = 8   # optional (default 8)
+         ray subsets = 8           # optional (default 8)
+
+         :start shape:
+             type = box
+             box size = 8
+         :stop shape:
+
+     :stop extra volume correction:
+\endverbatim
+ *
  * */
 class Options {
 
@@ -154,17 +173,24 @@ class Options {
 
 
     EGS_RandomGenerator *rng;
+    bool rng_is_sobol;
+    EGS_RandomGenerator *ray_rng;
 
     void setMode();
     int setBoundsShape();
     void setDensity();
     void setRNG();
     void setCoveredThreshold();
+    int setMethod(bool allow_rays);
 
 public:
-    Options(EGS_Input *inp):
+    /*! \brief allow_rays: accept `method = voxel rays`, which only exists
+     * for the extra volume correction */
+    Options(EGS_Input *inp, bool allow_rays=false):
 
-        input(inp), bounds(NULL), sobolAllowed(false), rng(NULL) {
+        input(inp), bounds(NULL), sobolAllowed(false), rng(NULL), rng_is_sobol(false), ray_rng(NULL),
+        is_box(false), box_ax(0), box_ay(0), box_az(0),
+        ray_subsets(8), voxel_rays(false), rays_per_edge(8) {
 
         valid = true;
 
@@ -181,7 +207,18 @@ public:
             return;
         }
 
-        setDensity();
+        if (setMethod(allow_rays)) {
+            valid = false;
+            return;
+        }
+        if (voxel_rays && !is_box) {
+            egsWarning("VolCor::Options - 'method = voxel rays' requires a bounding shape of type 'box'\n");
+            valid = false;
+            return;
+        }
+        if (!voxel_rays) {
+            setDensity();
+        }
         setRNG();
         setCoveredThreshold();
 
@@ -190,6 +227,9 @@ public:
     ~Options() {
         if (rng) {
             delete rng;
+        }
+        if (ray_rng) {
+            delete ray_rng;
         }
         if (bounds) {
             delete bounds;
@@ -204,7 +244,36 @@ public:
     VolCorMode mode;
     EGS_Float covered_threshold;
 
+    bool is_box;                   /*!< is the bounding shape a box? */
+    EGS_Float box_ax, box_ay, box_az; /*!< side lengths of a box bounding shape */
+    int ray_subsets;               /*!< number of independent subsets of rays, for the uncertainty */
+    bool voxel_rays;               /*!< use voxel rays instead of random points */
+    int rays_per_edge;             /*!< voxel rays: rays per voxel edge in each subset */
+
     EGS_Vector getRandomPoint();
+
+    /*! \brief generator for the positions of rays
+     *
+     * A Sobol generator (the default for a box) can not be used for this: it
+     * is a sequence of points in three dimensions and the rays need
+     * independent numbers, two at a time. In that case the default generator
+     * is used. It always starts in the same state, so that all the jobs of a
+     * parallel run get the same volumes; use an `rng definition` input to
+     * change the seeds. */
+    EGS_RandomGenerator *getRayRNG() {
+        if (!rng_is_sobol) {
+            return rng;
+        }
+        if (!ray_rng) {
+            ray_rng = EGS_RandomGenerator::defaultRNG();
+        }
+        return ray_rng;
+    }
+
+    /*! \brief transformation of the bounding shape (may be null) */
+    const EGS_AffineTransform *getBoundsTransform() {
+        return bounds->getTransform();
+    }
 };
 
 
@@ -219,6 +288,9 @@ struct Results {
     EGS_Float bounds_volume; /*!< what was the volume of the bounding shape */
     EGS_Float other_volume; /*!< what was the estimated volume of the inscribed geometry */
     EGS_Float covered_threshold_pct; /*!< total coverage threshold in percent */
+    int method; /*!< 0 = random points, 1 = voxel rays */
+    int rays_per_edge; /*!< voxel rays: rays per voxel edge in each subset */
+    int ray_subsets; /*!< voxel rays: number of subsets */
 
     map<int, vector<int> > regions_corrected;
 
@@ -230,13 +302,15 @@ struct Results {
         npoints(0),
         bounds_volume(0),
         other_volume(0),
-        covered_threshold_pct(0) {};
+        covered_threshold_pct(0),
+        method(0), rays_per_edge(0), ray_subsets(0) {};
 
     Results(Options *opts):
         success(0),
         status(""),
         time(0),
-        other_volume(0) {
+        other_volume(0),
+        method(0), rays_per_edge(0), ray_subsets(0) {
         density = opts->density;
         npoints =  opts->npoints;
         bounds_volume = opts->bounds_volume;
@@ -256,8 +330,15 @@ struct Results {
 
         egsInformation("Time taken                   = %.2G s\n", time);
         egsInformation("Total coverage threshold %%   = %.4G\n", covered_threshold_pct);
-        egsInformation("Density of points used       = %.0E points/cm^-3\n", density);
-        egsInformation("Number of source points used = %G\n", npoints);
+        if (method == 1) {
+            egsInformation("Method                       = voxel rays\n");
+            egsInformation("Rays per voxel edge          = %d\n", rays_per_edge);
+            egsInformation("Ray subsets                  = %d\n", ray_subsets);
+            egsInformation("Number of rays used          = %G\n", npoints);
+        } else {
+            egsInformation("Density of points used       = %.0E points/cm^-3\n", density);
+            egsInformation("Number of source points used = %G\n", npoints);
+        }
         egsInformation("Bounding shape volume        = %.4E cm^3\n", bounds_volume);
         if (extra != "") {
             egsInformation("Volume of %-10s         = %.4E cm^3\n", extra.c_str(), other_volume);
@@ -331,6 +412,8 @@ class VolumeCorrector {
 
     double correctPhantomVolumesForSources();
     double correctGeneralVolumes();
+    double correctGeneralVolumesVoxelRays();
+    bool phantomsAreXYZ();
     void applyVolumeCorrections(Options *options, HitCounterT hit_counter);
     map<string, int> loadFileVolumeCorrections();
 
@@ -413,7 +496,22 @@ public:
         }
 
         clock_t start_time = clock();
-        results.other_volume = correctGeneralVolumes();
+        if (gen_opts->voxel_rays) {
+            if (!phantomsAreXYZ()) {
+                results.success = -1;
+                results.status = "'method = voxel rays' needs phantoms of type EGS_XYZGeometry. "
+                                 "Use 'method = random points' instead.";
+                timer.stopTimer();
+                return results;
+            }
+            results.method = 1;
+            results.ray_subsets = gen_opts->ray_subsets;
+            results.rays_per_edge = gen_opts->rays_per_edge;
+            results.other_volume = correctGeneralVolumesVoxelRays();
+            results.npoints = gen_opts->npoints;
+        } else {
+            results.other_volume = correctGeneralVolumes();
+        }
         clock_t end_time = clock();
 
         results.time = (end_time-start_time)/(double)CLOCKS_PER_SEC;
