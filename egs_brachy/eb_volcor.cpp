@@ -300,6 +300,12 @@ double VolumeCorrector::correctGeneralVolumes() {
         EGS_Vector point = gen_opts->getRandomPoint();
         int global_reg = base_geom->isWhere(point);
 
+        // sources are left to the source volume correction when it has run:
+        // counting them here as well would remove them twice
+        if (sources_corrected && ginfo->isSource(global_reg)) {
+            continue;
+        }
+
         for (size_t pidx=0; pidx < phantoms.size(); pidx++) {
             bool phant_is_covered = !phantoms[pidx]->globalRegIsInPhant(global_reg);
             if (!phant_is_covered) {
@@ -314,7 +320,7 @@ double VolumeCorrector::correctGeneralVolumes() {
 
     }
 
-    applyVolumeCorrections(gen_opts, hit_counter);
+    applyVolumeCorrections(gen_opts, hit_counter, sources_corrected);
 
     return 0;
 
@@ -374,7 +380,11 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
 
 }
 
-void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_counter) {
+// With add_to_existing the volume found here is taken off the volume a
+// previous correction left for the region, and the uncertainties of the two
+// corrections are combined. Without it the region volume is corrected from
+// its nominal value and any previous correction is replaced.
+void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_counter, bool add_to_existing) {
 
     bool zero_dose = opts->mode == ZERO_DOSE;
     double bounds_vol = opts->bounds_volume;
@@ -392,10 +402,21 @@ void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_coun
         double corrected_vol = reg_vol - bounds_vol*double(hits)/npoints;
         double unc;
 
+        // volume and absolute uncertainty left by a previous correction
+        double prev_abs_unc = 0;
+        if (add_to_existing && phantoms[phant_idx]->hasVolCor(phant_reg)) {
+            double prev_vol = phantoms[phant_idx]->getCorrectedVolume(phant_reg);
+            prev_abs_unc = phantoms[phant_idx]->getVolumeUncertainty(phant_reg)*prev_vol;
+            corrected_vol = prev_vol - bounds_vol*double(hits)/npoints;
+        }
+
         /* consider a voxel coverd if corrected vol is 0.1% (default) or less of nominal volume */
         bool voxel_covered = corrected_vol / reg_vol <= (1. - opts->covered_threshold);
         if (!(voxel_covered || zero_dose)){
             unc = bounds_vol/corrected_vol*sqrt(hits*(npoints-hits)/(npoints*npoints*npoints));
+            if (prev_abs_unc > 0) {
+                unc = sqrt(unc*unc + prev_abs_unc*prev_abs_unc/(corrected_vol*corrected_vol));
+            }
         } else {
             corrected_vol = 0;
             unc = 0;
