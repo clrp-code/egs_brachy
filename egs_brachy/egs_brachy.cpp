@@ -2009,11 +2009,7 @@ void EB_Application::outputResults() {
     }
 
     if (phsp) {
-        // number of original histories of the particles written: for a
-        // phase space source, those of the part of its file that was read
-        phsp->finish(is_phsp_source ? (EGS_I64)(source->getFluence() + 0.5) : current_case);
         phsp->outputResults();
-        phsp->destroySource();
     }
 
     if (escoring) {
@@ -2103,6 +2099,16 @@ void EB_Application::getCurrentResult(double &sum, double &sum2, double &norm, d
 int EB_Application::runSimulation() {
     timing_blocks.addTimer("egs_brachy::runSimulation");
     int result = EGS_Application::runSimulation();
+
+    // Complete the phase space file of this run now, with the histories of
+    // this run: when the results of parallel jobs are combined later, the
+    // counters hold the histories of all the jobs.
+    if (phsp && phsp->needsFinish()) {
+        // number of original histories of the particles written: for a
+        // phase space source, those of the part of its file that was read
+        phsp->finish(is_phsp_source ? (EGS_I64)(source->getFluence() + 0.5) : current_case);
+    }
+
     timing_blocks.stopTimer();
     return result;
 }
@@ -2523,6 +2529,7 @@ int EB_Application::combineResults() {
     EGS_I64 last_ncase = 0;
     int ndat = 0;
     bool ok = true;
+    vector<int> jobs_added;
     for (int j=1; j<500; j++) {
 
         bool use_gz = output_egsdat_format == "gzip";
@@ -2555,6 +2562,7 @@ int EB_Application::combineResults() {
                                ndat,buf,ncase-last_ncase,cpu-last_cpu);
                 last_ncase = ncase;
                 last_cpu = cpu;
+                jobs_added.push_back(j);
             } else {
                 ok = false;
                 egsWarning("%2d %-30s error %d\n",ndat,buf,err);
@@ -2569,6 +2577,15 @@ int EB_Application::combineResults() {
         egsInformation("%40s%-14lld cpu=%-11.2f\n\n","Total ncase=",last_ncase,
                        last_cpu);
     }
+
+    // Combine the phase space files of the jobs whose results were added.
+    // This is only done for the final results: by the last job of a parallel
+    // run, or when combining the results of a finished run (no job index),
+    // and not each time a watcher job combines the jobs finished so far.
+    if (phsp && ok && (final_job || i_parallel == 0)) {
+        phsp->combine(jobs_added);
+    }
+
     if (ndat > 0) {
         return ok ? 0 : -1;
     } else {
