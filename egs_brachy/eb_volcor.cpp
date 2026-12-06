@@ -678,16 +678,16 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
         for (int i2 = lo[2]; i2 <= hi[2]; i2++) {
             for (int i1 = lo[1]; i1 <= hi[1]; i1++) {
                 for (int i0 = lo[0]; i0 <= hi[0]; i0++) {
-                    bool near = false;
-                    for (int d2 = max(lo[2], i2 - 1); d2 <= min(hi[2], i2 + 1) && !near; d2++) {
-                        for (int d1 = max(lo[1], i1 - 1); d1 <= min(hi[1], i1 + 1) && !near; d1++) {
-                            for (int d0 = max(lo[0], i0 - 1); d0 <= min(hi[0], i0 + 1) && !near; d0++) {
+                    bool near_boundary = false;
+                    for (int d2 = max(lo[2], i2 - 1); d2 <= min(hi[2], i2 + 1) && !near_boundary; d2++) {
+                        for (int d1 = max(lo[1], i1 - 1); d1 <= min(hi[1], i1 + 1) && !near_boundary; d1++) {
+                            for (int d0 = max(lo[0], i0 - 1); d0 <= min(hi[0], i0 + 1) && !near_boundary; d0++) {
                                 unsigned char f = flags[EB_VCELL(d0, d1, d2)];
-                                near = (f & 4) || f == 3;
+                                near_boundary = (f & 4) || f == 3;
                             }
                         }
                     }
-                    if (near) {
+                    if (near_boundary) {
                         stat_index[EB_VCELL(i0, i1, i2)] = nboundary++;
                     }
                 }
