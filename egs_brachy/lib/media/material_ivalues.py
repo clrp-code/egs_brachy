@@ -74,7 +74,7 @@ MIXTURES = {
     "SS_AISI316L_rho4.81",
     "SS_AISI321",
     "SS_AISI_p7.8",
-    "SS_MARIELLE",
+    "SS_EYE_PLAQUE",
     "SS_PROBE_RHO8.0",
     "SS_SUS316_p8.02",
     "Ti10W90",
