@@ -154,7 +154,10 @@ protected:
                  Nfirst,    //!< first record this source can use
                  Nlast,     //!< Last record this source can use (inclusive)
                  Nread,     //!< Number of particles read from file so far
-                 count;     //!< Particles delivered so far
+                 count;     //!< Histories delivered so far
+
+    bool use_history_flags; //!< Group particles in histories using the flags in the file
+    bool at_portion_start;  //!< The next record is the first read after moving in the file
 
     IAEA_I32 n_parallel,
              i_parallel;
@@ -166,6 +169,10 @@ protected:
      * record. */
     void setPhspPortion(EGS_I64 ipart, EGS_I64 nparts);
     void initSourceParams();
+
+    /*! \brief Find out whether the new history flags of the file can be used
+     * to group particles in histories. */
+    void checkHistoryFlags();
 
     static IAEA_I32 next_source_id;
 

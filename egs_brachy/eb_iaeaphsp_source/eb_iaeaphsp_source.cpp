@@ -91,6 +91,7 @@ EB_IAEASource::EB_IAEASource(EGS_Input *input, EGS_ObjectFactory *f) :
     }
 
     initSourceParams();
+    checkHistoryFlags();
 
     count = 0;
 
@@ -162,6 +163,61 @@ void EB_IAEASource::initSourceParams() {
     Nlast = Nparticle;
     Nfirst = 1;
 
+    use_history_flags = true;
+    at_portion_start = true;
+
+}
+
+void EB_IAEASource::checkHistoryFlags() {
+
+    // egs_brachy flags the first particle written from each history, and the
+    // source uses the flags to deliver the particles of a history together.
+    // Files scored by older versions instead flagged every particle with
+    // weight 1 and no particle with a lower weight, so a file scored with
+    // bremsstrahlung splitting or cross section enhancement has (almost) no
+    // flags and nothing to tell its histories apart. Such a file is
+    // recognized by its first records: it has particles with a weight below
+    // 1, none of them flagged.
+    const IAEA_I64 n_check = Nparticle < 100000 ? Nparticle : 100000;
+
+    IAEA_I32 n_stat, type, extra_ints;
+    IAEA_Float Ei, wti, xi, yi, zi, ui, vi, wi, extra_floats;
+
+    IAEA_I64 n_split = 0, n_split_flagged = 0;
+    for (IAEA_I64 i = 0; i < n_check; i++) {
+        iaea_get_particle(p_source_id, &n_stat, &type, &Ei, &wti, &xi, &yi, &zi, &ui, &vi, &wi,
+                          &extra_floats, &extra_ints);
+        if (n_stat < 0) {
+            break;
+        }
+        if (wti < 1) {
+            n_split++;
+            if (n_stat > 0) {
+                n_split_flagged++;
+            }
+        }
+    }
+
+    IAEA_I32 result;
+    IAEA_I64 first_record = 1;
+    iaea_set_record(p_source_id, &first_record, &result);
+    if (result != 0) {
+        egsFatal("EB_IAEASource:: failed to set record to 1\n");
+    }
+
+    use_history_flags = !(n_split > 0 && n_split_flagged == 0);
+
+    if (!use_history_flags) {
+        egsWarning(
+            "\nEB_IAEASource: the phase space file %s\n"
+            "holds particles with a weight below 1 (e.g. from bremsstrahlung splitting) but\n"
+            "does not record which particles belong to the same history: it was scored by\n"
+            "a version of egs_brachy that did not record this. Every particle is treated\n"
+            "as an independent history, so statistical uncertainties are underestimated.\n"
+            "Score the phase space again to obtain correct uncertainties.\n\n",
+            phsp_file_name.c_str());
+    }
+
 }
 
 IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
@@ -184,6 +240,7 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
             egsFatal("EB_IAEASource:: failed to set record to %lld\n", (long long)Nfirst);
         }
         Npos = Nfirst;
+        at_portion_start = true;
     }
 
     iaea_get_particle(
@@ -193,7 +250,6 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
         &ui, &vi, &wi,
         &extra_floats, &extra_ints
     );
-    Nread++;
     Npos++;
 
     if (n_stat < 0) {
@@ -205,8 +261,19 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
         IAEA_I32 result;
         iaea_set_record(p_source_id, &Nfirst, &result);
         Npos = Nfirst;
+        at_portion_start = true;
         return getNextParticle(rndm, q, latch, E, wt, x, u);
     }
+
+    Nread++;
+
+    // A new history starts with a flagged record. The first record read
+    // after moving in the file also starts one, whatever its flag: it does
+    // not belong with the particles read before it.
+    if (!use_history_flags || n_stat > 0 || at_portion_start) {
+        count++;
+    }
+    at_portion_start = false;
 
 
     if (type == 1) {
@@ -250,7 +317,6 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
         u = EGS_Vector(0,0,1);
         wt = 0;
     }
-    count++;
 
     return count;
 }
@@ -294,6 +360,7 @@ void EB_IAEASource::setPhspPortion(EGS_I64 ipart, EGS_I64 nparts) {
         Nlast = ipart == nparts - 1 ? Nparticle : Nfirst - 1 + per_part;
     }
     Npos = Nfirst;
+    at_portion_start = true;
 
     IAEA_I32 res;
     iaea_set_record(p_source_id, &Npos, &res);
@@ -317,7 +384,9 @@ bool EB_IAEASource::isValid() const {
 }
 
 EGS_Float EB_IAEASource::getFluence() const {
-    double aux = ((double) count)/((double) Nparticle);
+    // original histories that created the file, scaled by the fraction of
+    // the file that was read
+    double aux = ((double) Nread)/((double) Nparticle);
     return Nincident*aux;
 }
 
@@ -394,6 +463,8 @@ bool EB_IAEASource::setState(istream &data) {
         egsInformation("Failed to find record %d\n", ires);
         return false;
     }
+
+    at_portion_start = true;
 
     res = egsGetI64(data, count);
 
