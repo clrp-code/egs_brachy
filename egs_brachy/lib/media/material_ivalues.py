@@ -5,10 +5,11 @@ Mean excitation energies (I-values) for the media in material.dat.
 Why this exists
 ---------------
 Since EGSnrc v2026 the I-value of a medium defined by mass fractions is the
-Bragg sum of the elemental I-values. Before v2026 every medium with more than
-one element got the ICRU Report 37 treatment for compounds: special values
-for H, C, N, O, F and Cl, and 1.13 times the elemental value for the other
-elements. The v2026 behaviour is right for alloys and other mixtures of free
+Bragg sum of the elemental I-values for the elements from Ne up (the elements
+up to F take their ICRU Report 37 values in compounds). Before v2026 every
+medium with more than one element got the ICRU Report 37 treatment for
+compounds: special values for H, C, N, O, F and Cl, and 1.13 times the
+elemental value for the other elements. The v2026 behaviour is right for alloys and other mixtures of free
 elements, but not for compounds and tissues, whose elements are chemically
 bound and which are usually only known by their mass fractions.
 
@@ -53,6 +54,9 @@ MIXTURES = {
     "KOVAR",
     "MODULAY",
     "MODULAY_BEBIG",
+    # Pd in an epoxy. EGSnrc gives the Pd its elemental value and the H, C, N
+    # and O of the epoxy their values in compounds, which is what is wanted.
+    "PD(35)_C64H95N3O18(65)",
     "PD(50)_C64H95N3O18(50)",
     "Pt70Ir30",
     "Pt75Ir25",
