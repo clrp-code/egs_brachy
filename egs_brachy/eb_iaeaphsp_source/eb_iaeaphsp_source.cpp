@@ -199,6 +199,29 @@ IAEA_I64 EB_IAEASource::getNextParticle(EGS_RandomGenerator *rndm, int &q,
     u.x = ui;
     u.y = vi;
     u.z = wi;
+    // The phase space stores the direction in single precision (and the IAEA
+    // reader computes w from u and v in single precision), so it is off unit
+    // length by up to ~1e-7. Geometry distances assume a unit direction: left
+    // as read, intersections computed by different geometries disagree by
+    // ~1e-7 of the step length, enough to cause geometry errors where surfaces
+    // coincide. Renormalize in the precision of EGS_Float.
+    EGS_Float ulen2 = u.length2();
+    if (ulen2 > 0 && ulen2 < 4) {
+        u *= 1/sqrt(ulen2);
+    } else {
+        // A record without a usable direction (zero length, not a number or
+        // far from unit length, e.g. from a damaged file). Deliver it with
+        // zero weight and a valid direction, so that it cannot upset the
+        // geometry.
+        static int n_bad_direction = 0;
+        if (++n_bad_direction <= 5) {
+            egsWarning("EB_IAEASource::getNextParticle: particle %lld read from the phase space has an invalid direction "
+                       "(%g,%g,%g); it is given zero weight%s\n", (long long)Nread, ui, vi, wi,
+                       n_bad_direction == 5 ? "\n  (this warning is not repeated)" : "");
+        }
+        u = EGS_Vector(0,0,1);
+        wt = 0;
+    }
     count++;
 
     return count;
@@ -332,7 +355,42 @@ void EB_IAEASource::resetCounter() {
     count = 0;
 }
 
+static bool EB_IAEA_SOURCE_LOCAL inputSet = false;
+
 extern "C" {
+
+    /* input definitions for the egs_view input editor */
+    static void setInputs() {
+        inputSet = true;
+
+        setBaseSourceInputs(false, false);
+
+        srcBlockInput->getSingleInput("library")->setValues({"eb_iaeaphsp_source"});
+
+        // Format: name, isRequired, description, vector string of allowed values
+        srcBlockInput->addSingleInput("header file", true, "The path to the .IAEAheader file of a phase space scored by egs_brachy; the .IAEAphsp file must be in the same directory.");
+    }
+
+    EB_IAEA_SOURCE_EXPORT string getExample() {
+        string example;
+        example = {
+            R"(
+    # Example of eb_iaeaphsp_source
+    #:start source:
+        name = my_source
+        library = eb_iaeaphsp_source
+        header file = /path to some file.IAEAheader/
+    :stop source:
+)"};
+        return example;
+    }
+
+    EB_IAEA_SOURCE_EXPORT shared_ptr<EGS_BlockInput> getInputs() {
+        if (!inputSet) {
+            setInputs();
+        }
+        return srcBlockInput;
+    }
 
     EB_IAEA_SOURCE_EXPORT EGS_BaseSource *createSource(EGS_Input *input, EGS_ObjectFactory *f) {
         return createSourceTemplate<EB_IAEASource>(input,f,"iaea phsp source");
