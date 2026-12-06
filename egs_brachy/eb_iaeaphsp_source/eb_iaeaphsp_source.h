@@ -159,6 +159,11 @@ protected:
     bool use_history_flags; //!< Group particles in histories using the flags in the file
     bool at_portion_start;  //!< The next record is the first read after moving in the file
 
+    /*! Number of records read from the start of a part of the file by the
+     * runs a restarted run continues: each chunk of histories of the
+     * restarted run starts that far into its part. */
+    IAEA_I64 restart_offset;
+
     IAEA_I32 n_parallel,
              i_parallel;
 
