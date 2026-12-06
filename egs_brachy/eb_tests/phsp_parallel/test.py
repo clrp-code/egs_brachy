@@ -16,9 +16,9 @@ import math
 import os
 import re
 import shutil
-from subprocess import PIPE, Popen
 
 from eb_tests.iaea import IAEAPhaseSpace
+from eb_tests.parallel import run_parallel_jobs
 from eb_tests.utils import read3ddose
 
 EGSINP = "phsp_parallel.egsinp"
@@ -30,6 +30,7 @@ N_CHUNKS = 10 # default number of chunks per job of the job control file run con
 PHSP = "eb_tests/phsp_run/phsp_run_gen.phsp"
 PARALLEL_INP = "eb_test_run_parallel"
 TIMEOUT_S = 600
+MAX_ATTEMPTS = 5
 MAX_SIGMA = 5.
 
 RECORDS_RE = re.compile(r"EB_IAEASource: using phsp records (\d+) to (\d+)")
@@ -64,16 +65,12 @@ def run_parallel(extra_args):
     """Run N_JOBS parallel jobs and return the record ranges reported by each
     job, in the order they were reported."""
 
-    cleanup()
-    shutil.copy("eb_test_run.egsinp", PARALLEL_INP+".egsinp")
-
-    procs = []
-    for job in range(1, N_JOBS + 1):
-        command = "egs_brachy -i %s -P %d -j %d %s" % (PARALLEL_INP, N_JOBS, job, extra_args)
-        procs.append(Popen(command, shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, close_fds=True))
-
-    for p in procs:
-        p.communicate(timeout=TIMEOUT_S)
+    # the run is repeated if a job did not start (see run_parallel_jobs)
+    for attempt in range(MAX_ATTEMPTS):
+        cleanup()
+        shutil.copy("eb_test_run.egsinp", PARALLEL_INP+".egsinp")
+        if run_parallel_jobs(PARALLEL_INP, N_JOBS, extra_args, timeout=TIMEOUT_S):
+            break
 
     ranges = []
     for job in range(1, N_JOBS + 1):
