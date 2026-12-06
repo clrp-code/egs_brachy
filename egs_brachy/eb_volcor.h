@@ -333,7 +333,7 @@ class VolumeCorrector {
 
     double correctPhantomVolumesForSources();
     double correctGeneralVolumes();
-    void applyVolumeCorrections(Options *options, HitCounterT hit_counter, bool add_to_existing=false);
+    void applyVolumeCorrections(Options *options, HitCounterT hit_counter, const HitCounterT &sq_counter, bool add_to_existing=false);
     map<string, int> loadFileVolumeCorrections();
 
 public:
