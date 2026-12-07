@@ -7,8 +7,6 @@ analytically.
 
 """
 
-import math
-import re
 
 from eb_tests.utils import read_csv_spectrum, values_close
 

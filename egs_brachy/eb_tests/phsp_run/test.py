@@ -5,12 +5,9 @@ ab-initio simulation.
 
 """
 
-import math
 import os
-import re
 
-from eb_tests.utils import (compare_3ddose_files, doses_approx_equal,
-                            extract_all_doses, read3ddose)
+from eb_tests.utils import compare_3ddose_files, read3ddose
 
 EGSINP = "phsp_run.egsinp"
 TIME_LIMIT_S_PER_MHZ = 80/2993. # s / MHz

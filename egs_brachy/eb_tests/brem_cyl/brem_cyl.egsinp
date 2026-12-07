@@ -12,7 +12,7 @@
 
 #------------------------------------------------------------------------------------
 :start run control:
-    ncase = 100000
+    ncase = 1000000
     geometry error limit=100
 :stop run control:
 
