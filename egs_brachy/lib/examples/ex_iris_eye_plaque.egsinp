@@ -120,12 +120,13 @@
 
     :start extra volume correction:
         correction type = correct 
-        density of random points (cm^-3) = 1E7
+        method = voxel rays       # needs a box shape and EGS_XYZGeometry phantoms
+        rays per voxel edge = 8   # optional (default 8)
+
+        # the voxels this box touches are the ones that get corrected
         :start shape:
-            type = cylinder
-            radius = 1.3
-            midpoint = 0, 0, 0
-            height = 3.0
+            type = box
+            box size = 2.6 2.6 3.0
         :stop shape:
     :stop extra volume correction:
 

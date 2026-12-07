@@ -1,0 +1,162 @@
+#A sample input file for testing a source volume correction and an extra
+#volume correction using voxel rays that act on the same voxel
+#
+#  phantom : 2 cm cube of eight 1 cm^3 voxels
+#  source  : sphere of radius 0.3 cm at the origin, where the eight voxels
+#            meet, so that an eighth of it is in each voxel
+#  block   : cube of side 0.4 cm centred on (0.5, 0.5, 0.5), inside the
+#            voxel with x, y, z > 0 (region 7)
+#
+#  The bounding shape of the extra volume correction is a cube of side 0.9 cm
+#  around the block. It lies inside region 7 and holds part, but not all, of
+#  the source's share of that voxel.
+#
+#  The volumes should be as follows
+#
+#     phantom(0-6) : V = 1 - 1/8*Vsource
+#                      = 1 - 1/8*4/3*PI*0.3*0.3*0.3
+#                      = 0.985863
+#
+#     phantom(7)   : V = 1 - 1/8*Vsource - Vblock
+#                      = 0.985863 - 0.4*0.4*0.4
+#                      = 0.921863
+
+:start run control:
+    ncase = 1
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+
+:stop media definition:
+
+:start run mode:
+    run mode = volume correction only # normal, superposition, or volume correction only
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type    = EGS_XYZGeometry
+        x-planes = -1, 0, 1
+        y-planes = -1, 0, 1
+        z-planes = -1, 0, 1
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = source
+        library = egs_spheres
+        radii = 0.3
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = block
+        library = egs_box
+        box size = 0.4
+        :start media input:
+            media = PMMA
+        :stop media input:
+        :start transformation:
+            translation = 0.5 0.5 0.5
+        :stop transformation:
+    :stop geometry:
+
+    :start geometry:
+        name = final
+        library = egs_genvelope
+        base geometry = phantom
+        inscribed geometries = source block
+    :stop geometry:
+
+    source geometries = source
+
+    phantom geometries = phantom
+
+    simulation geometry = final
+
+:stop geometry definition:
+
+:start volume correction:
+
+    :start source volume correction:
+        correction type = correct # correct, none, zero dose
+        density of random points (cm^-3) = 1E8
+
+        :start shape:
+            type = sphere
+            radius = 0.31
+            midpoint = 0 0 0
+        :stop shape:
+
+    :stop source volume correction:
+
+    :start extra volume correction:
+        correction type = correct # correct, none, zero dose
+        method = voxel rays
+
+        :start shape:
+            type = box
+            box size = 0.9
+            :start transformation:
+                translation = 0.5 0.5 0.5
+            :stop transformation:
+        :stop shape:
+
+    :stop extra volume correction:
+
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+
+        library = egs_isotropic_source
+        name = point_source
+        charge = 0
+
+        :start shape:
+            type = sphere
+            position = 0 0 0
+            radius = 0.0000001
+        :stop shape:
+
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.05
+        :stop spectrum:
+
+    :stop source:
+
+    :start transformations :
+        :start transformation:
+            translation = 0, 0, 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = point_source
+
+:stop source definition:
+
+:start scoring options:
+
+    score energy deposition = no
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+    output volume correction files for phantoms = phantom
+
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default

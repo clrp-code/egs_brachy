@@ -45,6 +45,7 @@
 #include <eb_volcor.h>
 #include <algorithm>
 #include <iostream>
+#include <set>
 #include <fstream>
 #include <vector>
 #include "gzstream.h"
@@ -185,6 +186,33 @@ int Options::setBoundsShape() {
 
     sobolAllowed = bounds->getObjectType() == "box";
 
+    string shape_type;
+    shape_inp->getInput("type", shape_type);
+    if (shape_type == "box") {
+        vector<EGS_Float> box_size;
+        shape_inp->getInput("box size", box_size);
+        if (box_size.size() == 3) {
+            is_box = true;
+            box_ax = box_size[0];
+            box_ay = box_size[1];
+            box_az = box_size[2];
+        } else if (box_size.size() == 1) {
+            is_box = true;
+            box_ax = box_ay = box_az = box_size[0];
+        }
+        // a box shape is only placed by its transformation
+        vector<EGS_Float> midpoint;
+        if (!shape_inp->getInput("midpoint", midpoint)) {
+            for (size_t i = 0; i < midpoint.size(); i++) {
+                if (midpoint[i] != 0) {
+                    egsWarning("VolCor::Options::setBoundsShape - the 'midpoint' input is ignored for a "
+                               "shape of type 'box'. Use a 'transformation' input to move the box.\n");
+                    break;
+                }
+            }
+        }
+    }
+
     delete shape_inp;
     return 0;
 
@@ -200,6 +228,69 @@ void Options::setDensity() {
     }
 
     npoints = floor(max(1., density*bounds_volume));
+}
+
+/*! \brief read the correction method and the voxel ray inputs
+ *
+ * With `method = voxel rays`, rays are traced along the voxel rows of the
+ * phantoms the bounding box (which must be a `box` shape) touches, and the
+ * length of each ray that is not in a phantom is assigned to the voxels it
+ * passes through. `rays per voxel edge` (default 8) sets the number of rays:
+ * its square per voxel, direction and subset. The rays are split into `ray
+ * subsets` (default and maximum 8) independent subsets, and the spread of the
+ * subset estimates gives the uncertainty on each corrected volume.
+ * */
+int Options::setMethod(bool allow_rays) {
+
+    vector<string> choices;
+    choices.push_back("random points");
+    choices.push_back("voxel rays");
+
+    string requested;
+    int method = 0;
+    if (!input->getInput("method", requested)) {
+        method = -1;
+        for (size_t i = 0; i < choices.size(); i++) {
+            if (input->compare(requested, choices[i])) {
+                method = i;
+            }
+        }
+        if (method < 0) {
+            egsWarning("VolCor::Options - unknown volume correction method '%s'\n", requested.c_str());
+            return 1;
+        }
+    }
+    if (method > 0 && !allow_rays) {
+        egsWarning("VolCor::Options - 'method = %s' is only available for the extra volume correction. "
+                   "Using random points.\n", choices[method].c_str());
+        method = 0;
+    }
+
+    voxel_rays = method == 1;
+    if (!voxel_rays) {
+        return 0;
+    }
+
+    int err_k = input->getInput("rays per voxel edge", rays_per_edge);
+    if (err_k) {
+        rays_per_edge = 8;
+    } else if (rays_per_edge < 2) {
+        egsWarning("VolCor::Options - 'rays per voxel edge' must be at least 2. Using 2.\n");
+        rays_per_edge = 2;
+    }
+
+    int err_sub = input->getInput("ray subsets", ray_subsets);
+    if (err_sub) {
+        ray_subsets = 8;
+    } else if (ray_subsets < 2 || ray_subsets > 8) {
+        int requested_subsets = ray_subsets;
+        ray_subsets = ray_subsets < 2 ? 2 : 8;
+        egsWarning("VolCor::Options - 'ray subsets' must be between 2 and 8. Using %d instead of %d.\n",
+                   ray_subsets, requested_subsets);
+    }
+    density = 0;
+    npoints = 0;
+    return 0;
 }
 
 /*! set user requested RNG or default to EGS_RandomGenerator::defaultRNG */
@@ -218,6 +309,7 @@ void Options::setRNG() {
                 );
             } else {
                 rng = new EGS_Sobol(rng_input);
+                rng_is_sobol = true;
             }
         } else {
             rng = EGS_RandomGenerator::createRNG(rng_input);
@@ -227,6 +319,7 @@ void Options::setRNG() {
     if (!rng) {
         if (sobolAllowed) {
             rng = new EGS_Sobol();
+            rng_is_sobol = true;
         } else {
             rng = EGS_RandomGenerator::defaultRNG();
         }
@@ -262,7 +355,7 @@ void VolumeCorrector::setupOptions() {
 
 
     EGS_Input *gen_cor_inp = input->takeInputItem("extra volume correction");
-    gen_opts = new Options(gen_cor_inp);
+    gen_opts = new Options(gen_cor_inp, true);
     if (gen_cor_inp) {
         delete gen_cor_inp;
     }
@@ -328,6 +421,504 @@ double VolumeCorrector::correctGeneralVolumes() {
     return 0;
 
 }
+// Voxel ray version of the general volume correction, for phantoms that are
+// an EGS_XYZGeometry.
+//
+// Rays are traced through the simulation geometry along the voxel rows, in
+// each of the three directions. The parts of a ray that are not in the
+// phantom are covered, and the covered fraction of a voxel is the mean
+// covered fraction of the rays through it. Compared to random points, the
+// position along the ray is integrated exactly, one ray serves every voxel of
+// its row, and every voxel gets exactly the same number of rays.
+//
+// The bounding box only selects the voxels to look at: a voxel it touches is
+// corrected for everything that covers it, inside the box or not. Sources
+// count as covering a voxel unless the source volume correction has run, in
+// which case they are left to it.
+//
+//   1. A coarse pass (`rays per voxel edge`^2 rays per voxel row, along each
+//      axis) classifies the voxels the bounding box touches as not covered,
+//      fully covered or partly covered. A feature much thinner than a voxel
+//      divided by `rays per voxel edge` can be missed here. The partly
+//      covered set is grown by one voxel in every direction, so that a voxel
+//      only just cut by a surface is not missed.
+//   2. Fully covered voxels get a corrected volume of zero.
+//   3. Rows holding partly covered voxels are traced again, along each axis,
+//      with `ray subsets` grids of `rays per voxel edge`^2 rays each. Every
+//      grid has its own random offset. A ray only spans the stretch of the
+//      row between its first and last partly covered voxel.
+//
+// Parallel rays do poorly where the surface of the covering object is close
+// to parallel to them, so the three directions are combined with weights that
+// favour the direction that resolves a voxel best. The uncertainty is the
+// standard error over the subsets of each direction, and what the rays may
+// not have resolved, added in quadrature.
+namespace {
+
+const int RAY_MAX_SUBSETS = 8;
+
+struct VoxRayStats {
+    // per direction and subset: sum of the covered fraction of each ray's
+    // path through the voxel, and of its square
+    float sub[3][RAY_MAX_SUBSETS];
+    float sub2[3][RAY_MAX_SUBSETS];
+    VoxRayStats() {
+        for (int a = 0; a < 3; a++) {
+            for (int k = 0; k < RAY_MAX_SUBSETS; k++) {
+                sub[a][k] = 0;
+                sub2[a][k] = 0;
+            }
+        }
+    }
+};
+
+// Covered fraction that n rays of one direction may have failed to resolve,
+// given the sum of their covered fractions. Rays that all found the voxel
+// empty, or all found it full, say nothing about a feature thinner than
+// their spacing, so they are trusted to one ray in n only.
+double voxUnresolved(double sum, double n) {
+    bool blind = sum < 1E-6 || sum > n*(1. - 1E-6);
+    return (blind ? 1. : 0.25)/n;
+}
+
+// Variance of the covered fraction from n rays of one direction if the rays
+// were independent. This is far too large for a low discrepancy pattern, but
+// it ranks the directions correctly, so it is only used to weight them.
+double voxWeightVariance(double sum, double sum2, double n) {
+    double f = sum/n;
+    double u = voxUnresolved(sum, n);
+    return max(0., sum2/n - f*f)/n + u*u;
+}
+
+// Trace the simulation geometry along a ray and collect the parts of it,
+// as distances from the origin, that are not in the phantom. With
+// skip_sources_of set, the parts of the ray in a source are not collected
+// either: they are left to the source volume correction. Returns false
+// if the ray was abandoned after repeated zero length steps.
+bool traceCovered(EGS_BaseGeometry *geom, EB_Phantom *phantom, const EGS_Vector &origin,
+                  const EGS_Vector &u, EGS_Float length, GeomInfo *skip_sources_of,
+                  vector<pair<EGS_Float, EGS_Float> > &intervals) {
+
+    const EGS_Float eps = 1E-10;
+    const int max_zero_steps = 100;
+
+    intervals.clear();
+    EGS_Vector x(origin);
+    int ireg = geom->isWhere(x);
+    EGS_Float s = 0;
+    int zero_steps = 0;
+    while (s < length) {
+        EGS_Float t_max = length - s;
+        EGS_Float t = t_max;
+        int inew = geom->howfar(ireg, x, u, t);
+        bool at_end = t >= t_max;
+        if (at_end) {
+            t = t_max;
+        }
+        if (t < eps) {
+            if (++zero_steps > max_zero_steps) {
+                return false;
+            }
+        } else {
+            zero_steps = 0;
+        }
+        bool covered = !phantom->globalRegIsInPhant(ireg) &&
+                       !(skip_sources_of && skip_sources_of->isSource(ireg));
+        if (covered && t > 0) {
+            if (!intervals.empty() && intervals.back().second >= s) {
+                intervals.back().second = s + t;
+            } else {
+                intervals.push_back(pair<EGS_Float, EGS_Float>(s, s + t));
+            }
+        }
+        if (at_end) {
+            break;
+        }
+        s += t;
+        x = origin + u*s;
+        ireg = inew;
+    }
+    return true;
+}
+
+// length of [s0, s1] inside the (sorted) intervals; iv is advanced past the
+// intervals that end before s0, for use with increasing s0
+EGS_Float coveredLength(const vector<pair<EGS_Float, EGS_Float> > &intervals, size_t &iv,
+                        EGS_Float s0, EGS_Float s1) {
+    while (iv < intervals.size() && intervals[iv].second <= s0) {
+        iv++;
+    }
+    EGS_Float c = 0;
+    for (size_t j = iv; j < intervals.size() && intervals[j].first < s1; j++) {
+        c += min(s1, intervals[j].second) - max(s0, intervals[j].first);
+    }
+    return c;
+}
+
+}
+
+bool VolumeCorrector::phantomsAreXYZ() {
+    for (size_t pidx = 0; pidx < phantoms.size(); pidx++) {
+        if (phantoms[pidx]->geometry->getType() != "EGS_XYZGeometry") {
+            return false;
+        }
+    }
+    return true;
+}
+
+double VolumeCorrector::correctGeneralVolumesVoxelRays() {
+
+    Options *opts = gen_opts;
+
+    const int nsub = max(2, min(RAY_MAX_SUBSETS, opts->ray_subsets));
+    const int kray = max(2, opts->rays_per_edge);
+    const double nray_vox = (double)nsub*kray*kray;   // rays per voxel and direction
+    const EGS_Float tol = 1E-9;
+
+    const EGS_AffineTransform *T = opts->getBoundsTransform();
+    EGS_RandomGenerator *rng = opts->getRayRNG();
+
+    bool zero_dose = opts->mode == ZERO_DOSE;
+
+    // sources are left to the source volume correction when it has run, as
+    // for random points: the rays do not count them, and what the rays find
+    // is taken off the volume the source correction left
+    GeomInfo *skip_sources_of = sources_corrected ? ginfo : 0;
+
+    double total_covered = 0;
+    EGS_I64 nrays_total = 0;
+    EGS_I64 n_stuck = 0;
+    vector<pair<EGS_Float, EGS_Float> > intervals;
+
+    for (size_t pidx = 0; pidx < phantoms.size(); pidx++) {
+
+        EB_Phantom *phantom = phantoms[pidx];
+        EGS_BaseGeometry *pgeom = phantom->geometry;
+
+        // voxel boundaries
+        vector<EGS_Float> pl[3];
+        int nvox[3];
+        for (int d = 0; d < 3; d++) {
+            nvox[d] = pgeom->getNRegDir(d);
+            for (int i = 0; i <= nvox[d]; i++) {
+                pl[d].push_back(pgeom->getBound(d, i));
+            }
+        }
+
+        // range of voxels touched by the box around the bounding shape
+        EGS_Float bmin[3] = {1E30, 1E30, 1E30}, bmax[3] = {-1E30, -1E30, -1E30};
+        for (int c = 0; c < 8; c++) {
+            EGS_Vector corner(0.5*opts->box_ax*((c & 1) ? 1 : -1),
+                              0.5*opts->box_ay*((c & 2) ? 1 : -1),
+                              0.5*opts->box_az*((c & 4) ? 1 : -1));
+            if (T) {
+                T->transform(corner);
+            }
+            EGS_Float xc[3] = {corner.x, corner.y, corner.z};
+            for (int d = 0; d < 3; d++) {
+                bmin[d] = min(bmin[d], xc[d]);
+                bmax[d] = max(bmax[d], xc[d]);
+            }
+        }
+        int lo[3], hi[3], nc[3];
+        bool empty = false;
+        for (int d = 0; d < 3; d++) {
+            lo[d] = 0;
+            while (lo[d] < nvox[d] && pl[d][lo[d] + 1] <= bmin[d]) {
+                lo[d]++;
+            }
+            hi[d] = nvox[d] - 1;
+            while (hi[d] >= 0 && pl[d][hi[d]] >= bmax[d]) {
+                hi[d]--;
+            }
+            nc[d] = hi[d] - lo[d] + 1;
+            if (nc[d] <= 0) {
+                empty = true;
+            }
+        }
+        if (empty) {
+            continue;
+        }
+
+        size_t ncell = (size_t)nc[0]*nc[1]*nc[2];
+        // index of a voxel within the candidate range, from its indices
+#define EB_VCELL(i0, i1, i2) ((size_t)((i0) - lo[0]) + (size_t)nc[0]*(((i1) - lo[1]) + (size_t)nc[1]*((i2) - lo[2])))
+
+        // 1. coarse classification
+        //    bit 1: a ray found the voxel not covered, bit 2: fully covered,
+        //    bit 4: partly covered
+        vector<unsigned char> flags(ncell, 0);
+
+        for (int w = 0; w < 3; w++) {
+            int a = (w + 1) % 3;
+            int b = (w + 2) % 3;
+            EGS_Float udir[3] = {0, 0, 0};
+            udir[w] = 1;
+            EGS_Vector u(udir[0], udir[1], udir[2]);
+
+            EGS_Float pad0 = 0.5*(pl[w][lo[w] + 1] - pl[w][lo[w]]);
+            EGS_Float pad1 = 0.5*(pl[w][hi[w] + 1] - pl[w][hi[w]]);
+            EGS_Float start = pl[w][lo[w]] - pad0;
+            EGS_Float length = pl[w][hi[w] + 1] + pad1 - start;
+
+            int idx[3];
+            for (idx[a] = lo[a]; idx[a] <= hi[a]; idx[a]++) {
+                for (idx[b] = lo[b]; idx[b] <= hi[b]; idx[b]++) {
+                    for (int ca = 0; ca < kray; ca++) {
+                        for (int cb = 0; cb < kray; cb++) {
+                            int m = ca*kray + cb;
+                            double fa = 0.5 + m*0.7548776662466927;
+                            double fb = 0.5 + m*0.5698402909980532;
+                            EGS_Float xo[3];
+                            xo[a] = pl[a][idx[a]] + (fa - floor(fa))*(pl[a][idx[a] + 1] - pl[a][idx[a]]);
+                            xo[b] = pl[b][idx[b]] + (fb - floor(fb))*(pl[b][idx[b] + 1] - pl[b][idx[b]]);
+                            xo[w] = start;
+                            EGS_Vector origin(xo[0], xo[1], xo[2]);
+                            nrays_total++;
+                            if (!traceCovered(base_geom, phantom, origin, u, length, skip_sources_of, intervals)) {
+                                n_stuck++;
+                                continue;
+                            }
+                            size_t iv = 0;
+                            for (idx[w] = lo[w]; idx[w] <= hi[w]; idx[w]++) {
+                                EGS_Float s0 = pl[w][idx[w]] - start;
+                                EGS_Float s1 = pl[w][idx[w] + 1] - start;
+                                EGS_Float c = coveredLength(intervals, iv, s0, s1);
+                                unsigned char f = c <= tol ? 1 : (c >= s1 - s0 - tol ? 2 : 4);
+                                flags[EB_VCELL(idx[0], idx[1], idx[2])] |= f;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // partly covered voxels, grown by one voxel in every direction
+        vector<int> stat_index(ncell, -1);
+        int nboundary = 0;
+        for (int i2 = lo[2]; i2 <= hi[2]; i2++) {
+            for (int i1 = lo[1]; i1 <= hi[1]; i1++) {
+                for (int i0 = lo[0]; i0 <= hi[0]; i0++) {
+                    bool near_boundary = false;
+                    for (int d2 = max(lo[2], i2 - 1); d2 <= min(hi[2], i2 + 1) && !near_boundary; d2++) {
+                        for (int d1 = max(lo[1], i1 - 1); d1 <= min(hi[1], i1 + 1) && !near_boundary; d1++) {
+                            for (int d0 = max(lo[0], i0 - 1); d0 <= min(hi[0], i0 + 1) && !near_boundary; d0++) {
+                                unsigned char f = flags[EB_VCELL(d0, d1, d2)];
+                                near_boundary = (f & 4) || f == 3;
+                            }
+                        }
+                    }
+                    if (near_boundary) {
+                        stat_index[EB_VCELL(i0, i1, i2)] = nboundary++;
+                    }
+                }
+            }
+        }
+
+        // 2. fully covered voxels
+        for (int i2 = lo[2]; i2 <= hi[2]; i2++) {
+            for (int i1 = lo[1]; i1 <= hi[1]; i1++) {
+                for (int i0 = lo[0]; i0 <= hi[0]; i0++) {
+                    size_t cell = EB_VCELL(i0, i1, i2);
+                    if (flags[cell] == 2 && stat_index[cell] < 0) {
+                        int reg = i0 + nvox[0]*(i1 + nvox[1]*i2);
+                        total_covered += phantom->getUncorrectedVolume(reg);
+                        phantom->setCorrectedVolume(reg, 0, 0);
+                    }
+                }
+            }
+        }
+
+        // 3. refine the partly covered voxels
+        vector<VoxRayStats> stats(nboundary);
+
+        for (int w = 0; w < 3; w++) {
+            int a = (w + 1) % 3;
+            int b = (w + 2) % 3;
+            EGS_Float udir[3] = {0, 0, 0};
+            udir[w] = 1;
+            EGS_Vector u(udir[0], udir[1], udir[2]);
+
+            int idx[3];
+            for (idx[a] = lo[a]; idx[a] <= hi[a]; idx[a]++) {
+                for (idx[b] = lo[b]; idx[b] <= hi[b]; idx[b]++) {
+
+                    // first and last partly covered voxel of this row
+                    int first = -1, last = -1;
+                    for (idx[w] = lo[w]; idx[w] <= hi[w]; idx[w]++) {
+                        if (stat_index[EB_VCELL(idx[0], idx[1], idx[2])] >= 0) {
+                            if (first < 0) {
+                                first = idx[w];
+                            }
+                            last = idx[w];
+                        }
+                    }
+                    if (first < 0) {
+                        continue;
+                    }
+
+                    EGS_Float pad0 = 0.5*(pl[w][first + 1] - pl[w][first]);
+                    EGS_Float pad1 = 0.5*(pl[w][last + 1] - pl[w][last]);
+                    EGS_Float start = pl[w][first] - pad0;
+                    EGS_Float length = pl[w][last + 1] + pad1 - start;
+                    EGS_Float wa = pl[a][idx[a] + 1] - pl[a][idx[a]];
+                    EGS_Float wb = pl[b][idx[b] + 1] - pl[b][idx[b]];
+
+                    for (int k = 0; k < nsub; k++) {
+                        double shift_a = rng->getUniform();
+                        double shift_b = rng->getUniform();
+                        for (int ja = 0; ja < kray; ja++) {
+                            for (int jb = 0; jb < kray; jb++) {
+                                // shifted R2 low discrepancy sequence: unlike a
+                                // regular grid, all rays differ in both coordinates,
+                                // which matters for surfaces lined up with the voxels
+                                int m = ja*kray + jb;
+                                double fa = shift_a + m*0.7548776662466927;
+                                double fb = shift_b + m*0.5698402909980532;
+                                EGS_Float xo[3];
+                                xo[a] = pl[a][idx[a]] + wa*(fa - floor(fa));
+                                xo[b] = pl[b][idx[b]] + wb*(fb - floor(fb));
+                                xo[w] = start;
+                                nrays_total++;
+                                // a ray that can not be traced is tried again
+                                // from a slightly different position
+                                bool traced = false;
+                                for (int attempt = 0; attempt < 4 && !traced; attempt++) {
+                                    EGS_Vector origin(xo[0], xo[1], xo[2]);
+                                    traced = traceCovered(base_geom, phantom, origin, u, length, skip_sources_of, intervals);
+                                    xo[a] += 1E-7*wa;
+                                    xo[b] -= 1E-7*wb;
+                                }
+                                if (!traced) {
+                                    n_stuck++;
+                                    continue;
+                                }
+                                size_t iv = 0;
+                                for (idx[w] = first; idx[w] <= last; idx[w]++) {
+                                    int si = stat_index[EB_VCELL(idx[0], idx[1], idx[2])];
+                                    if (si < 0) {
+                                        continue;
+                                    }
+                                    EGS_Float s0 = pl[w][idx[w]] - start;
+                                    EGS_Float s1 = pl[w][idx[w] + 1] - start;
+                                    // fraction of the voxel length that is covered
+                                    double c = coveredLength(intervals, iv, s0, s1)/(s1 - s0);
+                                    c = c < 1E-9 ? 0 : (c > 1. - 1E-9 ? 1 : c);
+                                    VoxRayStats &st = stats[si];
+                                    st.sub[w][k] += c;
+                                    st.sub2[w][k] += c*c;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // combine the three directions
+        for (int i2 = lo[2]; i2 <= hi[2]; i2++) {
+            for (int i1 = lo[1]; i1 <= hi[1]; i1++) {
+                for (int i0 = lo[0]; i0 <= hi[0]; i0++) {
+                    int si = stat_index[EB_VCELL(i0, i1, i2)];
+                    if (si < 0) {
+                        continue;
+                    }
+                    const VoxRayStats &st = stats[si];
+
+                    // The estimate of each subset is a weighted mean over the
+                    // three directions, with weights from the rays of the other
+                    // subsets. Weights taken from the same rays as the values
+                    // they multiply would favour a direction whose rays happened
+                    // to miss a thin feature, and bias the result.
+                    const double nk = (double)kray*kray;
+                    double tot[3], tot2[3];
+                    for (int w = 0; w < 3; w++) {
+                        tot[w] = 0;
+                        tot2[w] = 0;
+                        for (int k = 0; k < nsub; k++) {
+                            tot[w] += st.sub[w][k];
+                            tot2[w] += st.sub2[w][k];
+                        }
+                    }
+                    double frac = 0;
+                    double share[3] = {0, 0, 0};
+                    for (int k = 0; k < nsub; k++) {
+                        double wgt[3], sum_w = 0;
+                        for (int w = 0; w < 3; w++) {
+                            wgt[w] = 1./voxWeightVariance(tot[w] - st.sub[w][k], tot2[w] - st.sub2[w][k],
+                                                          (nsub - 1)*nk);
+                            sum_w += wgt[w];
+                        }
+                        for (int w = 0; w < 3; w++) {
+                            frac += wgt[w]/sum_w*st.sub[w][k]/nk;
+                            share[w] += wgt[w]/sum_w/nsub;
+                        }
+                    }
+                    frac /= nsub;
+                    if (frac <= 0) {
+                        continue;
+                    }
+
+                    // Uncertainty: for each direction on its own, the standard
+                    // error over the subsets and what the rays may not have
+                    // resolved, added in quadrature with the mean weights. The
+                    // directions use independent random offsets, so taking the
+                    // spread of the combined subset values instead would only
+                    // add noise from chance correlations between directions.
+                    double var_sum = 0;
+                    for (int w = 0; w < 3; w++) {
+                        double mean = tot[w]/nray_vox;
+                        double sub_sum2 = 0;
+                        for (int k = 0; k < nsub; k++) {
+                            double f = st.sub[w][k]/nk;
+                            sub_sum2 += (f - mean)*(f - mean);
+                        }
+                        double var = sub_sum2/nsub/(nsub - 1);
+                        double unresolved = voxUnresolved(tot[w], nray_vox);
+                        var_sum += share[w]*share[w]*(var + unresolved*unresolved);
+                    }
+                    double frac_unc = sqrt(var_sum);
+
+                    int reg = i0 + nvox[0]*(i1 + nvox[1]*i2);
+                    double reg_vol = phantom->getUncorrectedVolume(reg);
+                    total_covered += frac*reg_vol;
+
+                    double corrected_vol = reg_vol*(1. - frac);
+
+                    // volume and absolute uncertainty left by the source
+                    // volume correction
+                    double prev_abs_unc = 0;
+                    if (sources_corrected && phantom->hasVolCor(reg)) {
+                        double prev_vol = phantom->getCorrectedVolume(reg);
+                        prev_abs_unc = phantom->getVolumeUncertainty(reg)*prev_vol;
+                        corrected_vol = prev_vol - frac*reg_vol;
+                    }
+
+                    double unc = 0;
+                    bool voxel_covered = corrected_vol / reg_vol <= (1. - opts->covered_threshold);
+                    if (voxel_covered || zero_dose) {
+                        corrected_vol = 0;
+                    } else {
+                        double abs_unc = frac_unc*reg_vol;
+                        unc = sqrt(abs_unc*abs_unc + prev_abs_unc*prev_abs_unc)/corrected_vol;
+                    }
+                    phantom->setCorrectedVolume(reg, corrected_vol, unc);
+                }
+            }
+        }
+#undef EB_VCELL
+    }
+
+    opts->npoints = nrays_total;
+    if (n_stuck > 0) {
+        egsWarning("VolumeCorrector::correctGeneralVolumesVoxelRays: %lld rays could not be traced after "
+                   "repeated zero length steps and count as not covered\n", (long long)n_stuck);
+    }
+
+    return total_covered;
+}
+
+
 // source specific MC volume calculation
 //
 // Works by generating random points within the sources boundary shape and

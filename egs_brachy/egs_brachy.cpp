@@ -2873,7 +2873,7 @@ void addBoundingShapeInputs(shared_ptr<EGS_BlockInput> block) {
     shapePtr->addSingleInput("shape volume", false, "The volume of the bounding shape, in cm^3. If given, it is used instead of the volume calculated from the shape inputs; it is needed for shapes other than a box, a cylinder, a sphere or a spherical shell.");
 }
 
-void addVolumeCorrectionInputs(shared_ptr<EGS_BlockInput> block) {
+void addVolumeCorrectionInputs(shared_ptr<EGS_BlockInput> block, bool extra=false) {
     block->addSingleInput("correction type", false, "What to do with the voxels that overlap other geometries: correct their volume, set their dose to zero, or nothing. Defaults to none.", {"none", "correct", "zero dose"});
     addBoundingShapeInputs(block);
     block->addSingleInput("total coverage threshold %", false, "A voxel covered by more than this percentage is treated as fully covered: its volume is set to zero and no dose is scored there. Given as a percentage, or as a fraction between 0 and 1. Defaults to 99.9.");
@@ -2882,6 +2882,12 @@ void addVolumeCorrectionInputs(shared_ptr<EGS_BlockInput> block) {
     auto typePtr = rngPtr->addSingleInput("type", false, "The random number generator used to sample points. Defaults to sobol for a box shape, ranmar otherwise.", {"sobol", "ranmar"});
     rngPtr->addSingleInput("initial seed", false, "The initial seed of the Sobol sequence.")->addDependency(typePtr, "sobol");
     rngPtr->addSingleInput("initial seeds", false, "The two initial seeds of the ranmar generator.")->addDependency(typePtr, "ranmar");
+
+    if (extra) {
+        auto methodPtr = block->addSingleInput("method", false, "How the covered part of each voxel is found. random points: sample points in the bounding shape. voxel rays: trace rays along the voxel rows, which is much faster for large objects; it needs a bounding shape of type box and phantoms of type EGS_XYZGeometry. Defaults to random points.", {"random points", "voxel rays"});
+        block->addSingleInput("rays per voxel edge", false, "For method = voxel rays: the square of this is the number of rays per voxel, direction and subset. More rays give a smaller uncertainty on the corrected volumes. At least 2. Defaults to 8.")->addDependency(methodPtr, "voxel rays");
+        block->addSingleInput("ray subsets", false, "For method = voxel rays: the number of independent sets of rays, whose spread gives the uncertainty on the corrected volumes. Between 2 and 8. Defaults to 8.")->addDependency(methodPtr, "voxel rays");
+    }
 }
 
 }
@@ -2922,7 +2928,7 @@ extern "C" {
         addVolumeCorrectionInputs(srcVCPtr);
 
         auto extraVCPtr = vcPtr->addBlockInput("extra volume correction");
-        addVolumeCorrectionInputs(extraVCPtr);
+        addVolumeCorrectionInputs(extraVCPtr, true);
 
         auto fileVCPtr = vcPtr->addBlockInput("volume correction from file");
         fileVCPtr->addSingleInput("phantom file", true, "The name of a phantom followed by the path to a file of precomputed volumes for it (text or gzip). This input can be repeated.");
