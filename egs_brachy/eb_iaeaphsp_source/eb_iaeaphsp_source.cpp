@@ -165,6 +165,7 @@ void EB_IAEASource::initSourceParams() {
 
     use_history_flags = true;
     at_portion_start = true;
+    restart_offset = 0;
 
 }
 
@@ -344,6 +345,21 @@ void EB_IAEASource::setSimulationChunk(EGS_I64 nstart, EGS_I64 nrun, int npar, i
 
     setPhspPortion(ipart, nparts);
 
+    // In a restarted run the chunks of histories are numbered from the
+    // start again, so each chunk gets the part of the file that the runs
+    // before it already used from its first record. Carry on from where
+    // they stopped in the part.
+    IAEA_I64 offset = restart_offset % (Nlast - Nfirst + 1);
+    if (offset > 0) {
+        Npos = Nfirst + offset;
+        IAEA_I32 res;
+        iaea_set_record(p_source_id, &Npos, &res);
+        if (res != 0) {
+            egsFatal("EB_IAEASource:: failed to set record to %lld\n", (long long)Npos);
+        }
+        egsInformation("EB_IAEASource: restarted run, starting from record %lld\n", (long long)Npos);
+    }
+
 }
 
 void EB_IAEASource::setPhspPortion(EGS_I64 ipart, EGS_I64 nparts) {
@@ -450,6 +466,10 @@ bool EB_IAEASource::setState(istream &data) {
         return res;
     }
 
+
+    // how far into its part of the file the run that stored this state got
+    // (used when a restarted parallel run is given a new part)
+    restart_offset = (Npos >= Nfirst && Npos <= Nlast + 1) ? Npos - Nfirst : 0;
 
     // data files written before the position was tracked hold Npos = 0, and
     // a job that just used its last record holds Npos = Nlast + 1

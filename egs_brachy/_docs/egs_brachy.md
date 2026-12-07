@@ -637,6 +637,15 @@ options` input section. The `phsp scoring` block has the following inputs:
 
 2. 'access mode': (Optional) Controls whether egs_brachy should write to a new file or
    append to an existing phsp file. Options are `write` and `append` (default).
+   Appending to a file that does not exist creates it.  The number of original
+   histories in the header follows the particles in the file: a run that
+   appends adds its histories to those already in the header, including when a
+   run is restarted (`calculation = restart`).  With `write`, a restarted run
+   starts a new file holding only the particles and histories of the restart.
+   A phase space scored with variance reduction by a version of egs\_brachy
+   that did not record which particles belong to the same history (see Phase
+   Space Sources) cannot be appended to: the run stops when it scores its first
+   particle.
 
 3. 'kill after scoring': (Optional) Controls whether the weight of scored
    particles should be set to 0 which will increase the speed of phase space
@@ -652,6 +661,11 @@ options` input section. The `phsp scoring` block has the following inputs:
 
 5. 'print header': (Optional) Controls whether the iaea_print_header function
    is called during the outputResults. Options are `yes` and `no` (default).
+
+6. 'delete job files after combining': (Optional) In a parallel run, controls
+   whether the phase space files of the jobs are deleted once they have been
+   combined into a single file (see Parallel runs below). Options are `yes` and
+   `no` (default).
 
 A complete phsp scoring block looks like:
 
@@ -673,12 +687,53 @@ for an example of scoring a phase space and
 [eb_tests/phsp_run/phsp_run.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/phsp_run/phsp_run.egsinp) for an
 example of running a phase space source.
 
-#### Limitations
+#### Parallel runs
 
-Currently phase space generation using parallel runs is not supported: each
-job writes its own phase space file, with its own number of original histories,
-and the files are not combined (egs\_brachy prints a warning).  *Using* a phase
-space file as the source of a parallel run is supported (see \ref phspsources).
+A phase space can be scored in a parallel run.  Each job writes its own file,
+`<output name>_wN.phsp.IAEAheader/.IAEAphsp` for job `N` (the output name is
+that of the input file unless another is given with `-o`), with its own number
+of original histories.  When the results of the jobs are combined (by the last
+job of the run, or by a run with `calculation = combine`), the particles of the
+job files are copied to a single file, `<output name>.phsp.IAEAheader/.IAEAphsp`,
+whose header holds the sum of the original histories of the jobs.  Use this
+combined file as the source of later simulations.  The files are in the
+`phsp output directory` or, by default, with the other output files of the run.
+
+- By default the job files are kept, and the combined file is written again
+  from the job files each time the results are combined, whatever the
+  `access mode`.  The `access mode` applies to the files of the jobs: with
+  `append`, a later run with the same output name adds its particles to the
+  job files, and the combined file holds the particles of all the runs.  The
+  phase space then takes twice the disk space.
+- With `delete job files after combining = yes`, the job files are deleted once
+  the combined file holds their particles.  With `access mode = append`, an
+  existing combined file is then kept and the particles and histories of the
+  job files are added to it; with `write`, the combined file is replaced.  The
+  job files are only deleted if the files of all the jobs whose results are
+  combined were copied.  In append mode, if the file of one of these jobs is
+  missing or incomplete, nothing is combined or deleted (the combined file
+  must never hold particles of job files that are still there, which would be
+  added a second time): combine the results again with `calculation = combine`
+  once all the jobs have ended.
+- The job that combines the results at the end of a parallel run does not wait
+  for the other jobs to finish writing their output.  If a job is left out
+  (the list of combined files is printed in the log), combine the results
+  again with `calculation = combine`.
+- A relative `phsp output directory` is relative to the directory the jobs are
+  started from: start all the jobs, and any later `calculation = combine`,
+  from the same directory, or give an absolute path.
+- Only the files of the jobs whose results are combined are used.  If the
+  phase space file of one of these jobs is missing, or its size does not match
+  its header, a warning is printed and its particles and histories are left
+  out of the combined file, which remains correctly normalized.  If a job file
+  cannot be read at all, the files are not combined and an existing combined
+  file is left as it is.
+- Do not concatenate job files by hand: the number of original histories in
+  the header would be wrong, and with it the normalization of doses calculated
+  from the file.
+
+A phase space file can also be *used* as the source of a parallel run (see
+\ref phspsources).
 
 
 \subsection sourcedef Source definition
@@ -981,6 +1036,13 @@ multiple of the number of chunks (jobs times chunks per job, 10 by default),
 the histories left over are run from the last part of the file, which is then
 read by two chunks.  Choose a number of histories that is a multiple of the
 number of chunks to avoid this.
+
+A restarted run (`calculation = restart`) continues from the record at which
+the earlier run stopped, so that it does not use the same particles again.  In
+a parallel run with the job control file run control, each chunk of a
+restarted run continues in its part of the file (`EB_IAEASource: restarted
+run, starting from record ...`).  The uniform run control (`-u`) does not
+restart runs: it starts a fresh simulation.
 
 Particles written to a phase space by the same history are correlated, most of
 all when the phase space is scored with bremsstrahlung splitting or cross
