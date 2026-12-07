@@ -777,7 +777,10 @@ int EB_Application::initSource() {
     }
 
     string stype = source->getObjectType();
-    is_phsp_source = stype == "EGS_PhspSource" || stype == "EB_IAEAPHSPSource";
+    // sources reading particles from a file created from a known number of
+    // original histories: doses are normalized to the original histories
+    // (source->getFluence()), not to the number of particles read
+    is_phsp_source = stype == "EGS_PhspSource" || stype == "EB_IAEAPHSPSource" || stype == "IAEA_PhspSource";
 
     if (is_phsp_source && !single_generator) {
         single_generator = true;
@@ -1977,6 +1980,15 @@ void EB_Application::outputResults() {
         egsInformation("Particles recycled  = %d\n", recycle_opts->nrecycle);
     }
     egsInformation("Effective histories  = %.5G\n", effective_histories);
+    egsInformation(
+        "Doses are in Gy per effective history per source (number of sources = %d);\n"
+        "an effective history is %s%s.\n"
+        "Unlike other EGSnrc applications, doses are not divided by source->getFluence()\n"
+        "except for phase space sources.\n",
+        nsources,
+        is_phsp_source ? "an original history of the phase space file" : "a history started by the source",
+        recycle_opts ? ", counted once per recycled particle" : ""
+    );
 
 
     egsInformation("\n\nGeometry Errors\n%s\n", sep.c_str());
@@ -1997,9 +2009,7 @@ void EB_Application::outputResults() {
     }
 
     if (phsp) {
-        phsp->finish(current_case);
         phsp->outputResults();
-        phsp->destroySource();
     }
 
     if (escoring) {
@@ -2089,6 +2099,22 @@ void EB_Application::getCurrentResult(double &sum, double &sum2, double &norm, d
 int EB_Application::runSimulation() {
     timing_blocks.addTimer("egs_brachy::runSimulation");
     int result = EGS_Application::runSimulation();
+
+    // Complete the phase space file of this run now, with the histories of
+    // this run: when the results of parallel jobs are combined later, the
+    // counters hold the histories of all the jobs.
+    // (result is 0 only if a simulation was run, not when results were only
+    // analyzed or combined, or the simulation failed to start: the file,
+    // which may be the phase space of an earlier run, is then left alone.)
+    if (result == 0 && phsp && phsp->needsFinish()) {
+        // number of histories simulated in this run (a restarted run starts
+        // from the histories of the runs before it): for a phase space
+        // source, the original histories of the part of its file that was
+        // read in this run
+        EGS_Float n_hist = (is_phsp_source ? source->getFluence() : (EGS_Float)current_case) - phsp_hist_start;
+        phsp->finish(phsp_hist_start_set ? (EGS_I64)(n_hist + 0.5) : 0);
+    }
+
     timing_blocks.stopTimer();
     return result;
 }
@@ -2098,7 +2124,17 @@ int EB_Application::simulateSingleShower() {
 
     last_case = current_case;
 
+    if (phsp && !phsp_hist_start_set) {
+        // histories done before the first shower of this run
+        phsp_hist_start = is_phsp_source ? source->getFluence() : (EGS_Float)current_case;
+        phsp_hist_start_set = true;
+    }
+
     current_case = source->getNextParticle(rndm, p.q, p.latch, p.E, p.wt, p.x, p.u);
+
+    if (phsp) {
+        phsp->setHistory(current_case);
+    }
 
     int initial_source;
     if ((is_phsp_source && !recycle_opts) || !single_generator) {
@@ -2505,6 +2541,7 @@ int EB_Application::combineResults() {
     EGS_I64 last_ncase = 0;
     int ndat = 0;
     bool ok = true;
+    vector<int> jobs_added;
     for (int j=1; j<500; j++) {
 
         bool use_gz = output_egsdat_format == "gzip";
@@ -2537,6 +2574,7 @@ int EB_Application::combineResults() {
                                ndat,buf,ncase-last_ncase,cpu-last_cpu);
                 last_ncase = ncase;
                 last_cpu = cpu;
+                jobs_added.push_back(j);
             } else {
                 ok = false;
                 egsWarning("%2d %-30s error %d\n",ndat,buf,err);
@@ -2551,6 +2589,19 @@ int EB_Application::combineResults() {
         egsInformation("%40s%-14lld cpu=%-11.2f\n\n","Total ncase=",last_ncase,
                        last_cpu);
     }
+
+    // Combine the phase space files of the jobs whose results were added.
+    // This is only done for the final results: by the last job of a parallel
+    // run, or when combining the results of a finished run (no job index),
+    // and not each time a watcher job combines the jobs finished so far.
+    if (phsp && (final_job || i_parallel == 0)) {
+        if (ok) {
+            phsp->combine(jobs_added);
+        } else {
+            egsWarning("The phase space files of the jobs were not combined because of the errors above\n");
+        }
+    }
+
     if (ndat > 0) {
         return ok ? 0 : -1;
     } else {
@@ -2949,6 +3000,7 @@ extern "C" {
         phspPtr->addSingleInput("phsp output directory", false, "The directory the .IAEAheader and .IAEAphsp files are written to. Defaults to the directory the other output files of the run are written to, in $EGS_HOME/egs_brachy.");
         phspPtr->addSingleInput("access mode", false, "Whether to write a new phase space file or append to an existing one. Defaults to append.", {"append", "write"});
         phspPtr->addSingleInput("kill after scoring", false, "Whether particles are discarded once they are scored, which speeds up phase space generation. Defaults to no.", eb_yes_no);
+        phspPtr->addSingleInput("delete job files after combining", false, "For parallel runs, whether the phase space files of the jobs are deleted once they are combined in a single file. Defaults to no.", eb_yes_no);
         phspPtr->addSingleInput("print header", false, "Whether to print the IAEA header when the results are output. Defaults to no.", eb_yes_no);
         phspPtr->addSingleInput("boundary step", false, "The distance in cm that a particle is moved along its direction before it is scored, so that it does not start on the source surface. Defaults to 1E-4.");
 

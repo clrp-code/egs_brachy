@@ -637,6 +637,15 @@ options` input section. The `phsp scoring` block has the following inputs:
 
 2. 'access mode': (Optional) Controls whether egs_brachy should write to a new file or
    append to an existing phsp file. Options are `write` and `append` (default).
+   Appending to a file that does not exist creates it.  The number of original
+   histories in the header follows the particles in the file: a run that
+   appends adds its histories to those already in the header, including when a
+   run is restarted (`calculation = restart`).  With `write`, a restarted run
+   starts a new file holding only the particles and histories of the restart.
+   A phase space scored with variance reduction by a version of egs\_brachy
+   that did not record which particles belong to the same history (see Phase
+   Space Sources) cannot be appended to: the run stops when it scores its first
+   particle.
 
 3. 'kill after scoring': (Optional) Controls whether the weight of scored
    particles should be set to 0 which will increase the speed of phase space
@@ -652,6 +661,11 @@ options` input section. The `phsp scoring` block has the following inputs:
 
 5. 'print header': (Optional) Controls whether the iaea_print_header function
    is called during the outputResults. Options are `yes` and `no` (default).
+
+6. 'delete job files after combining': (Optional) In a parallel run, controls
+   whether the phase space files of the jobs are deleted once they have been
+   combined into a single file (see Parallel runs below). Options are `yes` and
+   `no` (default).
 
 A complete phsp scoring block looks like:
 
@@ -673,9 +687,53 @@ for an example of scoring a phase space and
 [eb_tests/phsp_run/phsp_run.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/phsp_run/phsp_run.egsinp) for an
 example of running a phase space source.
 
-#### Limitations
+#### Parallel runs
 
-Currently phase space generation using parallel runs is not supported.
+A phase space can be scored in a parallel run.  Each job writes its own file,
+`<output name>_wN.phsp.IAEAheader/.IAEAphsp` for job `N` (the output name is
+that of the input file unless another is given with `-o`), with its own number
+of original histories.  When the results of the jobs are combined (by the last
+job of the run, or by a run with `calculation = combine`), the particles of the
+job files are copied to a single file, `<output name>.phsp.IAEAheader/.IAEAphsp`,
+whose header holds the sum of the original histories of the jobs.  Use this
+combined file as the source of later simulations.  The files are in the
+`phsp output directory` or, by default, with the other output files of the run.
+
+- By default the job files are kept, and the combined file is written again
+  from the job files each time the results are combined, whatever the
+  `access mode`.  The `access mode` applies to the files of the jobs: with
+  `append`, a later run with the same output name adds its particles to the
+  job files, and the combined file holds the particles of all the runs.  The
+  phase space then takes twice the disk space.
+- With `delete job files after combining = yes`, the job files are deleted once
+  the combined file holds their particles.  With `access mode = append`, an
+  existing combined file is then kept and the particles and histories of the
+  job files are added to it; with `write`, the combined file is replaced.  The
+  job files are only deleted if the files of all the jobs whose results are
+  combined were copied.  In append mode, if the file of one of these jobs is
+  missing or incomplete, nothing is combined or deleted (the combined file
+  must never hold particles of job files that are still there, which would be
+  added a second time): combine the results again with `calculation = combine`
+  once all the jobs have ended.
+- The job that combines the results at the end of a parallel run does not wait
+  for the other jobs to finish writing their output.  If a job is left out
+  (the list of combined files is printed in the log), combine the results
+  again with `calculation = combine`.
+- A relative `phsp output directory` is relative to the directory the jobs are
+  started from: start all the jobs, and any later `calculation = combine`,
+  from the same directory, or give an absolute path.
+- Only the files of the jobs whose results are combined are used.  If the
+  phase space file of one of these jobs is missing, or its size does not match
+  its header, a warning is printed and its particles and histories are left
+  out of the combined file, which remains correctly normalized.  If a job file
+  cannot be read at all, the files are not combined and an existing combined
+  file is left as it is.
+- Do not concatenate job files by hand: the number of original histories in
+  the header would be wrong, and with it the normalization of doses calculated
+  from the file.
+
+A phase space file can also be *used* as the source of a parallel run (see
+\ref phspsources).
 
 
 \subsection sourcedef Source definition
@@ -957,6 +1015,52 @@ setting the `source` input block to use the eb_iaeaphsp_source type like so:
 See the eb_iaeaphsp_source documenation for more information on the inputs and
 [eb_tests/phsp_run/phsp_run.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/phsp_run/phsp_run.egsinp) input file
 for an example of this feature.
+
+Doses calculated with a phase space source are normalized to the number of
+original histories that created the file, scaled by the fraction of the file
+that was read (see \ref dosenorm).  This relies on the number of original
+histories recorded in the IAEA header, which egs\_brachy writes when it scores
+a phase space.  egs\_brachy applies this normalization to the
+`eb_iaeaphsp_source`, `iaea_phsp_source` and `egs_phsp_source` libraries.
+
+In a parallel run, the phase space file is divided between the jobs so that no
+two jobs read the same particles: the file is split in as many parts as there
+are chunks of histories (job control file run control, the default) or jobs
+(uniform run control, `-u`), and each job reports the records it uses
+(`EB_IAEASource: using phsp records ... to ...`).  If a job needs more
+particles than its part of the file holds, it restarts from the first record of
+its part and prints a message; the particles are then reused and the
+statistical uncertainties are underestimated unless particle recycling is used.
+With the job control file run control, if the number of histories is not a
+multiple of the number of chunks (jobs times chunks per job, 10 by default),
+the histories left over are run from the last part of the file, which is then
+read by two chunks.  Choose a number of histories that is a multiple of the
+number of chunks to avoid this.
+
+A restarted run (`calculation = restart`) continues from the record at which
+the earlier run stopped, so that it does not use the same particles again.  In
+a parallel run with the job control file run control, each chunk of a
+restarted run continues in its part of the file (`EB_IAEASource: restarted
+run, starting from record ...`).  The uniform run control (`-u`) does not
+restart runs: it starts a fresh simulation.
+
+Particles written to a phase space by the same history are correlated, most of
+all when the phase space is scored with bremsstrahlung splitting or cross
+section enhancement (e.g. around a miniature x-ray tube), where one electron
+writes many photons.  egs\_brachy flags the first particle written from each
+history, and `eb_iaeaphsp_source` (like `iaea_phsp_source`) delivers the
+particles of a history together, so that uncertainties are calculated from the
+independent histories.  Phase space files scored by earlier versions of
+egs\_brachy do not record which particles belong together when they hold
+particles with a weight below 1: `eb_iaeaphsp_source` then treats every
+particle as an independent history and warns that uncertainties are
+underestimated (by a factor of 2 to 4 in a test with photons split 100 times
+scored in large voxels).  Doses are not affected.  Score such a phase space
+again to obtain correct uncertainties, and do not use it with
+`iaea_phsp_source`, which would lump its split particles into far too few
+histories.  The number of
+histories reported as `current case` at the end of a run using a phase space
+source is the number of histories delivered, not the number of particles read.
 
 It should be noted that phase space sources are treated slightly differently
 than other source types when particle recycling is enabled. This is discussed
@@ -1480,9 +1584,10 @@ interaction scoring will be output to `{input_file}_{phantom_name}.edep.3ddose`
 as well.
 
 The 3ddose file format is described in section 6.2 of the [egs\_brachy manual](https://clrp-code.github.io/egs_brachy/pdf/egs_brachy_user_manual.pdf).
-By default, the doses are reported in units of Gray per history (Gy/hist). If
+By default, the doses are reported in units of Gray per effective history per
+source (see \ref dosenorm below). If
 a dose scaling factor is provided within the egsinp file to convert the results to absolute dose
-as per section 7.4.2 of the egs\_brachy manual, then the units of the doses will simply be Gy.
+as per section 7.4.3 of the egs\_brachy manual, then the units of the doses will simply be Gy.
 
 If `score scatter dose` is enabled, egs\_brachy will score primary, single
 scattered and multiple scattered dose (normalized to total radiant energy) and
@@ -1494,6 +1599,91 @@ file represents the total uncertainty of the calculation which is the error on
 the dose calculation added in quadrature to the error on the volume correction
 calculation.
 
+
+\subsubsection dosenorm Dose normalization
+
+The dose in each voxel is output as
+
+    D = (sum of dose scored in the voxel) x (number of sources) / (effective number of histories)
+
+i.e. in Gray per effective history *per source*.  The number of effective
+histories is printed in the `History Information` block at the end of the run.
+It is the number of histories that an ab initio simulation (particles started
+inside the source) would need to deliver the same number of particles to the
+phantom:
+
+| Simulation | Effective number of histories |
+|------------|-------------------------------|
+| Ab initio | `Nhist` |
+| Ab initio with recycling | `Nhist * Nsources * Nrecycle` (`Nhist * Nrecycle` in superposition mode) |
+| Phase space source | `Nused * Norig / Nphsp` |
+| Phase space source with recycling | the phase space value times `Nsources * Nrecycle` (`Nrecycle` in superposition mode) |
+
+where `Nhist` is the number of histories run, `Nused` is the number of
+particles read from a phase space file that holds `Nphsp` particles created
+from `Norig` original histories (as recorded in the IAEA header).
+
+**What a history is** depends on the source, and so therefore does the meaning
+of "per history":
+
+- for a source sampling a spectrum (e.g. an `egs_isotropic_source` with a
+  tabulated spectrum), a history is one sampled particle.  For the photon
+  spectra in the library, results are therefore *per photon emitted by the
+  radionuclide*, not per disintegration;
+- for an `egs_radionuclide_source`, a history is one disintegration, which may
+  emit several particles or none.  The number of histories is then not the
+  `ncase` input, which counts emitted particles; the number of disintegrations
+  is the number of effective histories reported at the end of the run.  For a
+  mixture of radionuclides, a disintegration of any of them counts as a
+  history;
+- for a phase space source, a history is an original history of the simulation
+  that created the file (see the table above), whatever source that simulation
+  used;
+- for an electronic brachytherapy source (miniature x-ray tube), a history is
+  one electron started towards the target, also when the simulation is run from
+  a phase space file scored around the tube.
+
+A quantity used to convert to absolute dose, such as the air-kerma strength per
+history, is only valid together with dose calculations that use the same kind of
+history.  For example, an air-kerma strength per history calculated with a
+spectrum source must not be combined with doses calculated with an
+`egs_radionuclide_source`, but it can be combined with doses calculated from a
+phase space file that was generated with the same spectrum source.  The
+air-kerma strength per history values in the library `.geom` files were
+calculated with the library spectra and are per emitted photon; to use an
+`egs_radionuclide_source`, recalculate the air-kerma strength per history with
+that source.
+
+**Differences from other EGSnrc applications.**  The normalization above was
+chosen for brachytherapy and differs from the one used by the applications
+distributed with EGSnrc (egs_chamber, cavity, egs_dose_scoring, DOSXYZnrc,
+DOSRZnrc, ...):
+
+1. *Doses are per history, not per unit source fluence.*  Other egs++
+   applications divide by `source->getFluence()`.  egs\_brachy divides by the
+   number of histories, and only uses `source->getFluence()` for phase space
+   sources.  For isotropic and point sources the two are identical.  They
+   differ for an `egs_parallel_beam` (fluence = particles per cm^2 of beam
+   area) and for an `egs_collimated_source` (fluence = sampled directions divided by
+   the square of the source to target distance): multiply an egs\_brachy dose by
+   the beam area, or by the squared distance, to compare it with the
+   per-fluence result of another application.  (The `brem_cyl` test compares
+   with DOSRZnrc using a 1 cm^2 beam, for which the two normalizations
+   coincide.)
+2. *Doses are per source.*  With `Nsources` sources (or dwell positions), the
+   dose is multiplied by `Nsources`.  A code normalizing per history summed
+   over all sources would report a dose `Nsources` times smaller.  The
+   egs\_brachy convention means that dividing by the air-kerma strength per
+   history gives the dose per unit air-kerma strength of *each* source.
+3. *Source weights are normalized to the largest weight*, not to their sum or
+   mean, so the dose is per history of the source with the highest weight (see
+   \ref varweight).
+4. *Recycled particles count as histories* in the normalization (table above),
+   although the uncertainties are calculated from the independent histories
+   only.
+
+The `source->getFluence()` value is printed next to the number of effective
+histories at the end of the run for reference.
 
 \subsubsection egsphant egsphant file
 

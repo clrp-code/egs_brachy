@@ -206,13 +206,40 @@ def check_muendat_duplicates():
     print(f"PASS - run_tests.check_muendat_duplicates")
     return 1
 
+def check_material_dat_ivalues():
+    """
+    Check that the ivalue of every compound in material.dat matches its composition, and that every
+    medium without one is a known alloy or mixture. Returns the number of passed tests.
+    """
+    print(f"Running test 'run_tests.check_material_dat_ivalues'")
+
+    media_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "media")
+    sys.path.insert(0, media_dir)
+    try:
+        import material_ivalues
+        problems = material_ivalues.check(os.path.join(media_dir, "material.dat"))
+    except Exception as e:
+        problems = [f"could not check the I-values: {e}"]
+    finally:
+        sys.path.remove(media_dir)
+
+    if len(problems) > 0:
+        for problem in problems:
+            print(problem)
+        print(f"FAIL - run_tests.check_material_dat_ivalues")
+        return 0
+
+    print(f"PASS - run_tests.check_material_dat_ivalues")
+    return 1
+
+
 def run_all_tests():
 
     pass_count = 0
     warn_count = 0
 
     # checks of the data files, counted as tests
-    data_checks = [check_material_dat_duplicates, check_muendat_duplicates]
+    data_checks = [check_material_dat_duplicates, check_muendat_duplicates, check_material_dat_ivalues]
     for check in data_checks:
         pass_count += check()
 

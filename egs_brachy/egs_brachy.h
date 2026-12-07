@@ -112,6 +112,8 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     int active_source;
 
     PHSPControl *phsp;
+    EGS_Float phsp_hist_start; ///< histories done before the first shower of this run (phsp scoring)
+    bool phsp_hist_start_set;
 
     bool score_tlen;   ///< true when tracklength estimator is enabled
     bool score_edep;   ///< true when energy deposition is enabled
@@ -272,6 +274,8 @@ public:
         recycle_opts(0),
         active_source(0),
         phsp(0),
+        phsp_hist_start(0),
+        phsp_hist_start_set(false),
         score_edep(0),
         score_scat(0),
         output_3ddose_files(true),
