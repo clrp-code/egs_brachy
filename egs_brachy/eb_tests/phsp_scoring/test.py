@@ -3,12 +3,8 @@ A test that generates an IAEAphsp source with egs_brachy and then checks
 the IAEA file to make sure it was created correctly.
 """
 
-import math
-import re
 
-import eb_tests.iaea_types as types
 from eb_tests.iaea import IAEAPhaseSpace
-from eb_tests.utils import read_csv_spectrum, values_close
 
 EGSINP = "phsp_score.egsinp"
 TIME_LIMIT_S_PER_MHZ = 10/2993. # s / MHz

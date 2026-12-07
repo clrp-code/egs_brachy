@@ -12,6 +12,8 @@ if "-v" in sys.argv:
     sys.argv.remove("-v")
 
 timing_hard_fail = "--timing-hard-fail" in sys.argv
+if timing_hard_fail:
+    sys.argv.remove("--timing-hard-fail")
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 EGS_HOME = os.environ["EGS_HOME"]
@@ -204,13 +206,42 @@ def check_muendat_duplicates():
     print(f"PASS - run_tests.check_muendat_duplicates")
     return 1
 
+def check_material_dat_ivalues():
+    """
+    Check that the ivalue of every compound in material.dat matches its composition, and that every
+    medium without one is a known alloy or mixture. Returns the number of passed tests.
+    """
+    print(f"Running test 'run_tests.check_material_dat_ivalues'")
+
+    media_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "media")
+    sys.path.insert(0, media_dir)
+    try:
+        import material_ivalues
+        problems = material_ivalues.check(os.path.join(media_dir, "material.dat"))
+    except Exception as e:
+        problems = [f"could not check the I-values: {e}"]
+    finally:
+        sys.path.remove(media_dir)
+
+    if len(problems) > 0:
+        for problem in problems:
+            print(problem)
+        print(f"FAIL - run_tests.check_material_dat_ivalues")
+        return 0
+
+    print(f"PASS - run_tests.check_material_dat_ivalues")
+    return 1
+
+
 def run_all_tests():
 
     pass_count = 0
     warn_count = 0
 
-    pass_count += check_material_dat_duplicates()
-    pass_count += check_muendat_duplicates()
+    # checks of the data files, counted as tests
+    data_checks = [check_material_dat_duplicates, check_muendat_duplicates, check_material_dat_ivalues]
+    for check in data_checks:
+        pass_count += check()
 
     all_tests = find_tests()
     orig_cwd = os.getcwd()
@@ -228,13 +259,15 @@ def run_all_tests():
                 print(egslst)
                 print(errors)
             if actual_time < 0:
-                print("Simulation did not complete. egs_brachy crash likely")
+                print("FAIL - %s - Simulation did not complete. egs_brachy crash likely" % t)
+                cleanup()
                 continue
             os.chdir(EGS_BRACHY)
             results_pass, actual_results, expected_results = test_module.compare_results(egslst, TEST_EGSINP_FILE)
-        except:
-            print(("Exception while running test '%s'..." % t))
+        except Exception:
+            print(("FAIL - %s - Exception while running test" % t))
             traceback.print_exc()
+            cleanup()
             continue
         finally:
             os.chdir(orig_cwd)
@@ -269,7 +302,13 @@ def run_all_tests():
         cleanup()
 
     print(("="*80))
-    print(("Tests finished %d/%d passed with %d warnings" % (pass_count, len(all_tests)+2, warn_count)))
+    n_tests = len(all_tests) + len(data_checks)
+    print(("Tests finished %d/%d passed with %d warnings" % (pass_count, n_tests, warn_count)))
+
+    return pass_count == n_tests
+
 
 if __name__ == "__main__":
-    run_all_tests()
+    # exit with a non-zero status if any test failed so that scripts and CI
+    # can detect failures
+    sys.exit(0 if run_all_tests() else 1)

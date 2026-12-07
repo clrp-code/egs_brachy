@@ -1331,6 +1331,14 @@ The general purpose algorithm is similar, except any geometry region within
 the bounding shape will have its region volume corrected
 Currently the shape must be cylinder, sphere, or box type.
 
+If a source volume correction is also requested, the sources are left to it:
+the general purpose correction then only removes what else covers a voxel, and
+takes it off the volume the source correction left. A voxel that holds both a
+source and part of another object is therefore corrected for both, whether or
+not the bounding shape of the general purpose correction contains the source.
+If no source volume correction is requested, sources inside the bounding shape
+are corrected for by the general purpose correction, as any other object.
+
 The input block for the general purpose volume corrections is shown below:
 
 \verbatim
@@ -1420,6 +1428,13 @@ volume corrections will use a Sobol Quasi Random Number Generator by
 default. For all other shapes the regular Ranmar RNG will be used (the Sobol
  generator only works for Cartesian coordinate systems). The RNG can
 be overridden as show in the example above.
+
+The uncertainty reported on a corrected volume assumes independent random
+points. Sobol points cover the shape more evenly, so the volumes converge
+faster than that uncertainty suggests: with the Sobol generator the reported
+volume uncertainty, and the part of the dose uncertainty that comes from it,
+is generally an overestimate. Use the Ranmar generator if the reported
+uncertainty needs to describe the actual scatter of the volumes.
 
 
 \subsubsection vcuser Manually specifying voxel volumes
