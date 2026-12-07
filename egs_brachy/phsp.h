@@ -71,6 +71,9 @@ class PHSPControl : public Subscriber {
 
     IAEA_I64 num_written; ///< Number of particles written to phsp file
 
+    EGS_I64 cur_history; ///< History the particles being scored belong to
+    EGS_I64 last_written_history; ///< History of the last particle written
+
 
     EGS_AffineTransform *transform; /*! transform used to return particle to
                                      * origin before writing to phsp */
@@ -99,6 +102,16 @@ public:
 
     /*! \brief PHSP Control constructor */
     PHSPControl(EGS_Input *inp, EGS_AffineTransform *trans, EGS_AdvancedApplication *app, Publisher *pub);
+
+    /*! \brief set the history that particles scored from now on belong to.
+     *
+     * The first particle written from each history is flagged in the phase
+     * space as starting a new history, so that particles from the same
+     * history (e.g. split bremsstrahlung photons) can be grouped when the
+     * file is used as a source. */
+    void setHistory(EGS_I64 history) {
+        cur_history = history;
+    }
 
     /*! \brief set final number of particles written and destroy source */
     void finish(EGS_I64 n_orig_particles);

@@ -982,6 +982,24 @@ the histories left over are run from the last part of the file, which is then
 read by two chunks.  Choose a number of histories that is a multiple of the
 number of chunks to avoid this.
 
+Particles written to a phase space by the same history are correlated, most of
+all when the phase space is scored with bremsstrahlung splitting or cross
+section enhancement (e.g. around a miniature x-ray tube), where one electron
+writes many photons.  egs\_brachy flags the first particle written from each
+history, and `eb_iaeaphsp_source` (like `iaea_phsp_source`) delivers the
+particles of a history together, so that uncertainties are calculated from the
+independent histories.  Phase space files scored by earlier versions of
+egs\_brachy do not record which particles belong together when they hold
+particles with a weight below 1: `eb_iaeaphsp_source` then treats every
+particle as an independent history and warns that uncertainties are
+underestimated (by a factor of 2 to 4 in a test with photons split 100 times
+scored in large voxels).  Doses are not affected.  Score such a phase space
+again to obtain correct uncertainties, and do not use it with
+`iaea_phsp_source`, which would lump its split particles into far too few
+histories.  The number of
+histories reported as `current case` at the end of a run using a phase space
+source is the number of histories delivered, not the number of particles read.
+
 It should be noted that phase space sources are treated slightly differently
 than other source types when particle recycling is enabled. This is discussed
 below in the particle recycling section.
