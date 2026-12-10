@@ -3,23 +3,30 @@
 A test of reading volume corrections from text files ('volume correction from
 file').
 
-The corrected volumes of some voxels of two nested phantoms are read from the
-text files outer.volcor and inner.volcor of this directory and written out
-again (see vf.egsinp). Every record of the two files must come back
-unchanged. The files have a record count of two digits and of one digit: the
-first character of a text file used to be lost, so that a file of 12 records
-was read as one of 2.
+The corrected volumes of some voxels of three phantoms are read from the text
+files outer.volcor and inner.volcor and from the gzipped file side.volcor.gz
+of this directory, and written out again (see vf.egsinp). Every record of the
+three files must come back unchanged. The text files have a record count of
+two digits and of one digit: the first character of a text file used to be
+lost, so that a file of 12 records was read as one of 2.
 
 """
 
+import gzip
 import os
 
 EGSINP = "vf.egsinp"
 TIME_LIMIT_S_PER_MHZ = 1 / 2993.# s / MHz
 
-PHANTOMS = ["outer", "inner"]
-
-HERE = os.path.dirname(os.path.abspath(__file__))
+# phantoms and the files their volumes are read from in vf.egsinp. As in the
+# input file, the paths are relative to $EGS_HOME/egs_brachy, which the tests
+# are run from.
+TEST_DIR = os.path.join("eb_tests", "volume_correction_from_file")
+PHANTOM_FILES = [
+    ("outer", os.path.join(TEST_DIR, "outer.volcor")),
+    ("inner", os.path.join(TEST_DIR, "inner.volcor")),
+    ("side", os.path.join(TEST_DIR, "side.volcor.gz")),
+]
 
 
 def read_volcor(path):
@@ -27,7 +34,8 @@ def read_volcor(path):
     file, and the corrected volume and uncertainty of the regions listed"""
 
     vols = {}
-    with open(path) as f:
+    opener = gzip.open if path.endswith(".gz") else open
+    with opener(path, "rt") as f:
         nrecords = int(next(f))
         for line in f:
             reg, vol, unc = line.split()
@@ -45,9 +53,9 @@ def compare_results(egslst, inp_name):
     actual = {}
     expected = {}
 
-    for phant in PHANTOMS:
+    for phant, path in PHANTOM_FILES:
 
-        nexpected, vols_expected = read_volcor(os.path.join(HERE, "%s.volcor" % phant))
+        nexpected, vols_expected = read_volcor(path)
         nactual, vols_actual = read_volcor("%s.%s.volcor" % (inp_name, phant))
 
         expected["%s records" % phant] = nexpected

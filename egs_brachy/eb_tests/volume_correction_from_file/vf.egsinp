@@ -1,15 +1,17 @@
 #A sample input file for testing volume corrections read from text files
 #
-#  Two nested rectilinear phantoms:
+#  Three rectilinear phantoms:
 #
 #     outer : 4 cm cube of 5 mm voxels
 #     inner : 2 cm cube of 2 mm voxels, inscribed at the centre of outer
+#     side  : 6 mm cube of 2 mm voxels, inscribed in outer beside inner
 #
 #  The corrected volumes of 12 voxels of outer and 5 voxels of inner are read
-#  from the text files outer.volcor and inner.volcor of this directory, and
+#  from the text files outer.volcor and inner.volcor of this directory, those
+#  of 11 voxels of side from the gzipped file side.volcor.gz. They are all
 #  written out again. test.py checks that every volume read comes back.
 #
-#  The two files have a record count of two digits and of one digit: the
+#  The two text files have a record count of two digits and of one digit: the
 #  first character of a text file used to be lost when it was read.
 
 :start run control:
@@ -57,6 +59,18 @@
     :stop geometry:
 
     :start geometry:
+        name = side
+        library = egs_ndgeometry
+        type    = EGS_XYZGeometry
+        x-slabs = 1.2, 0.2, 3
+        y-slabs = -0.3, 0.2, 3
+        z-slabs = -0.3, 0.2, 3
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
         name = source
         library = egs_spheres
         radii = 0.1
@@ -76,12 +90,12 @@
         name = outer_w_inner
         library = egs_genvelope
         base geometry = outer
-        inscribed geometries = inner_w_source
+        inscribed geometries = inner_w_source side
     :stop geometry:
 
     source geometries = source
 
-    phantom geometries = outer inner
+    phantom geometries = outer inner side
 
     simulation geometry = outer_w_inner
 
@@ -92,6 +106,7 @@
     :start volume correction from file:
         phantom file = outer eb_tests/volume_correction_from_file/outer.volcor
         phantom file = inner eb_tests/volume_correction_from_file/inner.volcor
+        phantom file = side eb_tests/volume_correction_from_file/side.volcor.gz
     :stop volume correction from file:
 
 :stop volume correction:
@@ -132,7 +147,7 @@
     score energy deposition = no
     muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
     muen for media = WATER_0.998
-    output volume correction files for phantoms = outer inner
+    output volume correction files for phantoms = outer inner side
 
 :stop scoring options:
 
