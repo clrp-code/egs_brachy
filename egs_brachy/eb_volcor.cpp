@@ -53,9 +53,13 @@
 namespace ebvolcor {
 
 /*! looks at first two bytes of a stream and checks if they match
- * the file type specifiers for gzip files */
+ * the file type specifiers for gzip files. The stream is rewound, so that a
+ * text file can then be read from its first character. */
 bool isGZip(istream &vfile) {
-    return (vfile.get() == 0x1f && vfile.get() == 0x8b);
+    bool is_gzip = vfile.get() == 0x1f && vfile.get() == 0x8b;
+    vfile.clear();
+    vfile.seekg(0);
+    return is_gzip;
 }
 
 /*! getShapeVolume takes an EGS_Input for a shape and
