@@ -1052,16 +1052,23 @@ void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_coun
 
 }
 
-void readVolumes(istream &vfile, vector<RegVolume> &reg_volumes) {
-    size_t nrecords;
-    vfile >> nrecords;
-    for (size_t rec = 0; rec < nrecords; rec++) {
+/*! read the number of records and then one region, volume and uncertainty
+ * per record. Returns false if the file ends early or cannot be parsed. */
+bool readVolumes(istream &vfile, vector<RegVolume> &reg_volumes) {
+    long nrecords;
+    if (!(vfile >> nrecords) || nrecords < 0) {
+        return false;
+    }
+    for (long rec = 0; rec < nrecords; rec++) {
         int reg;
         EGS_Float vol, vol_unc;
-        vfile >> reg >> vol >> vol_unc;
+        if (!(vfile >> reg >> vol >> vol_unc)) {
+            return false;
+        }
         RegVolume rvol = {reg, vol, vol_unc};
         reg_volumes.push_back(rvol);
     }
+    return true;
 }
 
 int loadVolumes(string fname, vector<RegVolume> &reg_volumes) {
@@ -1070,16 +1077,17 @@ int loadVolumes(string fname, vector<RegVolume> &reg_volumes) {
         return 1;
     }
 
+    bool ok;
     if (isGZip(vfile)) {
         igzstream gzf(fname.c_str());
-        readVolumes(gzf, reg_volumes);
+        ok = gzf.good() && readVolumes(gzf, reg_volumes);
         gzf.close();
     } else {
-        readVolumes(vfile, reg_volumes);
+        ok = readVolumes(vfile, reg_volumes);
     }
     vfile.close();
 
-    return 0;
+    return ok ? 0 : 1;
 
 }
 
@@ -1100,7 +1108,8 @@ map<string, int> VolumeCorrector::loadFileVolumeCorrections() {
             if (error) {
                 egsFatal(
                     "VolumeCorrector::loadFileVolumeCorrections: failed to read "
-                    "volumes for '%s' from file '%s'\n", phant_name.c_str(), fname.c_str()
+                    "volumes for '%s' from file '%s'. The file could not be opened, "
+                    "ends early, or is not a volume correction file.\n", phant_name.c_str(), fname.c_str()
                 );
             }
 
