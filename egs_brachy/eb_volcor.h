@@ -142,8 +142,9 @@ typedef std::map<PhantRegT, EGS_I64> HitCounterT;
  * correction inputs to use something other than the EGSnrc default RNG.
  *
  * The extra volume correction can trace rays along the voxel rows of
- * EGS_XYZGeometry phantoms instead of sampling random points. This needs a
- * bounding shape of type box: \verbatim
+ * EGS_XYZGeometry phantoms instead of sampling random points (the method is
+ * described in report CLRP-26-01, The voxel ray method for volume correction
+ * in egs_brachy). This needs a bounding shape of type box: \verbatim
 
      :start extra volume correction:
 

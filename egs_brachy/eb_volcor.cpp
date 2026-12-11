@@ -424,6 +424,11 @@ double VolumeCorrector::correctGeneralVolumes() {
 // Voxel ray version of the general volume correction, for phantoms that are
 // an EGS_XYZGeometry.
 //
+// The method, its uncertainty estimate and its validation are described in
+// report CLRP-26-01 (M. J. P. Chamberland, The voxel ray method for volume
+// correction in egs_brachy, Carleton Laboratory for Radiotherapy Physics,
+// 2026). The steps below are those of section 3 of the report.
+//
 // Rays are traced through the simulation geometry along the voxel rows, in
 // each of the three directions. The parts of a ray that are not in the
 // phantom are covered, and the covered fraction of a voxel is the mean
