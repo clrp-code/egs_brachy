@@ -1389,6 +1389,12 @@ seconds rather than minutes. For the COMS 16 mm eye plaque template, 8 rays per
 voxel edge take about one second and give volumes at least as accurate as
 1E9 random points per cm^3, which take about ten minutes.
 
+The method, the uncertainty it reports on the corrected volumes, and its
+validation are described in full in report CLRP-26-01: MJP Chamberland, The
+voxel ray method for volume correction in egs_brachy, Report CLRP-26-01,
+Carleton Laboratory for Radiotherapy Physics, Carleton University, Ottawa,
+Canada (2026).
+
 The method is selected with `method = voxel rays` in the `extra volume
 correction` block:
 
