@@ -85,6 +85,10 @@ Hosted CLRP database papers (pdf):
 - [CLRP TG-43 high-energy source database (2023)](https://clrp-code.github.io/egs_brachy/pdf/clrp_tg43_he_2023.pdf)
 - [CLRP eye plaque database (2021)](https://clrp-code.github.io/egs_brachy/pdf/clrp_eye_plaque_2021.pdf)
 
+CLRP reports (pdf):
+
+- [The voxel ray method for volume correction in egs\_brachy, report CLRP-26-01 (2026)](https://clrp-code.github.io/egs_brachy/pdf/CLRP-26-01_voxel_rays.pdf)
+
 ## Contact
 
 For more information about egs\_brachy please contact:

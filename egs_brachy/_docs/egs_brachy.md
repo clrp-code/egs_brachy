@@ -1393,7 +1393,8 @@ The method, the uncertainty it reports on the corrected volumes, and its
 validation are described in full in report CLRP-26-01: MJP Chamberland, The
 voxel ray method for volume correction in egs_brachy, Report CLRP-26-01,
 Carleton Laboratory for Radiotherapy Physics, Carleton University, Ottawa,
-Canada (2026).
+Canada (2026)
+([pdf](https://clrp-code.github.io/egs_brachy/pdf/CLRP-26-01_voxel_rays.pdf)).
 
 The method is selected with `method = voxel rays` in the `extra volume
 correction` block:
