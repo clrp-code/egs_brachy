@@ -15,7 +15,7 @@ lib_files = eb_iaeaphsp_source
 
 link2_libs = iaea_phsp egspp
 
-lib_objects = eb_iaeaphsp_source.$(obje)
+lib_objects = $(ABS_DSO)eb_iaeaphsp_source.$(obje)
 
 common_h2 = $(addprefix $(HEN_HOUSE)egs++$(DSEP), $(common_h)) $(HEN_HOUSE)pieces$(DSEP)egs_config1.h
 

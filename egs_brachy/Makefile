@@ -43,10 +43,11 @@ extra_user_files := phantom eb_volcor latch spec_scoring pubsub ginfo recycle ph
 
 egs_sources_dir = $(ABS_EGSPP)sources$(DSEP)
 
-eb_debs = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h tree.h gzstream$(DSEP)gzstream.h
+# every header of egs_brachy: an object is compiled again when any of them changes
+eb_deps = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h pubsub.h timing.h gzstream$(DSEP)gzstream.h
 other_dep_user_code = $(source_deps) $(ABS_EGSPP)egs_transformations.h $(ABS_EGSPP)egs_scoring.h $(ABS_EGSPP)egs_rndm.h $(eb_deps)
 
-egspp_geom_libs = $(link2_prefix)egs_autoenvelope$(link2_suffix)
+egspp_geom_libs = $(link2_prefix)egs_autoenvelope$(link2_suffix) $(link2_prefix)egs_rz$(link2_suffix) $(link2_prefix)egs_spheres$(link2_suffix) $(link2_prefix)egs_ndgeometry$(link2_suffix)
 
 user_libs = $(egspp_geom_libs) $(link2_prefix)iaea_phsp $(link2_prefix)z
 
@@ -55,17 +56,17 @@ include $(HEN_HOUSE)makefiles$(DSEP)cpp_makefile
 
 INCL = -g -Wall -Wno-sign-compare -I. -I.$(DSEP)gzstream -I$(HEN_HOUSE)lib$(DSEP)$(my_machine) -I$(abs_egspp) -I$(abs_egspp)$(DSEP)geometry -I$(egs_interface) -I$(HEN_HOUSE)iaea_phsp -I.$(DSEP)zlib
 
-gzstream_$(my_machine).$(obje): gzstream$(DSEP)gzstream.C
-phsp_$(my_machine).$(obje): phsp.cpp $(common_eb_deps)
-ginfo_$(my_machine).$(obje): ginfo.cpp $(common_eb_deps)
-latch_$(my_machine).$(obje): latch.cpp $(common_eb_deps)
-phantom_$(my_machine).$(obje): phantom.cpp $(common_eb_deps)
-eb_volcor_$(my_machine).$(obje): eb_volcor.cpp $(common_eb_deps)
-spec_scoring_$(my_machine).$(obje): spec_scoring.cpp $(common_eb_deps)
-recycle_$(my_machine).$(obje): recycle.cpp $(common_eb_deps)
-pubsub_$(my_machine).$(obje): pubsub.cpp
-sobol_$(my_machine).$(obje): sobol.cpp
-egs_sobol_$(my_machine).$(obje): egs_sobol.cpp
+gzstream_$(my_machine).$(obje): gzstream$(DSEP)gzstream.C gzstream$(DSEP)gzstream.h
+phsp_$(my_machine).$(obje): phsp.cpp $(common_eb_deps) $(eb_deps)
+ginfo_$(my_machine).$(obje): ginfo.cpp $(common_eb_deps) $(eb_deps)
+latch_$(my_machine).$(obje): latch.cpp $(common_eb_deps) $(eb_deps)
+phantom_$(my_machine).$(obje): phantom.cpp $(common_eb_deps) $(eb_deps)
+eb_volcor_$(my_machine).$(obje): eb_volcor.cpp $(common_eb_deps) $(eb_deps)
+spec_scoring_$(my_machine).$(obje): spec_scoring.cpp $(common_eb_deps) $(eb_deps)
+recycle_$(my_machine).$(obje): recycle.cpp $(common_eb_deps) $(eb_deps)
+pubsub_$(my_machine).$(obje): pubsub.cpp pubsub.h
+sobol_$(my_machine).$(obje): sobol.cpp sobol.h
+egs_sobol_$(my_machine).$(obje): egs_sobol.cpp egs_sobol.h sobol.h
 
 sweep:
 	$(make_prog)
