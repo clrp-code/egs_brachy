@@ -12,7 +12,6 @@ TIME_LIMIT_S_PER_MHZ = 10/2993. # s / MHz
 SOURCE_WEIGHTS = (1., 9.)
 MAX_E = (0.05, 0.025,)
 NHIST= 1000
-RM = 0.511
 
 EXPECTED = {
     'num_e': NHIST*SOURCE_WEIGHTS[0]/sum(SOURCE_WEIGHTS),
@@ -29,7 +28,8 @@ def compare_results(egslst, inp_name):
     num_e = phsp.num_particles("electron")
     num_p = phsp.num_particles("photon")
     num_orig = phsp.num_orig_particles()
-    max_energy = phsp.maximum_energy() - RM
+    # the file stores kinetic energy: the highest is that of the electrons
+    max_energy = phsp.maximum_energy()
 
     actual = {
         'num_e': num_e,

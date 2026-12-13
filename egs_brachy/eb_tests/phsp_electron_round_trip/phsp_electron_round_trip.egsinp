@@ -1,0 +1,89 @@
+# A 0.5 MeV electron point source at the centre of a small sphere of low
+# density air (the source geometry), inside a sphere of water large enough to
+# stop the electrons. The electrons are written to a phase space as they leave
+# the air sphere, and the dose to the water is scored by energy deposition.
+
+:start run control:
+    ncase = 20000
+:stop run control:
+:start media definition:
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+    :start geometry:
+        name = phantom
+        library = egs_spheres
+        radii = 2.0
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+    :start geometry:
+        library = egs_spheres
+        name = source
+        radii = 0.1
+        :start media input:
+            media = AIR_TG43_LD
+        :stop media input:
+    :stop geometry:
+    :start geometry:
+        library = egs_genvelope
+        name = phantom_w_source
+        base geometry = phantom
+        inscribed geometries = source
+    :stop geometry:
+    source geometries = source
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+:stop geometry definition:
+
+:start volume correction:
+:stop volume correction:
+
+:start MC transport parameter:
+    Global ECUT                    = 0.521
+    Global PCUT                    = 0.001
+    Source ECUT                    = 0.521
+    Source PCUT                    = 0.001
+    Photon Cross Sections          = xcom
+:stop MC transport parameter:
+
+:start source definition:
+    :start source:
+        library = egs_point_source
+        name = esrc
+        position = 0 0 0
+        charge = -1
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.5
+        :stop spectrum:
+    :stop source:
+    :start transformations:
+        :start transformation:
+            translation = 0, 0, 0
+        :stop transformation:
+    :stop transformations:
+    simulation source = esrc
+:stop source definition:
+:start scoring options:
+    score tracklength dose = no
+    score energy deposition = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+    :start phsp scoring:
+        phsp output directory = .
+        access mode = write
+        print header = yes
+        kill after scoring = no
+    :stop phsp scoring:
+:stop scoring options:

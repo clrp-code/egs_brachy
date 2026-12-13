@@ -194,7 +194,15 @@ void PHSPControl::writeParticle(EGS_Particle *p) {
     last_written_history = cur_history;
 
     const IAEA_I32 type = getIAEAParticleType(p);
-    const IAEA_Float E = (IAEA_Float)p->E,
+
+    // The IAEA format stores kinetic energy. The energy of a charged particle
+    // received here is its total energy, as on the EGSnrc stack: take the
+    // rest mass off. A source reading the file expects kinetic energy, so an
+    // electron written with its total energy would be started with 0.511 MeV
+    // too much.
+    const EGS_Float kinetic_energy = p->q != 0 ? p->E - app->getRM() : p->E;
+
+    const IAEA_Float E = (IAEA_Float)kinetic_energy,
                      wt = (IAEA_Float)p->wt,
                      x = (IAEA_Float)new_loc.x,
                      y = (IAEA_Float)new_loc.y,

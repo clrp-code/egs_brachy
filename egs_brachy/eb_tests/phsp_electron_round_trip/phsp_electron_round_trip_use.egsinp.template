@@ -1,0 +1,76 @@
+# Template for a run using the phase space scored by the round trip test as its
+# source. HEADER_FILE and NCASE are filled in by the test.
+
+:start run control:
+    ncase = NCASE
+:stop run control:
+:start media definition:
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+    :start geometry:
+        name = phantom
+        library = egs_spheres
+        radii = 2.0
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+    :start geometry:
+        library = egs_spheres
+        name = source
+        radii = 0.1
+        :start media input:
+            media = AIR_TG43_LD
+        :stop media input:
+    :stop geometry:
+    :start geometry:
+        library = egs_genvelope
+        name = phantom_w_source
+        base geometry = phantom
+        inscribed geometries = source
+    :stop geometry:
+    source geometries = source
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+:stop geometry definition:
+
+:start volume correction:
+:stop volume correction:
+
+:start MC transport parameter:
+    Global ECUT                    = 0.521
+    Global PCUT                    = 0.001
+    Source ECUT                    = 0.521
+    Source PCUT                    = 0.001
+    Photon Cross Sections          = xcom
+:stop MC transport parameter:
+
+:start source definition:
+    :start source:
+        library = eb_iaeaphsp_source
+        name = phsp
+        header file = HEADER_FILE
+    :stop source:
+    :start transformations:
+        :start transformation:
+            translation = 0, 0, 0
+        :stop transformation:
+    :stop transformations:
+    simulation source = phsp
+:stop source definition:
+:start scoring options:
+    score tracklength dose = no
+    score energy deposition = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:

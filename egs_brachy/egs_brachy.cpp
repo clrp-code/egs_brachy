@@ -2163,7 +2163,16 @@ int EB_Application::simulateSingleShower() {
 
     if (is_phsp_source) {
         // we assume phase space particles are outside the source
+
+        // The source gives the kinetic energy. Subscribers to this message
+        // expect the total energy of a charged particle, which is what they
+        // get when the message is sent from ausgab.
+        const EGS_Float kinetic_energy = p.E;
+        if (p.q != 0) {
+            p.E += getRM();
+        }
         pevent_pub.notify(PARTICLE_ESCAPED_SOURCE, &p);
+        p.E = kinetic_energy;
 
         // set up stack with particles if recyling and phsp source
         if (recycle_opts) {
