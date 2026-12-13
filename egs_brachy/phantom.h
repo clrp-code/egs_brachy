@@ -94,6 +94,8 @@ private:
 
     std::map<int, double> corrected_volumes; ///< Corrected volume in a given region
     std::map<int, double> volume_uncertainty;
+    int n_regions; ///< Number of regions of the phantom geometry
+    std::vector<bool> has_vol_cor; ///< True for the regions that have a corrected volume (see hasVolCor)
 
     /*! \brief write some stats about dose arrays*/
     void outputDoseStats(EGS_ScoringArray *score, string type);

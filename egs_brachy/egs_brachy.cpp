@@ -1492,6 +1492,10 @@ void EB_Application::initMuenData(EGS_Input *scoring_options) {
         }
 
         media_muen[med_idx] = tmp_muen;
+        if ((int)media_muen_by_index.size() <= med_idx) {
+            media_muen_by_index.resize(med_idx + 1, 0);
+        }
+        media_muen_by_index[med_idx] = tmp_muen;
         egsInformation(
             "Set medium %d (%s) to use muen data: %s\n",
             med_idx, transport_med.c_str(), scoring_med.c_str()
@@ -1795,7 +1799,7 @@ int EB_Application::ausgab(int iarg) {
     bool in_source = ginfo.isSource(global_ir);
 
     bool is_extra_scoring_reg = false;
-    string local_geom_name = "";
+    string local_geom_name;
     int local_geom_ir = -1;
     int extra_reg_dose_index = -1;
 
@@ -1862,19 +1866,23 @@ int EB_Application::ausgab(int iarg) {
 
     /* these notifications may be used by subscribers like spectrum
      * scoring objects, latch control etc */
-    EBSendMessage send_messages[] = {
-        EBSendMessage(is_before_transport, PARTICLE_TAKING_STEP),
-        EBSendMessage(is_after_transport, PARTICLE_TOOK_STEP),
-        EBSendMessage(escaping_source, PARTICLE_ESCAPING_SOURCE),
-        EBSendMessage(escaped_source, PARTICLE_ESCAPED_SOURCE),
-        EBSendMessage(escaping_geom, PARTICLE_ESCAPING_GEOM),
-        EBSendMessage(escaped_geom, PARTICLE_ESCAPED_GEOM)
-    };
-    int nmesg = sizeof(send_messages)/sizeof(send_messages[0]);
-    for (int m=0; m < nmesg; m++) {
-        if (send_messages[m].first) {
-            pevent_pub.notify(send_messages[m].second, &top_p);
-        }
+    if (is_before_transport) {
+        pevent_pub.notify(PARTICLE_TAKING_STEP, &top_p);
+    }
+    if (is_after_transport) {
+        pevent_pub.notify(PARTICLE_TOOK_STEP, &top_p);
+    }
+    if (escaping_source) {
+        pevent_pub.notify(PARTICLE_ESCAPING_SOURCE, &top_p);
+    }
+    if (escaped_source) {
+        pevent_pub.notify(PARTICLE_ESCAPED_SOURCE, &top_p);
+    }
+    if (escaping_geom) {
+        pevent_pub.notify(PARTICLE_ESCAPING_GEOM, &top_p);
+    }
+    if (escaped_geom) {
+        pevent_pub.notify(PARTICLE_ESCAPED_GEOM, &top_p);
     }
 
     /* copy the top_p.latch bit to the stack before returning from ausgab.
@@ -1930,7 +1938,8 @@ int EB_Application::ausgab(int iarg) {
 
     if (score_tracklength) {
 
-        EGS_Interpolator *interp = media_muen[the_useful->medium-1];
+        int imed = the_useful->medium-1;
+        EGS_Interpolator *interp = imed >= 0 && imed < (int)media_muen_by_index.size() ? media_muen_by_index[imed] : 0;
         EGS_Float muen_val = interp ? interp->interpolateFast(the_epcont->gle) : 0;
         EGS_Float tracklength_edep = the_epcont->tvstep*top_p.E*muen_val*top_p.wt;
 
