@@ -18,7 +18,7 @@ dose of the second run is twice that of the first.
 
 import glob
 import os
-from subprocess import PIPE, Popen
+from subprocess import PIPE, Popen, TimeoutExpired
 
 from eb_tests.iaea import IAEAPhaseSpace
 from eb_tests.utils import read3ddose
@@ -59,9 +59,18 @@ def run_from_phsp(header, n_particles):
         f.write(inp)
 
     p = Popen("egs_brachy -i %s" % USE_INP, shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, close_fds=True)
-    p.communicate(timeout=TIMEOUT_S)
+    try:
+        p.communicate(timeout=TIMEOUT_S)
+    except TimeoutExpired:
+        p.kill()
+        p.communicate()
+        raise RuntimeError("the run using the phase space as its source did not finish in %d s" % TIMEOUT_S)
 
-    return read3ddose(USE_INP+".phantom.edep.3ddose")
+    dose_file = USE_INP+".phantom.edep.3ddose"
+    if p.returncode != 0 or not os.path.exists(dose_file):
+        raise RuntimeError("the run using the phase space as its source failed (exit status %s)" % p.returncode)
+
+    return read3ddose(dose_file)
 
 
 def max_electron_energy(header):
