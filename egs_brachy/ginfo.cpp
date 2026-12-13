@@ -402,7 +402,10 @@ int nregForSubDiv(GeomRegionInfo gri, int idx) {
     } else if (gri.type == "EGS_CDGeometry") {
         return maxNRegOfGeoms(gri.children, 0);
     } else if (gri.type == "EGS_NDGeometry") {
-        return EGS_BaseGeometry::getGeometry(gri.children[idx])->regions();
+        // The children of an N-dimensional geometry are its dimensions. Its
+        // regions are the product of theirs, not one block per dimension, so
+        // every dimension starts at the first region of the geometry.
+        return 0;
     } else if (gri.type == "EGS_UnionGeometry") {
         return maxNRegOfGeoms(gri.children, 0);
     } else if (gri.type == "EGS_StackGeometry") {
