@@ -46,7 +46,7 @@ egs_sources_dir = $(ABS_EGSPP)sources$(DSEP)
 eb_debs = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h tree.h gzstream$(DSEP)gzstream.h
 other_dep_user_code = $(source_deps) $(ABS_EGSPP)egs_transformations.h $(ABS_EGSPP)egs_scoring.h $(ABS_EGSPP)egs_rndm.h $(eb_deps)
 
-egspp_geom_libs = $(link2_prefix)egs_autoenvelope$(link2_suffix)
+egspp_geom_libs = $(link2_prefix)egs_autoenvelope$(link2_suffix) $(link2_prefix)egs_rz$(link2_suffix)
 
 user_libs = $(egspp_geom_libs) $(link2_prefix)iaea_phsp $(link2_prefix)z
 
