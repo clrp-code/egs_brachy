@@ -258,6 +258,12 @@ def run_all_tests():
             if VERBOSE:
                 print(egslst)
                 print(errors)
+            # a test of an error that must stop the simulation sets
+            # EXPECTS_STOP and is given the error output to check as well
+            expects_stop = getattr(test_module, "EXPECTS_STOP", False)
+            if expects_stop:
+                egslst += errors
+                actual_time = max(actual_time, 0)
             if actual_time < 0:
                 print("FAIL - %s - Simulation did not complete. egs_brachy crash likely" % t)
                 cleanup()
