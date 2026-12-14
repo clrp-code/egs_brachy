@@ -1103,6 +1103,27 @@ egs_brachy has a couple of extra optional transport parameters.
 :stop MC transport parameter:
 \endverbatim
 
+   The source cutoffs must not be lower than the production thresholds AE and AP of
+   the media, because the cross section data of a medium start at AE and AP. egs_brachy
+   stops with an error at start-up otherwise. When the media are defined in the input
+   file and the media definition gives no `ae` or `ap`, EGSnrc sets them to `Global ECUT`
+   and `Global PCUT`. An input with a source cutoff below the global one must therefore
+   set `ae` (or `ap`) explicitly in the media definition, as the linked `brem_cyl.egsinp`
+   does:
+
+\verbatim
+
+:start media definition:
+
+    AE = 0.512
+    AP = 0.001
+    ...
+
+:stop media definition:
+\endverbatim
+
+   With a PEGS4 data file, AE and AP are those of the data file.
+
 \subsection varreduction Variance Reduction
 
 \subsubsection recycling Particle Recycling

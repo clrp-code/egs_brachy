@@ -904,6 +904,100 @@ int EB_Application::initCrossSections() {
         source_pcut = global_pcut;
     }
 
+    // The cross section, stopping power and range data of a medium start at
+    // its production thresholds AE and AP, and the lookups are not checked
+    // against the start of the data. Below AE an electron's range is negative
+    // and the run hangs or stops on negative step errors; below AP the photon
+    // cross sections are read from outside the data. EGSnrc raises its own
+    // cutoffs to AE and AP, but the source cutoffs are applied here, in
+    // startNewParticle and enterNewRegion. AE and AP come from the PEGS4 data
+    // file or, in a pegsless run, from the media definition, where they
+    // default to the global ECUT and PCUT and are the same for all media.
+    if (the_media->nmed > 0) {
+
+        // the medium with the highest threshold is the one that sets the limit
+        int med_ae = 0, med_ap = 0;
+        for (int imed = 1; imed < the_media->nmed; imed++) {
+            if (the_thresh->ae[imed] > the_thresh->ae[med_ae]) {
+                med_ae = imed;
+            }
+            if (the_thresh->ap[imed] > the_thresh->ap[med_ap]) {
+                med_ap = imed;
+            }
+        }
+        const EGS_Float ae_max = the_thresh->ae[med_ae];
+        const EGS_Float ap_max = the_thresh->ap[med_ap];
+
+        // a cutoff that differs from the threshold only by rounding is meant
+        // to be equal to it
+        const EGS_Float cut_tol = 1e-6;
+        if (source_ecut < ae_max && source_ecut >= ae_max - cut_tol) {
+            source_ecut = ae_max;
+        }
+        if (source_pcut < ap_max && source_pcut >= ap_max - cut_tol) {
+            source_pcut = ap_max;
+        }
+
+        const bool pegsless = the_egsio->is_pegsless;
+        const char *where = pegsless ? "all media" : "highest among the media used";
+
+        if (source_ecut < ae_max) {
+            egsWarning(
+                "\nSource ECUT is below the electron production threshold AE.\n"
+                "    Source ECUT = %g MeV (`MC transport parameter` input)\n"
+                "    AE          = %g MeV (%s)\n"
+                "Electrons cannot be transported below AE, where the cross section data of a\n"
+                "medium start. Both values are total energies.\n",
+                source_ecut, ae_max, where
+            );
+            if (pegsless) {
+                egsWarning(
+                    "AE is the `ae` value of the media definition or, if it gives none,\n"
+                    "`Global ECUT`. To fix the input, either\n"
+                    "  - set `Source ECUT` to %g or higher, or\n"
+                    "  - set `ae` in the media definition to %g or lower.\n",
+                    ae_max, source_ecut
+                );
+            } else {
+                egsWarning(
+                    "AE is set by the PEGS4 data file. To fix the input, either\n"
+                    "  - set `Source ECUT` to %g or higher, or\n"
+                    "  - use data with an AE of %g or lower.\n",
+                    ae_max, source_ecut
+                );
+            }
+        }
+        if (source_pcut < ap_max) {
+            egsWarning(
+                "\nSource PCUT is below the photon production threshold AP.\n"
+                "    Source PCUT = %g MeV (`MC transport parameter` input)\n"
+                "    AP          = %g MeV (%s)\n"
+                "Photons cannot be transported below AP, where the cross section data of a\n"
+                "medium start.\n",
+                source_pcut, ap_max, where
+            );
+            if (pegsless) {
+                egsWarning(
+                    "AP is the `ap` value of the media definition or, if it gives none,\n"
+                    "`Global PCUT`. To fix the input, either\n"
+                    "  - set `Source PCUT` to %g or higher, or\n"
+                    "  - set `ap` in the media definition to %g or lower.\n",
+                    ap_max, source_pcut
+                );
+            } else {
+                egsWarning(
+                    "AP is set by the PEGS4 data file. To fix the input, either\n"
+                    "  - set `Source PCUT` to %g or higher, or\n"
+                    "  - use data with an AP of %g or lower.\n",
+                    ap_max, source_pcut
+                );
+            }
+        }
+        if (source_ecut < ae_max || source_pcut < ap_max) {
+            egsFatal("\nSimulation stopped: a source cutoff is below a production threshold (see above).\n");
+        }
+    }
+
     egsInformation("\negs_brachy transport parameter options:\n%s\n",string(80,'-').c_str());
     egsInformation("Fluorescent photon cutoff                         %.3G\n", flu_cutoff);
     egsInformation("Source PCUT                                       %.3G\n", source_pcut);
