@@ -911,27 +911,51 @@ int EB_Application::initCrossSections() {
     // range is negative and the run hangs or stops on negative step errors.
     // EGSnrc raises its own cutoffs to AE and AP, but the source cutoffs are
     // applied here, in startNewParticle and enterNewRegion.
+    // Compare with the medium that has the highest threshold, and report both
+    // cutoffs at once so that one run shows everything there is to fix.
     const EGS_Float cut_tol = 1e-6;
-    for (int imed = 0; imed < the_media->nmed; imed++) {
-        const char *med_name = EGS_BaseGeometry::getMediumName(imed);
-        if (source_ecut < the_thresh->ae[imed] - cut_tol) {
-            egsFatal(
-                "\nSource ECUT (%g MeV) is below AE (%g MeV) of medium %s.\n"
-                "Electrons cannot be transported below AE. Raise `Source ECUT`, or set\n"
-                "`ae` in the media definition to a value no higher than `Source ECUT`\n"
-                "(without it, AE is set to `Global ECUT`).\n",
-                source_ecut, the_thresh->ae[imed], med_name ? med_name : "?"
-            );
+    int med_ae = 0, med_ap = 0;
+    for (int imed = 1; imed < the_media->nmed; imed++) {
+        if (the_thresh->ae[imed] > the_thresh->ae[med_ae]) {
+            med_ae = imed;
         }
-        if (source_pcut < the_thresh->ap[imed] - cut_tol) {
-            egsFatal(
-                "\nSource PCUT (%g MeV) is below AP (%g MeV) of medium %s.\n"
-                "Photons cannot be transported below AP. Raise `Source PCUT`, or set\n"
-                "`ap` in the media definition to a value no higher than `Source PCUT`\n"
-                "(without it, AP is set to `Global PCUT`).\n",
-                source_pcut, the_thresh->ap[imed], med_name ? med_name : "?"
-            );
+        if (the_thresh->ap[imed] > the_thresh->ap[med_ap]) {
+            med_ap = imed;
         }
+    }
+    const bool ecut_too_low = the_media->nmed > 0 && source_ecut < the_thresh->ae[med_ae] - cut_tol;
+    const bool pcut_too_low = the_media->nmed > 0 && source_pcut < the_thresh->ap[med_ap] - cut_tol;
+
+    if (ecut_too_low) {
+        egsWarning(
+            "\nSource ECUT is below the electron production threshold AE.\n"
+            "    Source ECUT = %g MeV (`MC transport parameter` input)\n"
+            "    AE          = %g MeV (medium %s)\n"
+            "Electrons cannot be transported below AE, where the cross section data of a\n"
+            "medium start. AE is the `ae` value of the media definition or, if it gives\n"
+            "none, `Global ECUT`. Both are total energies. To fix the input, either\n"
+            "  - set `Source ECUT` to %g or higher, or\n"
+            "  - set `ae` in the media definition to %g or lower.\n",
+            source_ecut, the_thresh->ae[med_ae], EGS_BaseGeometry::getMediumName(med_ae),
+            the_thresh->ae[med_ae], source_ecut
+        );
+    }
+    if (pcut_too_low) {
+        egsWarning(
+            "\nSource PCUT is below the photon production threshold AP.\n"
+            "    Source PCUT = %g MeV (`MC transport parameter` input)\n"
+            "    AP          = %g MeV (medium %s)\n"
+            "Photons cannot be transported below AP, where the cross section data of a\n"
+            "medium start. AP is the `ap` value of the media definition or, if it gives\n"
+            "none, `Global PCUT`. To fix the input, either\n"
+            "  - set `Source PCUT` to %g or higher, or\n"
+            "  - set `ap` in the media definition to %g or lower.\n",
+            source_pcut, the_thresh->ap[med_ap], EGS_BaseGeometry::getMediumName(med_ap),
+            the_thresh->ap[med_ap], source_pcut
+        );
+    }
+    if (ecut_too_low || pcut_too_low) {
+        egsFatal("\nSimulation stopped: a source cutoff is below a production threshold (see above).\n");
     }
 
     egsInformation("\negs_brachy transport parameter options:\n%s\n",string(80,'-').c_str());
