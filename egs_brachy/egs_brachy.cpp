@@ -904,6 +904,36 @@ int EB_Application::initCrossSections() {
         source_pcut = global_pcut;
     }
 
+    // The cross section, stopping power and range data of a medium start at
+    // its production thresholds AE and AP. When the input gives no AE or AP,
+    // EGSnrc sets them to the global ECUT and PCUT, so a lower source cutoff
+    // would have particles transported below the data, where an electron's
+    // range is negative and the run hangs or stops on negative step errors.
+    // EGSnrc raises its own cutoffs to AE and AP, but the source cutoffs are
+    // applied here, in startNewParticle and enterNewRegion.
+    const EGS_Float cut_tol = 1e-6;
+    for (int imed = 0; imed < the_media->nmed; imed++) {
+        const char *med_name = EGS_BaseGeometry::getMediumName(imed);
+        if (source_ecut < the_thresh->ae[imed] - cut_tol) {
+            egsFatal(
+                "\nSource ECUT (%g MeV) is below AE (%g MeV) of medium %s.\n"
+                "Electrons cannot be transported below AE. Raise `Source ECUT`, or set\n"
+                "`ae` in the media definition to a value no higher than `Source ECUT`\n"
+                "(without it, AE is set to `Global ECUT`).\n",
+                source_ecut, the_thresh->ae[imed], med_name ? med_name : "?"
+            );
+        }
+        if (source_pcut < the_thresh->ap[imed] - cut_tol) {
+            egsFatal(
+                "\nSource PCUT (%g MeV) is below AP (%g MeV) of medium %s.\n"
+                "Photons cannot be transported below AP. Raise `Source PCUT`, or set\n"
+                "`ap` in the media definition to a value no higher than `Source PCUT`\n"
+                "(without it, AP is set to `Global PCUT`).\n",
+                source_pcut, the_thresh->ap[imed], med_name ? med_name : "?"
+            );
+        }
+    }
+
     egsInformation("\negs_brachy transport parameter options:\n%s\n",string(80,'-').c_str());
     egsInformation("Fluorescent photon cutoff                         %.3G\n", flu_cutoff);
     egsInformation("Source PCUT                                       %.3G\n", source_pcut);
