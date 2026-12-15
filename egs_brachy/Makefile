@@ -8,6 +8,13 @@ include $(EGS_CONFIG)
 include $(SPEC_DIR)egspp1.spec
 include $(SPEC_DIR)egspp_$(my_machine).conf
 
+# Link-time optimisation of egs_brachy (off by default): make EB_LTO=yes
+# EB_LTO can also be an environment variable. The compiler must support -flto.
+#
+ifeq ($(EB_LTO),yes)
+opt += -flto
+endif
+
 # Specify the name of the user code.
 # The name of the executable is determined from this variable.
 #
@@ -43,8 +50,16 @@ extra_user_files := phantom eb_volcor latch spec_scoring pubsub ginfo recycle ph
 
 egs_sources_dir = $(ABS_EGSPP)sources$(DSEP)
 
+# This file holds the compiler and the options last used, so that the C++ files
+# are compiled again when these change (EB_LTO, or a new configuration). In the
+# rules below it must come after the source file, which has to be the first
+# prerequisite of an object.
+ifneq ($(OS), Windows_NT)
+build_flags = build_flags_$(my_machine).txt
+endif
+
 # every header of egs_brachy: an object is compiled again when any of them changes
-eb_deps = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h pubsub.h timing.h gzstream$(DSEP)gzstream.h
+eb_deps = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h pubsub.h timing.h gzstream$(DSEP)gzstream.h $(build_flags)
 other_dep_user_code = $(source_deps) $(ABS_EGSPP)egs_transformations.h $(ABS_EGSPP)egs_scoring.h $(ABS_EGSPP)egs_rndm.h $(eb_deps)
 
 egspp_geom_libs = $(link2_prefix)egs_autoenvelope$(link2_suffix) $(link2_prefix)egs_rz$(link2_suffix) $(link2_prefix)egs_spheres$(link2_suffix) $(link2_prefix)egs_ndgeometry$(link2_suffix)
@@ -56,7 +71,7 @@ include $(HEN_HOUSE)makefiles$(DSEP)cpp_makefile
 
 INCL = -g -Wall -Wno-sign-compare -I. -I.$(DSEP)gzstream -I$(HEN_HOUSE)lib$(DSEP)$(my_machine) -I$(abs_egspp) -I$(abs_egspp)$(DSEP)geometry -I$(egs_interface) -I$(HEN_HOUSE)iaea_phsp -I.$(DSEP)zlib
 
-gzstream_$(my_machine).$(obje): gzstream$(DSEP)gzstream.C gzstream$(DSEP)gzstream.h
+gzstream_$(my_machine).$(obje): gzstream$(DSEP)gzstream.C gzstream$(DSEP)gzstream.h $(build_flags)
 phsp_$(my_machine).$(obje): phsp.cpp $(common_eb_deps) $(eb_deps)
 ginfo_$(my_machine).$(obje): ginfo.cpp $(common_eb_deps) $(eb_deps)
 latch_$(my_machine).$(obje): latch.cpp $(common_eb_deps) $(eb_deps)
@@ -64,9 +79,20 @@ phantom_$(my_machine).$(obje): phantom.cpp $(common_eb_deps) $(eb_deps)
 eb_volcor_$(my_machine).$(obje): eb_volcor.cpp $(common_eb_deps) $(eb_deps)
 spec_scoring_$(my_machine).$(obje): spec_scoring.cpp $(common_eb_deps) $(eb_deps)
 recycle_$(my_machine).$(obje): recycle.cpp $(common_eb_deps) $(eb_deps)
-pubsub_$(my_machine).$(obje): pubsub.cpp pubsub.h
-sobol_$(my_machine).$(obje): sobol.cpp sobol.h
-egs_sobol_$(my_machine).$(obje): egs_sobol.cpp egs_sobol.h sobol.h
+pubsub_$(my_machine).$(obje): pubsub.cpp pubsub.h $(build_flags)
+sobol_$(my_machine).$(obje): sobol.cpp sobol.h $(build_flags)
+egs_sobol_$(my_machine).$(obje): egs_sobol.cpp egs_sobol.h sobol.h $(build_flags)
+
+# The file with the compiler and its options, see build_flags above. The rules
+# that compile these objects are in cpp_makefile.
+ifneq ($(build_flags),)
+$(build_flags): FORCE
+	@echo '$(CXX) $(opt)' | cmp -s - $@ || echo '$(CXX) $(opt)' > $@
+
+egs_advanced_application_$(my_machine).$(obje) egs_advanced_application_lib_$(my_machine).$(obje) egs_interface2_$(my_machine).$(obje): $(build_flags)
+
+FORCE:
+endif
 
 sweep:
 	$(make_prog)
@@ -114,4 +140,4 @@ test:
 
 all: eb_iaeaphsp
 
-.PHONY: clean library docs all sweep
+.PHONY: clean library docs all sweep FORCE
