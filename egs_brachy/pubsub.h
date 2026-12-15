@@ -68,8 +68,6 @@ enum EB_Message {
 
 };
 
-typedef pair<bool, EB_Message> EBSendMessage;
-
 class Subscriber {
 public:
     virtual ~Subscriber() {}

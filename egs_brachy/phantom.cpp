@@ -113,7 +113,6 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
     geometry(geom), global_regions(global_regions) {
 
     n_regions = geom->regions();
-    has_vol_cor.assign(n_regions, false);
     scoring_norm_ready = false;
 
     global_reg_start = *global_regions.begin();
@@ -206,9 +205,6 @@ vector<int> EB_Phantom::getRegionsWithCorrections() {
 void EB_Phantom::setCorrectedVolume(int ir, double corrected_vol, double unc) {
     corrected_volumes[ir] = corrected_vol;
     volume_uncertainty[ir] = unc;
-    if (ir >= 0 && ir < (int)has_vol_cor.size()) {
-        has_vol_cor[ir] = true;
-    }
     scoring_norm_ready = false;
 }
 
@@ -310,6 +306,9 @@ void EB_Phantom::outputResults(int top_n, string output_3ddose, string output_eg
 }
 EGS_Float EB_Phantom::getRealRho(int ireg) {
     int med = geometry->medium(ireg);
+    if (med < 0) { // vacuum
+        return 0;
+    }
     return geometry->getRelativeRho(ireg)*the_media->rho[med];
 }
 
@@ -333,13 +332,7 @@ EGS_Float EB_Phantom::getUncorrectedVolume(int ireg) {
     return volume;
 }
 
-/* The volume is asked for at every scored step, and few regions have a
- * corrected one. A flag for each region answers without searching the map of
- * corrected volumes. */
 bool EB_Phantom::hasVolCor(int ireg){
-    if (ireg >= 0 && ireg < (int)has_vol_cor.size()) {
-        return has_vol_cor[ireg];
-    }
     return corrected_volumes.find(ireg) != corrected_volumes.end();
 }
 
