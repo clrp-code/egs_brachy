@@ -1798,24 +1798,25 @@ int EB_Application::ausgab(int iarg) {
     bool in_phantom = ginfo.isPhantom(global_ir);
     bool in_source = ginfo.isSource(global_ir);
 
+    /* extra scoring regions: the geometry name is not copied, because this
+     * is done at every step */
     bool is_extra_scoring_reg = false;
-    string local_geom_name;
-    int local_geom_ir = -1;
+    const string *local_geom_name = 0;
     int extra_reg_dose_index = -1;
 
     if (extra_scoring_reg.size() > 0 && global_ir >= 0){
 
         // local geom object info
         GeomRegT local = ginfo.globalToLocal(global_ir);
-        local_geom_ir = local.second;
-        local_geom_name = local.first->getName();
+        int local_geom_ir = local.second;
 
         // check if the current geometry has extra scoring regions
-        map<string, vector<int> >::iterator i = extra_scoring_reg.find(local_geom_name);
+        map<string, vector<int> >::iterator i = extra_scoring_reg.find(local.first->getName());
         if (i != extra_scoring_reg.end()){
             vector<int>::iterator it = find(i->second.begin(), i->second.end(), local_geom_ir);
             if (it != i->second.end()){
                 is_extra_scoring_reg = true;
+                local_geom_name = &i->first;
                 extra_reg_dose_index = distance(i->second.begin(), it);
             }
         }
@@ -1958,8 +1959,8 @@ int EB_Application::ausgab(int iarg) {
         }
 
         if (is_extra_scoring_reg){
-            vol = extra_scoring_vols[local_geom_name][extra_reg_dose_index];
-            extra_scoring_doses[local_geom_name]->score(extra_reg_dose_index, tracklength_edep / vol);
+            vol = extra_scoring_vols[*local_geom_name][extra_reg_dose_index];
+            extra_scoring_doses[*local_geom_name]->score(extra_reg_dose_index, tracklength_edep / vol);
         }
     }
 
@@ -1983,8 +1984,8 @@ int EB_Application::ausgab(int iarg) {
         }
 
         if (is_extra_scoring_reg){
-            mass = extra_scoring_mass[local_geom_name][extra_reg_dose_index];
-            extra_scoring_doses[local_geom_name]->score(extra_reg_dose_index, edep / mass);
+            mass = extra_scoring_mass[*local_geom_name][extra_reg_dose_index];
+            extra_scoring_doses[*local_geom_name]->score(extra_reg_dose_index, edep / mass);
         }
     }
 

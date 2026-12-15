@@ -75,49 +75,91 @@ public:
     //bool inSource(EGS_Particle *p);
 
     /*! \brief True if particle has escaped a source */
-    static bool hasEscaped(EGS_Particle *p);
+    static bool hasEscaped(EGS_Particle *p) {
+        return checkFlag(ESCAPED_SOURCE, p);
+    }
 
     /*! \brief Set flag on input particle p */
-    static void setFlag(Flag flag, EGS_Particle *p);
+    static void setFlag(Flag flag, EGS_Particle *p) {
+        setFlag(flag, p->latch);
+    }
 
     /*! \brief Set flag on input latch */
-    static void setFlag(Flag flag, int &latch);
+    static void setFlag(Flag flag, int &latch) {
+        latch |= (1 << flag);
+    }
 
     /*! \brief Unset flag on input particle p */
-    static void unsetFlag(Flag flag, EGS_Particle *p);
+    static void unsetFlag(Flag flag, EGS_Particle *p) {
+        unsetFlag(flag, p->latch);
+    }
 
     /*! \brief Unset flag on input latch p */
-    static void unsetFlag(Flag flag, int &latch);
+    static void unsetFlag(Flag flag, int &latch) {
+        latch &= ~(1 << flag);
+    }
 
     /*! \brief Check whether flag is set on particle p*/
-    static bool checkFlag(Flag flag, EGS_Particle *p);
+    static bool checkFlag(Flag flag, EGS_Particle *p) {
+        return checkFlag(flag, p->latch);
+    }
 
     /*! \brief Check whether flag is set on latch*/
-    static bool checkFlag(Flag flag, int latch);
+    static bool checkFlag(Flag flag, int latch) {
+        return latch & (1 << flag);
+    }
 
     /* \brief add scattering event to particle latch */
-    static void addScatter(EGS_Particle *p);
+    static void addScatter(EGS_Particle *p) {
+        addScatter(p->latch);
+    }
 
     /* \brief add scattering event to latch */
-    static void addScatter(int &latch);
+    static void addScatter(int &latch) {
+        if (checkFlag(PRIM_PARTICLE, latch)) {
+            unsetFlag(PRIM_PARTICLE, latch);
+            setFlag(SSCAT_PARTICLE, latch);
+        } else if (checkFlag(SSCAT_PARTICLE, latch)) {
+            unsetFlag(SSCAT_PARTICLE, latch);
+            setFlag(MSCAT_PARTICLE, latch);
+        } else {
+            setFlag(SSCAT_PARTICLE, latch);
+        }
+    }
 
     /* \brief set primary flag for latch */
-    static void setPrimary(int &latch);
+    static void setPrimary(int &latch) {
+        setFlag(PRIM_PARTICLE, latch);
+    }
 
     /* \brief set primary flag for particle*/
-    static void setPrimary(EGS_Particle *p);
+    static void setPrimary(EGS_Particle *p) {
+        setPrimary(p->latch);
+    }
 
     /* \brief check if unscattered */
-    static bool isPrimary(int latch);
-    static bool isPrimary(EGS_Particle *p);
+    static bool isPrimary(int latch) {
+        return checkFlag(PRIM_PARTICLE, latch);
+    }
+    static bool isPrimary(EGS_Particle *p) {
+        return isPrimary(p->latch);
+    }
 
     /* \brief check if single scattered*/
-    static bool isSingleScat(int latch);
-    static bool isSingleScat(EGS_Particle *p);
+    static bool isSingleScat(int latch) {
+        return checkFlag(SSCAT_PARTICLE, latch) && !checkFlag(MSCAT_PARTICLE, latch);
+    }
+    static bool isSingleScat(EGS_Particle *p) {
+        return isSingleScat(p->latch);
+    }
 
     /* \brief check if multiple scattered*/
-    static bool isMultScat(int latch);
-    static bool isMultScat(EGS_Particle *p);
+    static bool isMultScat(int latch) {
+        return checkFlag(MSCAT_PARTICLE, latch);
+    }
+    static bool isMultScat(EGS_Particle *p) {
+        return isMultScat(p->latch);
+    }
 
 };
 
