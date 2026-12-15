@@ -170,26 +170,37 @@ public:
      * the local region number phantom index etc */
     void setGeometryIndexes(EGS_BaseGeometry *sim_geom);
 
+    /* The four lookups below are made several times at every step, so they
+     * are defined here where the compiler can inline them. */
+
     /*! \brief return the phantom index for this region number or -1 if region
      * is not in a phantom */
-    int phantomFromRegion(int ir);
+    int phantomFromRegion(int ir) {
+        return ir >= 0 && ir < nreg_total ? global_ir_to_phant[ir] : -1;
+    }
 
     /*! \brief convert global region number to (EGS_BaseGeometry, local_reg_num) pair */
     GeomRegT globalToLocal(int ir);
 
     /*! \brief convert global region number to local_reg_num */
-    int globalToLocalReg(int ir);
+    int globalToLocalReg(int ir) {
+        return ir >= 0 && ir < nreg_total ? global_ir_to_local_ir[ir] : -1;
+    }
 
     /* \brief convert an (EGS_BaseGeometry, local_reg_num) to global region number */
     int localToGlobal(GeomRegT);
 
 
     /* \brief return true if global reg is inside a phantom object */
-    bool isPhantom(int ir);
+    bool isPhantom(int ir) {
+        return ir >= 0 && ir < nreg_total && global_ir_to_phant[ir] >= 0;
+    }
 
     /* \brief return true if global reg is inside the first source (a.ka.
      * generator) object */
-    bool isSource(int ir);
+    bool isSource(int ir) {
+        return ir >= 0 && ir < nreg_total && global_ir_to_source[ir] >= 0;
+    }
 
     /* \brief print information about geometries and their region number*/
     void printInfo();

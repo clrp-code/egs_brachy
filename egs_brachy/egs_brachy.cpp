@@ -1949,7 +1949,7 @@ int EB_Application::ausgab(int iarg) {
             if (needs_vol_cor) {
                 vol = phant->getUncorrectedVolume(phant_ir);
             } else {
-                vol = phant->getCorrectedVolume(phant_ir);
+                vol = phant->getScoringVolume(phant_ir);
             }
 
             if (vol > 0) {
@@ -1974,7 +1974,7 @@ int EB_Application::ausgab(int iarg) {
             if(needs_vol_cor) {
                 mass = phant->getUncorrectedMass(phant_ir);
             } else {
-                mass = phant->getRealMass(phant_ir);
+                mass = phant->getScoringMass(phant_ir);
             }
 
             if (mass > 0) {

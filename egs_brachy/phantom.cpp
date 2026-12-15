@@ -114,6 +114,7 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
 
     n_regions = geom->regions();
     has_vol_cor.assign(n_regions, false);
+    scoring_norm_ready = false;
 
     global_reg_start = *global_regions.begin();
     global_reg_stop = *global_regions.rbegin();
@@ -208,6 +209,25 @@ void EB_Phantom::setCorrectedVolume(int ir, double corrected_vol, double unc) {
     if (ir >= 0 && ir < (int)has_vol_cor.size()) {
         has_vol_cor[ir] = true;
     }
+    scoring_norm_ready = false;
+}
+
+void EB_Phantom::fillScoringNorms() {
+    scoring_volume.clear();
+    scoring_mass.clear();
+    if (tlen_score) {
+        scoring_volume.resize(n_regions);
+        for (int ir = 0; ir < n_regions; ir++) {
+            scoring_volume[ir] = getCorrectedVolume(ir);
+        }
+    }
+    if (edep_score) {
+        scoring_mass.resize(n_regions);
+        for (int ir = 0; ir < n_regions; ir++) {
+            scoring_mass[ir] = getRealMass(ir);
+        }
+    }
+    scoring_norm_ready = true;
 }
 
 /* turn on interaction scoring */
