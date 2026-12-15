@@ -1921,7 +1921,7 @@ int EB_Application::ausgab(int iarg) {
 
     // which phantom/region are we in
     int phant_idx = ginfo.phantomFromRegion(global_ir);
-    int phant_ir = ginfo.globalToLocalReg(global_ir);
+    int phant_ir = ginfo.phantomRegFromRegion(global_ir);
 
     EB_Phantom *phant = phantom_geoms[phant_idx];
 
