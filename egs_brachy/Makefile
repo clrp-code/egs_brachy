@@ -84,10 +84,12 @@ sobol_$(my_machine).$(obje): sobol.cpp sobol.h $(build_flags)
 egs_sobol_$(my_machine).$(obje): egs_sobol.cpp egs_sobol.h sobol.h $(build_flags)
 
 # The file with the compiler and its options, see build_flags above. The rules
-# that compile these objects are in cpp_makefile.
+# that compile these objects are in cpp_makefile. The sleep makes the file newer
+# than every object: make 3.81 (macOS) compares times in whole seconds, and would
+# not compile again an object made in the same second.
 ifneq ($(build_flags),)
 $(build_flags): FORCE
-	@echo '$(CXX) $(opt)' | cmp -s - $@ || echo '$(CXX) $(opt)' > $@
+	@echo '$(CXX) $(opt)' | cmp -s - $@ || { sleep 1; echo '$(CXX) $(opt)' > $@; }
 
 egs_advanced_application_$(my_machine).$(obje) egs_advanced_application_lib_$(my_machine).$(obje) egs_interface2_$(my_machine).$(obje): $(build_flags)
 
