@@ -271,6 +271,9 @@ def run_all_tests():
                 actual_time = max(actual_time, 0)
             if actual_time < 0:
                 print("FAIL - %s - Simulation did not complete. egs_brachy crash likely" % t)
+                if not VERBOSE:
+                    # cleanup() removes the files that hold these messages
+                    print(errors)
                 cleanup()
                 continue
             os.chdir(EGS_BRACHY)
