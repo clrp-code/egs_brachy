@@ -1472,10 +1472,14 @@ correction` block:
   requested: the sources are then left to it, as for random points.
 - All phantoms must be of type EGS_XYZGeometry (the voxels do not have to be
   of equal size). For other phantoms use random points.
-- A feature much thinner than the voxel size divided by `rays per voxel edge`
-  (for example a wire of 0.1 mm in 1 mm voxels with the default 8 rays) can be
-  missed if it is more than a voxel away from any other surface. Use more rays
-  per voxel edge if the geometry has such features.
+- A small isolated object can be missed if it fits between the rays of all
+  three directions and is more than a voxel away from any other surface. With
+  the default 8 rays per voxel edge, this can happen to objects smaller than
+  about 1/8 of the voxel size in every dimension, for example a sphere of
+  0.1 mm diameter in 1 mm voxels. Thin sheets and wires are crossed by the
+  rays of the other directions: wires of 0.1 mm and 0.02 mm in 1 mm voxels
+  were not missed in tests (report CLRP-26-01). Use more rays per voxel edge
+  if such small objects matter.
 - The positions of the rays are the same for every job of a parallel run
   unless the seeds are changed, so that all jobs use the same volumes.
 - `method = voxel rays` is not available for the `source volume correction`.
