@@ -563,16 +563,16 @@ EB_JSONObject EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) 
        n_gt_20 ? 100.*avg_tot_gt_20_err / n_gt_20 : 0);
 
     EB_JSONObject summary;
-    summary.add("maximum dose", max_dose);
+    summary.add("maximum dose", max_dose, EB_JSONObject::RESULT_DIGITS);
     summary.add("voxels with dose", n_gt_0);
     summary.add("voxels with at least 20% of the maximum dose", n_gt_20);
     if (n_gt_0 > 0) {
-        summary.add("mean uncertainty of voxels with dose / %", 100.*avg_tot_gt_0_err/n_gt_0);
-        summary.add("mean uncertainty of voxels with at least 20% of the maximum dose / %", 100.*avg_tot_gt_20_err/n_gt_20);
+        summary.add("mean uncertainty of voxels with dose / %", 100.*avg_tot_gt_0_err/n_gt_0, EB_JSONObject::UNCERTAINTY_DIGITS);
+        summary.add("mean uncertainty of voxels with at least 20% of the maximum dose / %", 100.*avg_tot_gt_20_err/n_gt_20, EB_JSONObject::UNCERTAINTY_DIGITS);
     }
     summary.add("voxels with volume correction", n_vol_cor);
     if (n_vol_cor > 0) {
-        summary.add("mean uncertainty of corrected volumes / %", 100.*avg_vol_err/n_vol_cor);
+        summary.add("mean uncertainty of corrected volumes / %", 100.*avg_vol_err/n_vol_cor, EB_JSONObject::UNCERTAINTY_DIGITS);
     }
     return summary;
 
@@ -587,7 +587,7 @@ EB_JSONObject EB_Phantom::phantomMetadata() {
     phantom.add("name", geometry->getName());
     phantom.add("type", type);
     phantom.add("voxels", nreg);
-    phantom.add("mean voxel volume / cm^3", avgVoxelVol());
+    phantom.add("mean voxel volume / cm^3", avgVoxelVol(), EB_JSONObject::RESULT_DIGITS);
 
     // the bounds of the other types are not available or not correct
     vector<pair<string, int> > directions;
@@ -831,7 +831,7 @@ void EB_Phantom::outputMetadata(const string &dose_file, const string &json_file
     dose.add("effective histories", effective_histories);
     dose.add("number of sources", nsources);
     if (is_scatter) {
-        dose.add("radiant energy / MeV", total_radiant_e);
+        dose.add("radiant energy / MeV", total_radiant_e, EB_JSONObject::RESULT_DIGITS);
     }
 
     EB_JSONObject json;

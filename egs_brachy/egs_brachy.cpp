@@ -2075,9 +2075,9 @@ EB_JSONObject EB_Application::simulationMetadata() {
     simulation.add("geometry errors", geometryErrors());
     simulation.add("stuck particles discarded", n_stuck);
     if (escoring) {
-        simulation.add("energy started / MeV", escoring->totalEnergyInitialized());
-        simulation.add("energy escaping sources / MeV", escoring->energyEscapingSources());
-        simulation.add("energy escaping geometry / MeV", escoring->energyEscapingGeom());
+        simulation.add("energy started / MeV", escoring->totalEnergyInitialized(), EB_JSONObject::RESULT_DIGITS);
+        simulation.add("energy escaping sources / MeV", escoring->energyEscapingSources(), EB_JSONObject::RESULT_DIGITS);
+        simulation.add("energy escaping geometry / MeV", escoring->energyEscapingGeom(), EB_JSONObject::RESULT_DIGITS);
     }
     if (n_jobs_combined > 0) {
         simulation.add("parallel jobs combined", n_jobs_combined);
@@ -2162,9 +2162,9 @@ EB_JSONObject EB_Application::performanceMetadata() {
     const EGS_Float cpu_time = run->getCPUTime();
 
     EB_JSONObject performance;
-    performance.add("CPU time / s", cpu_time);
+    performance.add("CPU time / s", cpu_time, EB_JSONObject::RESULT_DIGITS);
     if (cpu_time > 0) {
-        performance.add("histories per CPU second", run->getNdone()/cpu_time);
+        performance.add("histories per CPU second", run->getNdone()/cpu_time, EB_JSONObject::RESULT_DIGITS);
     }
     performance.add("particle steps", in_sources + in_phantoms + in_other);
     performance.add("particle steps in sources", in_sources);

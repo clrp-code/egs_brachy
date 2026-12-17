@@ -333,9 +333,9 @@ struct Results {
                 result.add("number of points", npoints);
             }
             result.add("total coverage threshold / %", covered_threshold_pct);
-            result.add("bounding shape volume / cm^3", bounds_volume);
-            result.add("corrected for volume / cm^3", other_volume);
-            result.add("CPU time / s", time);
+            result.add("bounding shape volume / cm^3", bounds_volume, EB_JSONObject::RESULT_DIGITS);
+            result.add("corrected for volume / cm^3", other_volume, EB_JSONObject::RESULT_DIGITS);
+            result.add("CPU time / s", time, EB_JSONObject::RESULT_DIGITS);
         }
         return result;
     }
@@ -399,7 +399,7 @@ struct FileResults {
                 file.add("voxels", it->second);
                 result.add(it->first, file);
             }
-            result.add("CPU time / s", time);
+            result.add("CPU time / s", time, EB_JSONObject::RESULT_DIGITS);
         }
         return result;
     }

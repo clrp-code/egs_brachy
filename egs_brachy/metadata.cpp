@@ -64,12 +64,12 @@ static string quote(const string &text) {
     return result + "\"";
 }
 
-static string number(double value) {
+static string number(double value, int digits=12) {
     if (!std::isfinite(value)) {
         return "null";
     }
     ostringstream out;
-    out << std::setprecision(12) << value;
+    out << std::setprecision(digits) << value;
     return out.str();
 }
 
@@ -94,8 +94,8 @@ void EB_JSONObject::add(const string &name, const string &value) {
     addRaw(name, quote(value));
 }
 
-void EB_JSONObject::add(const string &name, double value) {
-    addRaw(name, number(value));
+void EB_JSONObject::add(const string &name, double value, int digits) {
+    addRaw(name, number(value, digits));
 }
 
 void EB_JSONObject::add(const string &name, EGS_I64 value) {

@@ -51,6 +51,10 @@ class EB_JSONObject {
 
 public:
 
+    /*! \brief Significant digits of calculated values. Inputs and numbers of
+     * histories are written with the default of add(). */
+    enum Digits {UNCERTAINTY_DIGITS = 4, RESULT_DIGITS = 6};
+
     EB_JSONObject(): n_members(0) {}
 
     /*! \brief Add a text */
@@ -59,8 +63,9 @@ public:
         add(name, string(value));
     }
 
-    /*! \brief Add a number. JSON has no NaN and infinity: these are written as null */
-    void add(const string &name, double value);
+    /*! \brief Add a number, with at most this number of significant digits.
+     * JSON has no NaN and infinity: these are written as null */
+    void add(const string &name, double value, int digits=12);
     void add(const string &name, EGS_I64 value);
     void add(const string &name, int value) {
         add(name, (EGS_I64)value);
