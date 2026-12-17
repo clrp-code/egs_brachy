@@ -2072,11 +2072,8 @@ EB_JSONObject EB_Application::simulationMetadata() {
     simulation.add("source weights", source_weights);
     simulation.add("histories", run->getNdone());
     simulation.add("source fluence", source->getFluence());
-    if (n_jobs_combined == 0) {
-        // the jobs do not save these numbers, see the files of the jobs
-        simulation.add("geometry errors", run->geomErrorCount);
-        simulation.add("stuck particles discarded", n_stuck);
-    }
+    simulation.add("geometry errors", geometryErrors());
+    simulation.add("stuck particles discarded", n_stuck);
     if (escoring) {
         simulation.add("energy started / MeV", escoring->totalEnergyInitialized());
         simulation.add("energy escaping sources / MeV", escoring->energyEscapingSources());
@@ -2209,7 +2206,8 @@ void EB_Application::outputResults() {
 
 
     egsInformation("\n\nGeometry Errors\n%s\n", sep.c_str());
-    egsInformation("Number of geometry errors (/max allowed) = %d / %d\n", run->geomErrorCount, run->geomErrorMax);
+    egsInformation("Number of geometry errors (/max allowed) = %lld / %d%s\n", geometryErrors(), run->geomErrorMax,
+                   n_jobs_combined > 0 ? " (total of all jobs / max of each job)" : "");
     egsInformation("Number of 'stuck' particles discarded    = %llu\n", n_stuck);
 
 
@@ -2555,6 +2553,10 @@ int EB_Application::egsBrachyOutputData(ostream *out) {
         }
     }
 
+    // last, so that egsdat files of older versions, which do not have these
+    // numbers, can still be read
+    (*out) << "\n" << geometryErrors() << " " << n_stuck << "\n";
+
     return 0;
 
 }
@@ -2697,6 +2699,11 @@ int EB_Application::egsBrachyReadData(istream *in) {
             return err;
         }
     }
+
+    n_geom_errors_read = 0;
+    n_stuck = 0;
+    addErrorCounts(*in);
+
     return 0;
 
 }
@@ -2843,6 +2850,11 @@ void EB_Application::resetCounter() {
     // Reset everything in the base class
     EGS_AdvancedApplication::resetCounter();
     // Reset our own data to zero.
+    n_geom_errors_read = 0;
+    n_stuck = 0;
+    if (run) {
+        run->geomErrorCount = 0;
+    }
 
     for (int i=-1; i < 2; i++) {
         steps_in_sources[i] = 0;
@@ -2864,6 +2876,19 @@ void EB_Application::resetCounter() {
         (*phant_it)->resetCounter();
     }
 
+}
+
+void EB_Application::addErrorCounts(istream &data) {
+    EGS_I64 geom_errors, stuck;
+    if (data >> geom_errors >> stuck) {
+        n_geom_errors_read += geom_errors;
+        n_stuck += stuck;
+    } else {
+        egsWarning(
+            "The egsdat file has no numbers of geometry errors and stuck particles: it was\n"
+            "written by an older version of egs_brachy. They are not in the totals.\n"
+        );
+    }
 }
 
 int EB_Application::addState(istream &data) {
@@ -2910,6 +2935,8 @@ int EB_Application::addState(istream &data) {
             return err;
         }
     }
+
+    addErrorCounts(data);
 
     return 0;
 

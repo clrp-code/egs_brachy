@@ -1673,8 +1673,8 @@ print(metadata["dose"]["effective histories"], metadata["dose"]["unit before sca
 
 The doses in the 3ddose file already include the normalization and the dose
 scaling factor. For the combined results of a parallel run, `simulation` has the
-number of jobs. The seeds and the numbers of geometry errors and stuck particles
-are in the files of the individual jobs.
+number of jobs and the total numbers of geometry errors and stuck particles, and
+the seeds are in the files of the individual jobs.
 
 \subsubsection dosenorm Dose normalization
 

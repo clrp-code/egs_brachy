@@ -142,6 +142,11 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     int steps_at_same_loc;
     EGS_I64 n_stuck;
 
+    /// geometry errors read from egsdat files: of the first part of a restarted
+    /// run, or of the combined jobs. run->geomErrorCount only has those of this
+    /// job, since the geometry error limit applies to it.
+    EGS_I64 n_geom_errors_read;
+
 
     EGS_BaseGeometry *source_envelope_geom;  ///< \brief geometry that the sources are embedded in
     EGS_ASwitchedEnvelope *superpos_geom;  ///< \brief an ASwitchedEnv cast of simulation geometry.
@@ -290,6 +295,7 @@ public:
         n_jobs_combined(0),
         record_n_init(0),
         n_stuck(0),
+        n_geom_errors_read(0),
         superpos_geom(0),
         phantom_geoms(),
         do_brem_split(false),
@@ -464,6 +470,15 @@ public:
     int egsBrachyReadData(istream *);
 
     int combineResults();
+
+    /*! \brief Geometry errors of the whole run, including those read from egsdat files */
+    EGS_I64 geometryErrors() const {
+        return n_geom_errors_read + run->geomErrorCount;
+    }
+
+    /*! \brief Read the number of geometry errors and stuck particles at the
+     * end of an egsdat file and add them to the current ones */
+    void addErrorCounts(istream &data);
 
     /*! \brief What is the same for all the dose files. See EB_Phantom::setMetadata */
     EB_JSONObject simulationMetadata();
