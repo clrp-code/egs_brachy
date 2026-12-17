@@ -3064,10 +3064,11 @@ void addVolumeCorrectionInputs(shared_ptr<EGS_BlockInput> block, bool extra=fals
     block->addSingleInput("total coverage threshold %", false, "A voxel covered by more than this percentage is treated as fully covered: its volume is set to zero and no dose is scored there. Given as a percentage, or as a fraction between 0 and 1. Defaults to 99.9.");
 
     auto rngPtr = block->addBlockInput("rng definition");
-    auto typePtr = rngPtr->addSingleInput("type", false, "The random number generator used to sample points. Defaults to sobol for a box shape, ranmar otherwise.", {"sobol", "ranmar"});
+    auto typePtr = rngPtr->addSingleInput("type", false, "The random number generator used to sample points. Defaults to ranmar. Without an rng definition block, a Sobol sequence is used for a box shape and ranmar for other shapes. A Sobol sequence can only be used for a box shape.", {"sobol", "ranmar"});
     rngPtr->addSingleInput("initial seed", false, "The initial seed of the Sobol sequence.")->addDependency(typePtr, "sobol");
     rngPtr->addSingleInput("dimension", false, "The number of dimensions of the Sobol sequence, from 0 to 3. Defaults to 3.")->addDependency(typePtr, "sobol");
     rngPtr->addSingleInput("initial seeds", false, "The two initial seeds of the ranmar generator.")->addDependency(typePtr, "ranmar");
+    rngPtr->addSingleInput("high resolution", false, "Whether the ranmar generator uses high resolution. Defaults to no.", {"no", "yes"})->addDependency(typePtr, "ranmar");
 
     if (extra) {
         auto methodPtr = block->addSingleInput("method", false, "How the covered part of each voxel is found. random points: sample points in the bounding shape. voxel rays: trace rays along the voxel rows, which is much faster for large objects; it needs a bounding shape of type box and phantoms of type EGS_XYZGeometry. Defaults to random points.", {"random points", "voxel rays"});
