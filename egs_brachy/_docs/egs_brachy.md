@@ -1243,9 +1243,10 @@ of the input is `medium_name enhancement_factor`.
 
 \subsubsection russianroulette Russian Roulette
 
-Russian roulette is activated automatically when BCSE is used. With brem
-splitting alone it is off by default, and can be turned on with the
-`russian roulette` input in the `variance reduction` block.
+Russian roulette is activated automatically when BCSE is used, and
+`russian roulette = no` does not turn it off in that case. With brem splitting
+alone it is off by default, and can be turned on with the `russian roulette`
+input in the `variance reduction` block.
 
 \verbatim
 
