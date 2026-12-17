@@ -1646,6 +1646,7 @@ file can still be understood without its egslst file:
 | `random number generator` | the type and the initial seeds |
 | `performance` | the CPU time, histories per CPU second and particle steps |
 | `code` | the release and the commits of egs\_brachy and EGSnrc\_CLRP, where they are known |
+| `results read` | the input checksums and code of results that were read from egsdat files, if there are any (see below) |
 
 Some values need an explanation:
 
@@ -1654,8 +1655,9 @@ Some values need an explanation:
 - `input file SHA-256` is the checksum of the egsinp file, as given by
   `shasum -a 256` or `sha256sum`. `resolved input SHA-256` is the checksum of
   the input as egs\_brachy reads it, with the contents of its included files
-  and without comments: it is the same for two runs with the same input, and
-  changes if an included file does. Data files named in the input, such as
+  and without comments and the run control block. It changes if an included
+  file does, but not with the number of histories or the `calculation` input,
+  so it is the same for parallel jobs and the run that combines them. Data files named in the input, such as
   spectra, are not part of it.
 - The energy started and the energy escaping the sources are those of the
   particles as they are generated in one source. The energy escaping the
@@ -1675,6 +1677,24 @@ The doses in the 3ddose file already include the normalization and the dose
 scaling factor. For the combined results of a parallel run, `simulation` has the
 number of jobs and the total numbers of geometry errors and stuck particles, and
 the seeds are in the files of the individual jobs.
+
+A run that combines parallel jobs, or that restarts or analyzes an earlier run,
+reads results from egsdat files. The input checksums, settings and code in the
+JSON file are then those of the run that writes it, not of the runs that the
+results come from. These are in `results read`:
+
+| Member | Content |
+|--------|---------|
+| `egsdat files` | the number of files read |
+| `same input as this run` | whether the resolved input is the same as in this run, so that the settings in the JSON file also apply to the results read |
+| `same code as this run` | whether the release and the commits are the same |
+| `origins` | the checksums, release and commits of each different input and code that the results come from |
+
+A value of `null` means that this is not known, because an egsdat file was
+written by an older version of egs\_brachy, or because the commits are not known.
+An egsdat file of an older version has an empty object in `origins`. If the input
+or the code differs, there is also a warning in the egslst file. The results are
+still combined.
 
 \subsubsection dosenorm Dose normalization
 

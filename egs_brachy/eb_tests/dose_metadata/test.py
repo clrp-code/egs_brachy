@@ -7,12 +7,19 @@ the dose and what is needed to repeat the simulation. The simulation recycles
 particles, so that the number of effective histories is not the number of
 histories, and has a dose scaling factor.
 
+The checksum must be that of the input file that egs_brachy reads. There can be two
+different files with the same name, in the directory that egs_brachy is run from and
+in the egs_brachy directory of EGS_HOME.
+
 """
 
 import hashlib
 import json
 import os
 import re
+import shutil
+import tempfile
+from subprocess import PIPE, Popen
 
 EGSINP = "dose_metadata.egsinp"
 TIME_LIMIT_S_PER_MHZ = 3/2993. # s / MHz
@@ -37,7 +44,52 @@ EXPECTED = {
     'phantom': [(27, [-0.75, 0.75], {'WATER_0.998': {'voxels': 27, 'density / (g/cm^3)': 0.998}})]*2,
     'voxels with dose': [27]*2,
     'maximum doses agree with the log': True,
+    'checksum of the file that is read': {'current directory': True, 'path': True, 'egs_brachy directory': True},
 }
+
+
+def file_checksum(name):
+    with open(name, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def same_name_checksums(inp_name):
+    """Run egs_brachy with an input file in another directory that has the same
+    name as the one in this directory, which is the egs_brachy directory"""
+
+    app_dir = os.getcwd()
+    root = tempfile.mkdtemp()
+    with_file, without_file = os.path.join(root, 'a'), os.path.join(root, 'b')
+    other = os.path.join(with_file, inp_name)
+
+    # arguments, directory to run in, the file that is read, path of the results
+    cases = {
+        'current directory': (inp_name, with_file, other, other),
+        'path': (other, app_dir, other, other),
+        'egs_brachy directory': (inp_name + ' -o other_output', without_file, os.path.join(app_dir, inp_name),
+                                 os.path.join(app_dir, 'other_output')),
+    }
+    agree = {}
+    try:
+        os.mkdir(with_file)
+        os.mkdir(without_file)
+        with open(inp_name + '.egsinp') as f:
+            inp = f.read()
+        with open(other + '.egsinp', 'w') as f:
+            f.write(inp.replace('ncase = %d' % N_HISTORIES, 'ncase = 100'))
+        for case, (args, directory, inp_read, results) in cases.items():
+            p = Popen('egs_brachy -i ' + args, shell=True, cwd=directory, stdin=PIPE, stdout=PIPE, stderr=PIPE)
+            p.communicate(timeout=600)
+            with open(results + '.phantom.json') as f:
+                checksum = json.load(f)['simulation']['input file SHA-256']
+            agree[case] = checksum == file_checksum(inp_read + '.egsinp')
+            os.remove(results + '.phantom.json')
+    finally:
+        shutil.rmtree(root)
+        for name in os.listdir(app_dir):
+            if name.startswith('other_output.'):
+                os.remove(name)
+    return agree
 
 
 def compare_results(egslst, inp_name):
@@ -48,8 +100,7 @@ def compare_results(egslst, inp_name):
             metadata.append(json.load(f))
     doses = [m['dose'] for m in metadata]
 
-    with open(inp_name + '.egsinp', 'rb') as f:
-        checksum = hashlib.sha256(f.read()).hexdigest()
+    checksum = file_checksum(inp_name + '.egsinp')
 
     log_max_doses = [float(d) for d in re.findall(r"^\s*Max dose\s*=\s*(\S+)", egslst, re.M)]
     max_doses = [d['maximum dose'] for d in doses]
@@ -73,6 +124,7 @@ def compare_results(egslst, inp_name):
         'voxels with dose': [d['voxels with dose'] for d in doses],
         'maximum doses agree with the log': len(log_max_doses) == 2 and all(
             abs(d1/d2 - 1) < 1e-4 for d1, d2 in zip(log_max_doses, max_doses)),
+        'checksum of the file that is read': same_name_checksums(inp_name),
     }
 
     return actual == EXPECTED, actual, EXPECTED

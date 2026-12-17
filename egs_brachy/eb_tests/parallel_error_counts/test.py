@@ -8,6 +8,11 @@ egsdat files of two jobs and then combines them. They are combined again after
 removing the numbers from one file, as in a file of an older version, which
 must still be read.
 
+The egsdat files also have the checksums of the input of each job. The metadata of
+the combined results must tell that the jobs had the same input as the combining
+run, although its run control block differs, that a job had another input, and that
+the input is not known for a file of an older version.
+
 """
 
 import glob
@@ -32,7 +37,10 @@ EXPECTED = {
     'counts of the jobs': [['0', '0'], ['0', '0']],
     'totals': (8, 100, N_HISTORIES, 2),
     'totals in the log': ('8', '100'),
+    'same input': (2, True, 1),
+    'another input': (2, False, 2),
     'totals with an old file': (3, 40, N_HISTORIES, 2),
+    'input with an old file': (2, None, 2),
 }
 
 
@@ -44,15 +52,30 @@ def cleanup():
             pass
 
 
-def set_error_counts(job, counts):
-    """Replace the last line of the egsdat file of a job and return the old one"""
+def egsdat_tail(job, change):
+    """Change the last three lines of the egsdat file of a job, which are the
+    error counts, the number of origins (1) and the origin"""
 
     name = "%s_w%d.egsdat" % (PARALLEL_INP, job)
     with open(name) as f:
         lines = f.read().rstrip().split("\n")
     with open(name, "w") as f:
-        f.write("\n".join(lines[:-1] + ["%d %d" % counts] if counts else lines[:-1]) + "\n")
-    return lines[-1].split()
+        f.write("\n".join(lines[:-3] + change(lines[-3:])) + "\n")
+    return lines[-3].split()
+
+
+def set_error_counts(job, counts):
+    """Replace the error counts of a job and return the old ones"""
+    return egsdat_tail(job, lambda tail: ["%d %d" % counts] + tail[1:])
+
+
+def set_other_input(job):
+    """Change the checksum of the resolved input of a job"""
+    def change(tail):
+        fields = tail[2].split("\t")
+        fields[1] = "0"*64
+        return tail[:2] + ["\t".join(fields)]
+    egsdat_tail(job, change)
 
 
 def combine():
@@ -62,7 +85,9 @@ def combine():
     log = p.communicate(timeout=TIMEOUT_S)[0].decode(errors="replace")
 
     with open(PARALLEL_INP + ".phantom.json") as f:
-        simulation = json.load(f)['simulation']
+        metadata = json.load(f)
+    simulation = metadata['simulation']
+    read = metadata['results read']
 
     errors = re.search(r"^Number of geometry errors.*= (\d+) /", log, re.M)
     stuck = re.search(r"^Number of 'stuck' particles.*= (\d+)", log, re.M)
@@ -71,6 +96,7 @@ def combine():
         (simulation['geometry errors'], simulation['stuck particles discarded'],
          simulation['histories'], simulation['parallel jobs combined']),
         (errors.group(1) if errors else None, stuck.group(1) if stuck else None),
+        (read['egsdat files'], read['same input as this run'], len(read['origins'])),
     )
 
 
@@ -90,10 +116,13 @@ def compare_results(egslst, inp_name):
             f.write(inp.replace(ncase, ncase + "\n    calculation = combine"))
 
         actual['counts of the jobs'] = [set_error_counts(job, JOB_ERRORS[job]) for job in sorted(JOB_ERRORS)]
-        actual['totals'], actual['totals in the log'] = combine()
+        actual['totals'], actual['totals in the log'], actual['same input'] = combine()
 
-        set_error_counts(2, None)
-        actual['totals with an old file'], _ = combine()
+        set_other_input(2)
+        _, _, actual['another input'] = combine()
+
+        egsdat_tail(2, lambda tail: [])
+        actual['totals with an old file'], _, actual['input with an old file'] = combine()
     finally:
         cleanup()
 

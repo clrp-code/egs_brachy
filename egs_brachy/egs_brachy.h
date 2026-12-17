@@ -201,8 +201,10 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
 
     EB_TimingTree timing_blocks; ///< Track CPU times of various functions
 
-    string input_sha256; ///< checksum of the input file
-    string resolved_input_sha256; ///< checksum of the input with its included files, without comments
+    string input_path; ///< path of the input file
+    EB_Origin origin; ///< the input and the code of this run
+    vector<EB_Origin> origins_read; ///< the different ones of the results read from egsdat files
+    int n_egsdat_read; ///< number of egsdat files in the results
     EB_JSONObject transport_metadata; ///< transport parameters in use
 
     int n_jobs_combined; ///< number of parallel jobs in the results, 0 if they are not combined
@@ -292,6 +294,7 @@ public:
         score_edep(0),
         score_scat(0),
         output_3ddose_files(true),
+        n_egsdat_read(0),
         n_jobs_combined(0),
         record_n_init(0),
         n_stuck(0),
@@ -319,13 +322,13 @@ public:
         pevent_pub.subscribe(&latch_control, PARTICLE_ESCAPING_SOURCE);
         pevent_pub.subscribe(&latch_control, PARTICLE_ESCAPED_SOURCE);
 
-        // now, since the file can be edited during the run and parts of the
-        // input are removed while they are read
+        origin.setCode();
+
+        // now, since the file can be edited during the run
         if (input_file.size() > 0) {
-            input_sha256 = sha256File(egsJoinPath(app_dir, input_file) + ".egsinp");
-            ostringstream resolved;
-            input->print(0, resolved);
-            resolved_input_sha256 = sha256(resolved.str());
+            input_path = inputFilePath(argc, argv, app_dir);
+            origin.input_sha256 = sha256File(input_path);
+            origin.resolved_input_sha256 = resolvedInputSHA256(input_path);
         }
     }
 
@@ -479,6 +482,17 @@ public:
     /*! \brief Read the number of geometry errors and stuck particles at the
      * end of an egsdat file and add them to the current ones */
     void addErrorCounts(istream &data);
+
+    /*! \brief Write the input and the code that the results come from at the
+     * end of an egsdat file */
+    void writeOrigins(ostream &data) const;
+
+    /*! \brief Read what writeOrigins() wrote, and add it to origins_read */
+    void addOrigins(istream &data);
+
+    /*! \brief The input and the code of results that were read from egsdat
+     * files, compared with those of this run. Reports differences in the log. */
+    EB_JSONObject resultsReadMetadata();
 
     /*! \brief What is the same for all the dose files. See EB_Phantom::setMetadata */
     EB_JSONObject simulationMetadata();

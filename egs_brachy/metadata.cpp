@@ -46,6 +46,9 @@
 #include <fstream>
 #include <iomanip>
 
+#include "egs_application.h"
+#include "egs_input.h"
+
 static string quote(const string &text) {
     string result = "\"";
     for (size_t i=0; i < text.size(); i++) {
@@ -131,6 +134,14 @@ void EB_JSONObject::add(const string &name, const EB_JSONObject &object) {
     addRaw(name, object.str());
 }
 
+void EB_JSONObject::add(const string &name, const vector<EB_JSONObject> &objects) {
+    string text = "[";
+    for (size_t i=0; i < objects.size(); i++) {
+        text += (i ? ", " : "") + objects[i].str();
+    }
+    addRaw(name, text + "]");
+}
+
 void EB_JSONObject::merge(const EB_JSONObject &object) {
     if (object.n_members > 0) {
         members += (n_members ? ",\n" : "") + object.members;
@@ -153,19 +164,60 @@ static void addCommit(EB_JSONObject &code, const string &name, const string &val
     }
 }
 
+static void addCode(EB_JSONObject &code, const EB_Origin &origin) {
+    addCommit(code, "release", origin.release);
+    addCommit(code, "egs_brachy commit", origin.egs_brachy_commit);
+    addCommit(code, "EGSnrc_CLRP commit", origin.egsnrc_commit);
+}
+
 EB_JSONObject codeMetadata() {
     EB_JSONObject code;
     code.add("application", "egs_brachy");
+    EB_Origin origin;
+    origin.setCode();
+    addCode(code, origin);
+    return code;
+}
+
+void EB_Origin::setCode() {
 #ifdef EGS_RELEASE
-    addCommit(code, "release", EGS_RELEASE);
+    release = EGS_RELEASE;
 #endif
 #ifdef EGS_BRACHY_HASH
-    addCommit(code, "egs_brachy commit", EGS_BRACHY_HASH);
+    egs_brachy_commit = EGS_BRACHY_HASH;
 #endif
 #ifdef EGS_CLRP_HASH
-    addCommit(code, "EGSnrc_CLRP commit", EGS_CLRP_HASH);
+    egsnrc_commit = EGS_CLRP_HASH;
 #endif
-    return code;
+}
+
+EB_JSONObject EB_Origin::metadata() const {
+    EB_JSONObject origin;
+    if (known()) {
+        origin.add("input file SHA-256", input_sha256);
+        origin.add("resolved input SHA-256", resolved_input_sha256);
+        addCode(origin, *this);
+    }
+    return origin;
+}
+
+void EB_Origin::write(std::ostream &out) const {
+    out << input_sha256 << "\t" << resolved_input_sha256 << "\t" << release << "\t"
+        << egs_brachy_commit << "\t" << egsnrc_commit << "\n";
+}
+
+bool EB_Origin::read(std::istream &in) {
+    string line;
+    if (!getline(in, line)) {
+        return false;
+    }
+    string *fields[] = {&input_sha256, &resolved_input_sha256, &release, &egs_brachy_commit, &egsnrc_commit};
+    istringstream values(line);
+    for (int i=0; i < 5; i++) {
+        fields[i]->clear();
+        getline(values, *fields[i], '\t');
+    }
+    return true;
 }
 
 static string trim(const string &s) {
@@ -330,6 +382,35 @@ string sha256File(const string &file_name) {
     ostringstream content;
     content << in.rdbuf();
     return sha256(content.str());
+}
+
+string inputFilePath(int argc, char **argv, const string &app_dir) {
+    string name;
+    if (!EGS_Application::getArgument(argc, argv, "-i", "--input", name) || name.empty()) {
+        return "";
+    }
+    const string extension = ".egsinp";
+    size_t ext = name.rfind(extension);
+    if (ext != string::npos) {
+        name = name.substr(0, ext);
+    }
+    if (name.find(extension) == string::npos) {
+        name += extension;
+    }
+    ifstream in(name.c_str());
+    bool has_path = name.find_first_of("/\\") != string::npos;
+    return in || has_path ? name : egsJoinPath(app_dir, name);
+}
+
+string resolvedInputSHA256(const string &file_name) {
+    EGS_Input input;
+    if (input.setContentFromFile(file_name.c_str())) {
+        return "";
+    }
+    delete input.takeInputItem("run control");
+    ostringstream text;
+    input.print(0, text);
+    return sha256(text.str());
 }
 
 string currentTimeUTC() {

@@ -39,6 +39,7 @@
 #ifndef EB_METADATA_
 #define EB_METADATA_
 
+#include <iostream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -84,6 +85,14 @@ public:
     /*! \brief Add another object */
     void add(const string &name, const EB_JSONObject &object);
 
+    /*! \brief Add a list of objects */
+    void add(const string &name, const vector<EB_JSONObject> &objects);
+
+    /*! \brief Add a value that is not known, written as null */
+    void addUnknown(const string &name) {
+        addRaw(name, "null");
+    }
+
     /*! \brief Add all the members of another object to this one */
     void merge(const EB_JSONObject &object);
 
@@ -105,6 +114,53 @@ private:
 
 /*! \brief Metadata on the release and the commits that egs_brachy was compiled from */
 EB_JSONObject codeMetadata();
+
+/*! \brief The input and the code that results come from.
+ *
+ * It is stored in the egsdat file with the results, since they can be read by
+ * a run with another input or another version of the code: when parallel jobs
+ * are combined, or when a run is restarted or analyzed. */
+struct EB_Origin {
+
+    string input_sha256;          ///< checksum of the input file
+    string resolved_input_sha256; ///< see resolvedInputSHA256()
+    string release, egs_brachy_commit, egsnrc_commit; ///< empty where not known
+
+    /*! \brief Use the release and the commits that this egs_brachy was compiled from */
+    void setCode();
+
+    /*! \brief False for results of an older version, which did not store it */
+    bool known() const {
+        return !resolved_input_sha256.empty();
+    }
+    bool codeKnown() const {
+        return !egs_brachy_commit.empty() && !egsnrc_commit.empty();
+    }
+    bool sameCode(const EB_Origin &o) const {
+        return release == o.release && egs_brachy_commit == o.egs_brachy_commit && egsnrc_commit == o.egsnrc_commit;
+    }
+    bool operator==(const EB_Origin &o) const {
+        return input_sha256 == o.input_sha256 && resolved_input_sha256 == o.resolved_input_sha256 && sameCode(o);
+    }
+
+    /*! \brief Write it as one line */
+    void write(std::ostream &out) const;
+
+    /*! \brief Read a line from write(). Returns false if there is none. */
+    bool read(std::istream &in);
+
+    EB_JSONObject metadata() const;
+};
+
+/*! \brief Path of the input file given on the command line, or an empty text
+ * if there is none. It is found in the same way as EGS_Application does: in the
+ * current directory or at the given path, else in the application directory. */
+string inputFilePath(int argc, char **argv, const string &app_dir);
+
+/*! \brief Checksum of an input with the contents of its included files, and
+ * without comments and the run control block. The run control block does not
+ * change what is simulated, and has to change to combine or restart a run. */
+string resolvedInputSHA256(const string &file_name);
 
 /*! \brief The settings that a random number generator prints about itself,
  * e.g. its type and initial seeds */

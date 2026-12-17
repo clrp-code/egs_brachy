@@ -289,7 +289,7 @@ bool containsInclude(string str) {
 void EB_Application::printIncludedFiles() {
 
 
-    string fname = constructIOFileName(".egsinp", false);
+    string fname = input_path;
     egsInformation("\n\nIncluded Files\n%s\n", string(80,'=').c_str());
     egsInformation("Input file:\n\t%s\n", fname.c_str());
     egsInformation("The following files were included in this simulation:\n");
@@ -2063,8 +2063,8 @@ EB_JSONObject EB_Application::simulationMetadata() {
 
     EB_JSONObject simulation;
     simulation.add("input file", input_file);
-    simulation.add("input file SHA-256", input_sha256);
-    simulation.add("resolved input SHA-256", resolved_input_sha256);
+    simulation.add("input file SHA-256", origin.input_sha256);
+    simulation.add("resolved input SHA-256", origin.resolved_input_sha256);
     simulation.add("results written", currentTimeUTC());
     simulation.add("run mode", run_mode_name);
     simulation.add("source type", source->getObjectType());
@@ -2099,7 +2099,57 @@ EB_JSONObject EB_Application::simulationMetadata() {
     }
     result.add("performance", performanceMetadata());
     result.add("code", codeMetadata());
+    if (n_egsdat_read > 0) {
+        result.add("results read", resultsReadMetadata());
+    }
     return result;
+}
+
+EB_JSONObject EB_Application::resultsReadMetadata() {
+
+    bool known = true, code_known = origin.codeKnown(), same_input = true, same_code = true;
+    vector<EB_JSONObject> origins;
+    for (size_t i=0; i < origins_read.size(); i++) {
+        const EB_Origin &o = origins_read[i];
+        origins.push_back(o.metadata());
+        if (!o.known()) {
+            known = code_known = false;
+            continue;
+        }
+        code_known = code_known && o.codeKnown();
+        same_input = same_input && o.resolved_input_sha256 == origin.resolved_input_sha256;
+        same_code = same_code && o.sameCode(origin);
+    }
+
+    // a difference is certain, even if something else is not known
+    EB_JSONObject read;
+    read.add("egsdat files", n_egsdat_read);
+    if (known || !same_input) {
+        read.add("same input as this run", same_input);
+    } else {
+        read.addUnknown("same input as this run");
+    }
+    if (code_known || !same_code) {
+        read.add("same code as this run", same_code);
+    } else {
+        read.addUnknown("same code as this run");
+    }
+    read.add("origins", origins);
+
+    if (!same_input) {
+        egsWarning(
+            "\nThe input of the results in the egsdat files differs from the input of this run,\n"
+            "apart from the run control block. The settings in the log and in the json files are\n"
+            "those of this run.\n"
+        );
+    }
+    if (!same_code) {
+        egsWarning(
+            "\nThe results in the egsdat files are from another version of egs_brachy or EGSnrc_CLRP\n"
+            "than this run. 'results read' in the json files has the versions.\n"
+        );
+    }
+    return read;
 }
 
 EB_JSONObject EB_Application::varianceReductionMetadata() {
@@ -2553,9 +2603,10 @@ int EB_Application::egsBrachyOutputData(ostream *out) {
         }
     }
 
-    // last, so that egsdat files of older versions, which do not have these
-    // numbers, can still be read
+    // last, so that egsdat files of older versions, which do not have these,
+    // can still be read
     (*out) << "\n" << geometryErrors() << " " << n_stuck << "\n";
+    writeOrigins(*out);
 
     return 0;
 
@@ -2703,6 +2754,10 @@ int EB_Application::egsBrachyReadData(istream *in) {
     n_geom_errors_read = 0;
     n_stuck = 0;
     addErrorCounts(*in);
+
+    n_egsdat_read = 0;
+    origins_read.clear();
+    addOrigins(*in);
 
     return 0;
 
@@ -2852,6 +2907,8 @@ void EB_Application::resetCounter() {
     // Reset our own data to zero.
     n_geom_errors_read = 0;
     n_stuck = 0;
+    n_egsdat_read = 0;
+    origins_read.clear();
     if (run) {
         run->geomErrorCount = 0;
     }
@@ -2888,6 +2945,44 @@ void EB_Application::addErrorCounts(istream &data) {
             "The egsdat file has no numbers of geometry errors and stuck particles: it was\n"
             "written by an older version of egs_brachy. They are not in the totals.\n"
         );
+    }
+}
+
+void EB_Application::writeOrigins(ostream &data) const {
+
+    // the results of a restarted run also come from the earlier runs
+    vector<EB_Origin> origins = origins_read;
+    if (std::find(origins.begin(), origins.end(), origin) == origins.end()) {
+        origins.push_back(origin);
+    }
+    data << origins.size() << "\n";
+    for (size_t i=0; i < origins.size(); i++) {
+        origins[i].write(data);
+    }
+}
+
+void EB_Application::addOrigins(istream &data) {
+
+    n_egsdat_read++;
+
+    // a file of an older version has none: it adds one that is not known
+    vector<EB_Origin> origins;
+    int n = 0;
+    string rest_of_line;
+    if (data >> n) {
+        getline(data, rest_of_line);
+    }
+    EB_Origin o;
+    for (int i=0; i < n && o.read(data); i++) {
+        origins.push_back(o);
+    }
+    if (origins.empty()) {
+        origins.push_back(EB_Origin());
+    }
+    for (size_t i=0; i < origins.size(); i++) {
+        if (std::find(origins_read.begin(), origins_read.end(), origins[i]) == origins_read.end()) {
+            origins_read.push_back(origins[i]);
+        }
     }
 }
 
@@ -2937,6 +3032,7 @@ int EB_Application::addState(istream &data) {
     }
 
     addErrorCounts(data);
+    addOrigins(data);
 
     return 0;
 
