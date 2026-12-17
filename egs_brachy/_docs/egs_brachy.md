@@ -1212,7 +1212,7 @@ energy` inputs are used to set the maximum energy of electrons (in MeV,
 
 \subsubsection bremsplit Bremsstrahlung Splitting
 
-To enable brem splitting in egs_brachy set  the `split brems photons` input to
+To enable brem splitting in egs_brachy set  the `split brem photons` input to
 something greater than 1 in the `variance reduction` block.
 
 \verbatim
@@ -1240,6 +1240,27 @@ of the input is `medium_name enhancement_factor`.
 :stop variance reduction:
 
 \endverbatim
+
+\subsubsection russianroulette Russian Roulette
+
+Russian roulette is activated automatically when BCSE is used. With brem
+splitting alone it is off by default, and can be turned on with the
+`russian roulette` input in the `variance reduction` block.
+
+\verbatim
+
+:start variance reduction:
+    split brem photons = 100
+    russian roulette = yes
+:stop variance reduction:
+
+\endverbatim
+
+Each charged particle set in motion by a photon interaction then survives with
+a probability of 1/(splitting number × BCSE factor), and the weight of the
+survivors is increased to compensate. This affects the efficiency of the
+simulation, not the expected dose. It is mainly useful when the dose of
+interest comes from the split photons, as in miniature x-ray tubes.
 
 \subsection voxvc Voxel volume correction details
 
