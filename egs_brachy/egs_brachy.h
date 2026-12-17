@@ -76,6 +76,7 @@
 #include "latch.h"
 #include "phsp.h"
 #include "timing.h"
+#include "input_check.h"
 
 
 #define PRINT_PARTICLE(P) cout << "\nParticle in reg "<<P.ir << " at "<<P.x.x << " "<<P.x.y<<" "<<P.x.z << " wt "<<P.wt<< " E "<<P.E << " q "<<P.q << " latch "<<P.latch<<"\n";
@@ -193,6 +194,9 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     Publisher pevent_pub; ///< Particle event publisher
 
     EB_TimingTree timing_blocks; ///< Track CPU times of various functions
+
+    vector<EB_UnknownInput> unknown_inputs; ///< inputs that nothing reads
+    bool strict_input; ///< stop if there are unknown inputs
 
     map<int, EGS_I64> steps_in_sources;
     map<int, EGS_I64> steps_in_phantoms;
@@ -386,6 +390,14 @@ public:
 
     /*! \brief set the run mode and then call EGS_AdvancedApplication::initSimulation */
     int initSimulation();
+
+    /*! \brief Look for unknown inputs. This has to be done before anything else
+     * reads the input, because input blocks are removed from it as they are read */
+    void checkInput();
+
+    /*! \brief Print the unknown inputs found by checkInput, and stop if
+     * 'strict input' is on */
+    void reportUnknownInputs();
 
     /*! \brief egs_brachy specific run control initialization */
     int initRunControl();

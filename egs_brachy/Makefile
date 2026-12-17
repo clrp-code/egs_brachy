@@ -39,12 +39,12 @@ common_egspp_h = egs_vector.h egs_math.h egs_functions.h
 
 common_eb_deps = $(addprefix $(ABS_EGSPP), $(common_egspp_h))
 
-extra_user_files := phantom eb_volcor latch spec_scoring pubsub ginfo recycle phsp gzstream sobol egs_sobol
+extra_user_files := phantom eb_volcor latch spec_scoring pubsub ginfo recycle phsp gzstream sobol egs_sobol input_check
 
 egs_sources_dir = $(ABS_EGSPP)sources$(DSEP)
 
 # every header of egs_brachy: an object is compiled again when any of them changes
-eb_deps = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h pubsub.h timing.h gzstream$(DSEP)gzstream.h
+eb_deps = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h pubsub.h timing.h input_check.h gzstream$(DSEP)gzstream.h
 other_dep_user_code = $(source_deps) $(ABS_EGSPP)egs_transformations.h $(ABS_EGSPP)egs_scoring.h $(ABS_EGSPP)egs_rndm.h $(eb_deps)
 
 egspp_geom_libs = $(link2_prefix)egs_autoenvelope$(link2_suffix) $(link2_prefix)egs_rz$(link2_suffix) $(link2_prefix)egs_spheres$(link2_suffix) $(link2_prefix)egs_ndgeometry$(link2_suffix)
@@ -65,6 +65,7 @@ eb_volcor_$(my_machine).$(obje): eb_volcor.cpp $(common_eb_deps) $(eb_deps)
 spec_scoring_$(my_machine).$(obje): spec_scoring.cpp $(common_eb_deps) $(eb_deps)
 recycle_$(my_machine).$(obje): recycle.cpp $(common_eb_deps) $(eb_deps)
 pubsub_$(my_machine).$(obje): pubsub.cpp pubsub.h
+input_check_$(my_machine).$(obje): input_check.cpp input_check.h $(ABS_EGSPP)egs_input.h $(ABS_EGSPP)egs_input_struct.h $(ABS_EGSPP)egs_shapes.h
 sobol_$(my_machine).$(obje): sobol.cpp sobol.h
 egs_sobol_$(my_machine).$(obje): egs_sobol.cpp egs_sobol.h sobol.h
 
