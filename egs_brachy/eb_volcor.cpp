@@ -448,10 +448,11 @@ double VolumeCorrector::correctGeneralVolumes() {
 //   1. A coarse pass (`rays per voxel edge`^2 rays per voxel row, along each
 //      axis) classifies the voxels the bounding box touches as not covered,
 //      fully covered or partly covered. An isolated object that fits between
-//      the rays of all three axes (smaller than about a voxel divided by
-//      `rays per voxel edge` in every dimension) can be missed here. The
-//      partly covered set is grown by one voxel in every direction, so that a
-//      voxel only just cut by a surface is not missed.
+//      the rays of all three axes can be missed here: one smaller than about
+//      a voxel divided by `rays per voxel edge` in every dimension, or a wire
+//      thinner than about a voxel divided by the square of it. The partly
+//      covered set is grown by one voxel in every direction, so that a voxel
+//      only just cut by a surface is not missed.
 //   2. Fully covered voxels get a corrected volume of zero.
 //   3. Rows holding partly covered voxels are traced again, along each axis,
 //      with `ray subsets` grids of `rays per voxel edge`^2 rays each. Every
