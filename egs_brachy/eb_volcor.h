@@ -319,6 +319,27 @@ struct Results {
             opts->covered_threshold * 100. : opts->covered_threshold;
     }
 
+    /*! \brief The settings of a completed correction, else an empty object */
+    EB_JSONObject metadata() const {
+        EB_JSONObject result;
+        if (success == 1) {
+            result.add("method", method == 1 ? "voxel rays" : "random points");
+            if (method == 1) {
+                result.add("rays per voxel edge", rays_per_edge);
+                result.add("ray subsets", ray_subsets);
+                result.add("number of rays", npoints);
+            } else {
+                result.add("density of points / cm^-3", density);
+                result.add("number of points", npoints);
+            }
+            result.add("total coverage threshold / %", covered_threshold_pct);
+            result.add("bounding shape volume / cm^3", bounds_volume);
+            result.add("corrected for volume / cm^3", other_volume);
+            result.add("CPU time / s", time);
+        }
+        return result;
+    }
+
     void outputResults(string extra="") {
 
         if (success == -1){
@@ -367,6 +388,21 @@ struct FileResults {
         status(""),
         time(0),
         phantom_files(phant_files) {};
+
+    /*! \brief The files of a completed correction, else an empty object */
+    EB_JSONObject metadata() {
+        EB_JSONObject result;
+        if (success == 1) {
+            for (map<string, int>::iterator it=nreg.begin(); it != nreg.end(); ++it) {
+                EB_JSONObject file;
+                file.add("file", phantom_files[it->first]);
+                file.add("voxels", it->second);
+                result.add(it->first, file);
+            }
+            result.add("CPU time / s", time);
+        }
+        return result;
+    }
 
     void outputResults() {
         if (success == -1){

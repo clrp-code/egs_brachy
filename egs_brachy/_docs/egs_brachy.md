@@ -1628,6 +1628,54 @@ the dose calculation added in quadrature to the error on the volume correction
 calculation.
 
 
+\subsubsection dosemetadata Dose metadata files
+
+A small JSON file is written beside each 3ddose file, with the same name but
+the extension `.json` instead of `.3ddose` or `.3ddose.gz`. It records how the
+dose is normalized and which simulation and code it comes from, so that a dose
+file can still be understood without its egslst file:
+
+| Object | Content |
+|--------|---------|
+| `dose` | the dose file and type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
+| `phantom` | the name, type, voxels, extent, and the density of each medium |
+| `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, geometry errors, stuck particles and energy balance |
+| `transport parameters` | the values in use, including defaults. Energies are in MeV, and Ecut includes the electron rest energy |
+| `variance reduction` | the techniques in use and their settings |
+| `volume correction` | the method, its settings and the CPU time of each correction, if there are any |
+| `random number generator` | the type and the initial seeds |
+| `performance` | the CPU time, histories per CPU second and particle steps |
+| `code` | the release and the commits of egs\_brachy and EGSnrc\_CLRP, where they are known |
+
+Some values need an explanation:
+
+- The maximum dose is the value in the 3ddose file, with the dose scaling
+  factor. The uncertainties are relative and include those of the volumes.
+- `input file SHA-256` is the checksum of the egsinp file, as given by
+  `shasum -a 256` or `sha256sum`. `resolved input SHA-256` is the checksum of
+  the input as egs\_brachy reads it, with the contents of its included files
+  and without comments: it is the same for two runs with the same input, and
+  changes if an included file does. Data files named in the input, such as
+  spectra, are not part of it.
+- The energy started and the energy escaping the sources are those of the
+  particles as they are generated in one source. The energy escaping the
+  geometry is that of all their copies, so it can be larger in runs with
+  several sources or with particle recycling.
+
+For example, with Python:
+
+\verbatim
+import json
+with open("my_input.phantom.json") as f:
+    metadata = json.load(f)
+print(metadata["dose"]["effective histories"], metadata["dose"]["unit before scaling"])
+\endverbatim
+
+The doses in the 3ddose file already include the normalization and the dose
+scaling factor. For the combined results of a parallel run, `simulation` has the
+number of jobs. The seeds and the numbers of geometry errors and stuck particles
+are in the files of the individual jobs.
+
 \subsubsection dosenorm Dose normalization
 
 The dose in each voxel is output as

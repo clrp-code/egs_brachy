@@ -76,6 +76,7 @@
 #include "latch.h"
 #include "phsp.h"
 #include "timing.h"
+#include "metadata.h"
 
 
 #define PRINT_PARTICLE(P) cout << "\nParticle in reg "<<P.ir << " at "<<P.x.x << " "<<P.x.y<<" "<<P.x.z << " wt "<<P.wt<< " E "<<P.E << " q "<<P.q << " latch "<<P.latch<<"\n";
@@ -141,6 +142,7 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     int steps_at_same_loc;
     EGS_I64 n_stuck;
 
+
     EGS_BaseGeometry *source_envelope_geom;  ///< \brief geometry that the sources are embedded in
     EGS_ASwitchedEnvelope *superpos_geom;  ///< \brief an ASwitchedEnv cast of simulation geometry.
 
@@ -193,6 +195,12 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     Publisher pevent_pub; ///< Particle event publisher
 
     EB_TimingTree timing_blocks; ///< Track CPU times of various functions
+
+    string input_sha256; ///< checksum of the input file
+    string resolved_input_sha256; ///< checksum of the input with its included files, without comments
+    EB_JSONObject transport_metadata; ///< transport parameters in use
+
+    int n_jobs_combined; ///< number of parallel jobs in the results, 0 if they are not combined
 
     map<int, EGS_I64> steps_in_sources;
     map<int, EGS_I64> steps_in_phantoms;
@@ -279,6 +287,7 @@ public:
         score_edep(0),
         score_scat(0),
         output_3ddose_files(true),
+        n_jobs_combined(0),
         record_n_init(0),
         n_stuck(0),
         superpos_geom(0),
@@ -303,6 +312,15 @@ public:
 
         pevent_pub.subscribe(&latch_control, PARTICLE_ESCAPING_SOURCE);
         pevent_pub.subscribe(&latch_control, PARTICLE_ESCAPED_SOURCE);
+
+        // now, since the file can be edited during the run and parts of the
+        // input are removed while they are read
+        if (input_file.size() > 0) {
+            input_sha256 = sha256File(egsJoinPath(app_dir, input_file) + ".egsinp");
+            ostringstream resolved;
+            input->print(0, resolved);
+            resolved_input_sha256 = sha256(resolved.str());
+        }
     }
 
     /*! \brief egs_brachy destructor */
@@ -446,6 +464,12 @@ public:
     int egsBrachyReadData(istream *);
 
     int combineResults();
+
+    /*! \brief What is the same for all the dose files. See EB_Phantom::setMetadata */
+    EB_JSONObject simulationMetadata();
+    EB_JSONObject varianceReductionMetadata();
+    EB_JSONObject volumeCorrectionMetadata();
+    EB_JSONObject performanceMetadata();
 
     /*! \brief Reset the application to a 'pristine' state.
      * Adapted from egs_application.cpp to allow combining

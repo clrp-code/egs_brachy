@@ -49,6 +49,7 @@
 #include "gzstream.h"
 #include "latch.h"
 #include "egs_run_control.h"
+#include "egs_rz/egs_rz.h"
 
 
 
@@ -405,7 +406,7 @@ vector<RegionResult> EB_Phantom::getRegionResults() {
 }
 
 /* output statistics about dose arrays */
-void EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) {
+EB_JSONObject EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) {
 
     int nreg = score->regions();
 
@@ -561,6 +562,89 @@ void EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) {
     egsInformation("    Average total error on dose for D >= 20%%*Dmax =  %.2F%\n",
        n_gt_20 ? 100.*avg_tot_gt_20_err / n_gt_20 : 0);
 
+    EB_JSONObject summary;
+    summary.add("maximum dose", max_dose);
+    summary.add("voxels with dose", n_gt_0);
+    summary.add("voxels with at least 20% of the maximum dose", n_gt_20);
+    if (n_gt_0 > 0) {
+        summary.add("mean uncertainty of voxels with dose / %", 100.*avg_tot_gt_0_err/n_gt_0);
+        summary.add("mean uncertainty of voxels with at least 20% of the maximum dose / %", 100.*avg_tot_gt_20_err/n_gt_20);
+    }
+    summary.add("voxels with volume correction", n_vol_cor);
+    if (n_vol_cor > 0) {
+        summary.add("mean uncertainty of corrected volumes / %", 100.*avg_vol_err/n_vol_cor);
+    }
+    return summary;
+
+}
+
+EB_JSONObject EB_Phantom::phantomMetadata() {
+
+    const string type = geometry->getType();
+    const int nreg = geometry->regions();
+
+    EB_JSONObject phantom;
+    phantom.add("name", geometry->getName());
+    phantom.add("type", type);
+    phantom.add("voxels", nreg);
+    phantom.add("mean voxel volume / cm^3", avgVoxelVol());
+
+    // the bounds of the other types are not available or not correct
+    vector<pair<string, int> > directions;
+    if (type == "EGS_XYZGeometry") {
+        directions.push_back(make_pair(string("x"), (int)XDIR));
+        directions.push_back(make_pair(string("y"), (int)YDIR));
+        directions.push_back(make_pair(string("z"), (int)ZDIR));
+    } else if (type == "EGS_RZ") {
+        directions.push_back(make_pair(string("r"), (int)EGS_RZGeometry::RDIR));
+        directions.push_back(make_pair(string("z"), (int)EGS_RZGeometry::ZDIR));
+    } else if (type == "EGS_cSphericalShell" || type == "EGS_cSpheres") {
+        directions.push_back(make_pair(string("r"), 0));
+    }
+    for (size_t d=0; d < directions.size(); d++) {
+        const int dir = directions[d].second;
+        const int n = geometry->getNRegDir(dir);
+        vector<EGS_Float> range;
+        range.push_back(geometry->getBound(dir, 0));
+        range.push_back(geometry->getBound(dir, n));
+        phantom.add("voxels along " + directions[d].first, n);
+        phantom.add(directions[d].first + " range / cm", range);
+    }
+
+    // number of voxels and lowest and highest density of each medium
+    map<int, int> n_voxels;
+    map<int, pair<EGS_Float, EGS_Float> > densities;
+    for (int i=0; i < nreg; i++) {
+        const int medium = geometry->medium(i);
+        if (medium < 0) {
+            n_voxels[-1]++;
+            continue;
+        }
+        const EGS_Float rho = getRealRho(i);
+        if (n_voxels[medium]++ == 0) {
+            densities[medium] = make_pair(rho, rho);
+        } else {
+            densities[medium].first = min(densities[medium].first, rho);
+            densities[medium].second = max(densities[medium].second, rho);
+        }
+    }
+    EB_JSONObject media;
+    for (map<int, int>::iterator it=n_voxels.begin(); it != n_voxels.end(); ++it) {
+        EB_JSONObject medium;
+        medium.add("voxels", it->second);
+        if (it->first >= 0) {
+            const pair<EGS_Float, EGS_Float> &rho = densities[it->first];
+            if (rho.first == rho.second) {
+                medium.add("density / (g/cm^3)", rho.first);
+            } else {
+                medium.add("lowest density / (g/cm^3)", rho.first);
+                medium.add("highest density / (g/cm^3)", rho.second);
+            }
+        }
+        media.add(it->first >= 0 ? EGS_BaseGeometry::getMediumName(it->first) : "vacuum", medium);
+    }
+    phantom.add("media", media);
+    return phantom;
 }
 
 /* output Top N doses for tracklength and interaction scoring */
@@ -708,7 +792,7 @@ void EB_Phantom::output3ddoseResults(string format) {
             extension.c_str()
         );
 
-        outputDoseStats(scores[s], type);
+        EB_JSONObject dose_summary = outputDoseStats(scores[s], type);
         if (format == "gzip") {
             ogzstream out;
             out.open(fname.c_str());
@@ -724,8 +808,46 @@ void EB_Phantom::output3ddoseResults(string format) {
             out.close();
         }
 
+        string json_extension = space2underscore("."+geometry->getName()) + sep + ".json";
+        outputMetadata(app->getOutputFile() + extension, app->constructIOFileName(json_extension.c_str(), true),
+                       type, descriptions[s], dose_summary);
+
     }
 
+}
+
+void EB_Phantom::outputMetadata(const string &dose_file, const string &json_file, const string &type,
+                                const string &description, const EB_JSONObject &dose_summary) {
+
+    bool is_scatter = type != "tlen" && type != "edep";
+
+    EB_JSONObject dose;
+    dose.add("file", dose_file);
+    dose.add("scoring", description);
+    // without the scaling factor, which can have any unit
+    dose.add("unit before scaling", is_scatter ? "1/g (Gy per radiant energy) per source" :
+             "Gy per effective history per source");
+    dose.add("dose scaling factor", dose_scale);
+    dose.add("effective histories", effective_histories);
+    dose.add("number of sources", nsources);
+    if (is_scatter) {
+        dose.add("radiant energy / MeV", total_radiant_e);
+    }
+
+    EB_JSONObject json;
+    json.add("format", "egs_brachy dose metadata");
+    json.add("format version", 1);
+    dose.merge(dose_summary);
+    json.add("dose", dose);
+    json.add("phantom", phantomMetadata());
+    json.merge(metadata);
+
+    ofstream out(json_file.c_str());
+    out << json.str() << "\n";
+    out.close();
+    if (!out) {
+        egsWarning("\nCould not write the metadata file %s\n", json_file.c_str());
+    }
 }
 
 
