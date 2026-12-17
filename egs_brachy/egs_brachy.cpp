@@ -182,9 +182,9 @@ void EB_Application::describeSimulation() {
 
             EGS_Float rmin, rmax, zmin, zmax;
             rmin = geom->getBound(EGS_RZGeometry::RDIR, 0);
-            rmax = geom->getBound(EGS_RZGeometry::RDIR, nr-1);
+            rmax = geom->getBound(EGS_RZGeometry::RDIR, nr);
             zmin = geom->getBound(EGS_RZGeometry::ZDIR, 0);
-            zmax = geom->getBound(EGS_RZGeometry::ZDIR, nz-1);
+            zmax = geom->getBound(EGS_RZGeometry::ZDIR, nz);
 
             egsInformation(
                 "%-30s| %20s | %9d | %12.5G | (%8.3F, %8.3F) | (%8.3F, %8.3F) |\n",
