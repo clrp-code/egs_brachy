@@ -8,7 +8,6 @@
 :start run control:
     ncase = 1e11 
     geometry error limit=2000
-    run mode = normal
 	 nbatch = 1
     nchunk = 20
 :stop run control:
@@ -151,9 +150,8 @@
             :stop transformations:
 
 			:start region discovery:
-				correction type = discover
+				action = discover
                 density of random points (cm^-3) = 1E8
-                total coverage threshold % = 98
                 include file = $EGS_HOME/egs_brachy/lib/geometry/sources/I125_LDR/IsoSeed_I25_S06_S16/boundary.shape
             :stop region discovery:
 

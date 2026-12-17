@@ -9,7 +9,6 @@
 :start run control:
     ncase = 1e6
     geometry error limit=2000
-    run mode = normal
 	 nbatch = 1
     nchunk = 20
 :stop run control:
@@ -84,7 +83,7 @@
             :stop transformations:
 
 			:start region discovery:
-				correction type = discover
+				action = discover
                 density of random points (cm^-3) = 1E7
                 include file =  $EGS_HOME/egs_brachy/lib/geometry/sources/I125_LDR/OncoSeed_6711/boundary.shape
             :stop region discovery:
