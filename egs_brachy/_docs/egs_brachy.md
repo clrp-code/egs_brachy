@@ -1657,12 +1657,21 @@ Some values need an explanation:
   the input as egs\_brachy reads it, with the contents of its included files
   and without comments and the run control block. It changes if an included
   file does, but not with the number of histories or the `calculation` input,
-  so it is the same for parallel jobs and the run that combines them. Data files named in the input, such as
-  spectra, are not part of it.
+  so it is the same for parallel jobs and the run that combines them. Data
+  files named in the input, such as spectra, are not part of it. The table
+  below compares the two.
 - The energy started and the energy escaping the sources are those of the
   particles as they are generated in one source. The energy escaping the
   geometry is that of all their copies, so it can be larger in runs with
   several sources or with particle recycling.
+
+| Change | `input file SHA-256` | `resolved input SHA-256` |
+|--------|----------------------|--------------------------|
+| a comment is edited | changes | same |
+| `ncase` is changed, or `calculation = combine` is added | changes | same |
+| an included file is edited, e.g. a geometry or transformations | same | changes |
+| a source, cutoff, seed or scoring option is changed in the egsinp file | changes | changes |
+| a data file that the input names is edited, e.g. a spectrum, `material.dat` or a muen file | same | same |
 
 For example, with Python:
 
