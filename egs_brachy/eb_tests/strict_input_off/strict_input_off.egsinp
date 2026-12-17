@@ -1,0 +1,250 @@
+:start run control:
+    ncase = 3000
+    strict input = no
+    geometry error limit=100
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    AP = 0.001
+    UE = 2.011
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+
+:stop media definition:
+
+#------------------------------------------------------------------------------------
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+
+        name = phantom
+
+        library = egs_spheres
+        radii = 0.1
+
+        :start media input:
+            media = AIR_TG43
+            set relative density = 0 1 # valid
+        :stop media input:
+
+    :stop geometry:
+
+    :start geometry:
+
+        library = egs_spheres
+        name = source
+        radii = 0.001 0.002
+
+        :start media input:
+            media = AIR_TG43_LD Ti
+            set medium = 0 0
+            set medium = 1 1
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        library = egs_genvelope
+        name = phantom_w_source
+        base geometry = phantom
+        inscribed geometries = source
+    :stop geometry:
+
+    # The geometries below are not used in the simulation. All of their inputs are
+    # valid, so none of them must be reported.
+
+    :start geometry:
+        library = egs_autoenvelope
+        name = discovery_sobol
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = source
+            :start transformations:
+                :start transformation:
+                    translation = 0 0 0
+                :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                action = discover
+                density of random points (cm^-3) = 1E6
+                :start shape:
+                    type = box
+                    box size = 0.005
+                :stop shape:
+                :start rng definition:
+                    type = sobol
+                    initial seed = 1234
+                    dimension = 3
+                :stop rng definition:
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    :start geometry:
+        library = egs_autoenvelope
+        name = discovery_ranmar
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = source
+            :start transformations:
+                :start transformation:
+                    translation = 0 0 0
+                :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                action = discover
+                density of random points (cm^-3) = 1E6
+                :start shape:
+                    type = sphere
+                    radius = 0.0025
+                :stop shape:
+                :start rng definition:
+                    type = ranmar
+                    initial seeds = 123 456
+                    high resolution = yes
+                :stop rng definition:
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    # the name of the base geometry of a dynamic geometry in older input files
+    :start geometry:
+        library = egs_dynamic_geometry
+        name = dynamic_older_name
+        my geometry = phantom
+        :start motion:
+            control point = 0 0 0 0 0 0 0
+            control point = 1 0 0 1 0 0 0
+        :stop motion:
+    :stop geometry:
+
+    # geometries that are defined inside of another one
+    :start geometry:
+        library = egs_dynamic_geometry
+        name = dynamic_inline
+        :start geometry:
+            library = egs_spheres
+            name = inline_sphere
+            radii = 0.05
+        :stop geometry:
+        :start motion:
+            control point = 0 0 0 0 0 0 0
+            control point = 1 0 0 1 0 0 0
+        :stop motion:
+    :stop geometry:
+
+    :start geometry:
+        library = egs_ndgeometry
+        name = nd_inline
+        :start geometry:
+            library = egs_planes
+            type = EGS_Xplanes
+            name = inline_x
+            positions = -1 0 1
+        :stop geometry:
+        :start geometry:
+            library = egs_planes
+            type = EGS_Yplanes
+            name = inline_y
+            positions = -1 1
+        :stop geometry:
+    :stop geometry:
+
+    # tell egs_brachy which is the seed geometry
+    source geometries = source
+
+    # tell egs_brachy which geometries are phantoms
+    phantom geometries = phantom
+
+    simulation geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = none
+        density of random points (cm^-3) = 1E6
+        :start shape:
+            type = sphere
+            radius = 0.0025
+        :stop shape:
+        :start rng definition:
+            type = ranmar
+            initial seeds = 123 456
+            high resolution = yes
+        :stop rng definition:
+    :stop source volume correction:
+
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+
+        library = egs_isotropic_source
+        name = point_source
+        charge = 0
+
+        :start shape:
+
+            type = sphere
+            position = 0 0 0
+            radius = 0.0000001
+
+        :stop shape:
+
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.015
+        :stop spectrum:
+
+    :stop source:
+
+    :start transformations :
+        :start transformation:
+            translation = 0, 0, 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = point_source
+
+:stop source definition:
+
+:start scoring options:
+
+    output voxel info files = no
+    score energy deposition = no
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = AIR_TG43
+    :start spectrum scoring:
+        type = surface count
+        particle type = photon
+        minimum energy = 0.000
+        maximum energy = 0.020
+        number of bins = 2
+        output format = csv
+    :stop spectrum scoring:
+
+:stop scoring options:
+
+#------------------------------------------------------------------------------------
+# Transport parameters
+
+:start variance reduction:
+    split bremsstrahlung photons = 50 # the only unknown input: should be split brem photons
+:stop variance reduction:
+
+:start MC transport parameter:
+    Global ECUT                    = 1.512
+    Global PCUT                    = 0.005
+    Source ECUT                    = 0.512
+    Source PCUT                    = 0.001
+    Brems Cross Sections           = NRC
+    Rayleigh Scattering            = On
+    Electron Impact Ionization     = On
+:stop MC transport parameter:

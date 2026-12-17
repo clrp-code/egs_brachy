@@ -264,6 +264,9 @@ def run_all_tests():
             if expects_stop:
                 egslst += errors
                 actual_time = max(actual_time, 0)
+            # a test of a warning in a simulation that finishes sets CHECKS_WARNINGS
+            elif getattr(test_module, "CHECKS_WARNINGS", False):
+                egslst += errors
             if actual_time < 0:
                 print("FAIL - %s - Simulation did not complete. egs_brachy crash likely" % t)
                 cleanup()

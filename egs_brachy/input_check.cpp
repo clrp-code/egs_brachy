@@ -118,6 +118,45 @@ static vector<shared_ptr<EGS_BlockInput> > nestedBlocks(const vector<shared_ptr<
     return found;
 }
 
+/* The blocks that define another object inside of an object of these libraries,
+ * instead of the name of an object that is already defined. The descriptions of
+ * the libraries only have the name. Shapes are not here, since the descriptions
+ * do have the shape blocks. */
+static const struct {
+    const char *library, *title;
+} INLINE_DEFINITIONS[] = {
+    {"egs_cdgeometry", "geometry"},
+    {"egs_dynamic_geometry", "geometry"},
+    {"egs_gtransformed", "geometry"},
+    {"egs_ndgeometry", "geometry"},
+    {"egs_glib", "geometry definition"},
+    {"egs_angular_spread_source", "source"},
+    {"egs_dynamic_source", "source"},
+    {"egs_source_collection", "source"},
+    {"egs_transformed_source", "source"},
+};
+
+/* egs_lattice reads an inline geometry from a block with one of these titles */
+static bool isLatticeBlock(const string &title) {
+    return same(title, "base geometry") || same(title, "subgeometry");
+}
+
+static bool isInlineDefinition(const string &title, const EGS_Input *parent) {
+    string library;
+    if (parent->getInput("library", library)) {
+        return false;
+    }
+    if (same(library, "egs_lattice") && isLatticeBlock(title)) {
+        return true;
+    }
+    for (size_t i=0; i < sizeof(INLINE_DEFINITIONS)/sizeof(INLINE_DEFINITIONS[0]); i++) {
+        if (same(library, INLINE_DEFINITIONS[i].library) && same(title, INLINE_DEFINITIONS[i].title)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* the locations of the blocks that have an input or an input block of this name */
 static void findLocations(const shared_ptr<EGS_BlockInput> &block, const string &location,
                           const string &name, bool is_block, vector<string> &locations) {
@@ -145,7 +184,19 @@ string EB_UnknownInput::message() const {
 }
 
 EB_InputChecker::EB_InputChecker(const vector<shared_ptr<EGS_BlockInput> > &known, const string &dso_directory):
-    dso_dir(dso_directory), top_level(known) {
+    dso_dir(dso_directory) {
+
+    // a block that holds the top level blocks, so that they are found like any other
+    root = make_shared<EGS_BlockInput>("");
+    for (size_t i=0; i < known.size(); i++) {
+        // not a block of its own: egs_brachy describes here what it adds to all shapes
+        if (same(known[i]->getTitle(), "shape")) {
+            shape_additions.push_back(known[i]);
+            continue;
+        }
+        top_level.push_back(known[i]);
+        root->addBlockInput(known[i]);
+    }
 
     shape = make_shared<EGS_BlockInput>("shape");
     setShapeInputs(shape);
@@ -155,11 +206,6 @@ vector<EB_UnknownInput> EB_InputChecker::check(const EGS_Input *input) {
     unknown.clear();
     reported.clear();
 
-    // a block that holds the top level blocks, so that they are found like any other
-    shared_ptr<EGS_BlockInput> root = make_shared<EGS_BlockInput>("");
-    for (size_t i=0; i < top_level.size(); i++) {
-        root->addBlockInput(top_level[i]);
-    }
     checkItems(input, Blocks(1, root), "");
     return unknown;
 }
@@ -179,7 +225,7 @@ void EB_InputChecker::checkItems(const EGS_Input *parent, const Blocks &known, c
                 string value;
                 bool empty = item->getInput(item->name(), value) != 0;
                 Blocks found;
-                if (!empty || !findBlock(item, known, found)) {
+                if (!empty || !findBlock(item, parent, known, found)) {
                     report(name, location, false, known);
                 }
             }
@@ -193,7 +239,7 @@ void EB_InputChecker::checkItems(const EGS_Input *parent, const Blocks &known, c
         }
 
         Blocks found;
-        if (!findBlock(item, known, found)) {
+        if (!findBlock(item, parent, known, found)) {
             report(name, location, true, known);
             continue;
         }
@@ -209,35 +255,40 @@ void EB_InputChecker::checkItems(const EGS_Input *parent, const Blocks &known, c
     }
 }
 
-bool EB_InputChecker::findBlock(const EGS_Input *block, const Blocks &known, Blocks &found) {
+bool EB_InputChecker::findBlock(const EGS_Input *block, const EGS_Input *parent, const Blocks &known, Blocks &found) {
 
     string title = trim(block->name());
     found = nestedBlocks(known, title);
-    bool is_known = !found.empty();
-
-    bool is_shape = title.size() >= 5 && same(title.substr(title.size()-5), "shape");
-    bool from_library = is_shape || same(title, "geometry") || same(title, "source") || same(title, "ausgab object");
-
-    // a geometry definition can be inside of a geometry (egs_glib)
-    if (!is_known && same(title, "geometry definition")) {
-        for (size_t i=0; i < top_level.size(); i++) {
-            if (same(top_level[i]->getTitle(), title)) {
-                found.push_back(top_level[i]);
-            }
-        }
-        return true;
-    }
 
     // the medium of a material is the title of its block
-    if (!is_known) {
+    if (found.empty()) {
         found = nestedBlocks(known, "myMediumName");
         if (!found.empty()) {
             return true;
         }
     }
 
-    if (!from_library) {
-        return is_known;
+    // does the block belong here?
+    if (found.empty() && !isInlineDefinition(title, parent)) {
+        return false;
+    }
+
+    // it does: find the description of what is in it
+    if (found.empty() && isLatticeBlock(title)) {
+        found.push_back(make_shared<EGS_BlockInput>(title));
+        found[0]->addBlockInput("geometry");
+        return true;
+    }
+    if (same(title, "geometry definition")) {
+        if (found.empty()) {
+            found = nestedBlocks(Blocks(1, root), title);
+        }
+        return true;
+    }
+
+    bool is_shape = title.size() >= 5 && same(title.substr(title.size()-5), "shape");
+    if (!is_shape && !same(title, "geometry") && !same(title, "source") && !same(title, "ausgab object")) {
+        return true;
     }
 
     string library;
@@ -252,17 +303,9 @@ bool EB_InputChecker::findBlock(const EGS_Input *block, const Blocks &known, Blo
     else if (is_shape) {
         found.push_back(shape);
     }
-    else if (!is_known) {
-        return true;
-    }
 
     if (is_shape) {
-        // what egs_brachy adds to all shapes
-        for (size_t i=0; i < top_level.size(); i++) {
-            if (same(top_level[i]->getTitle(), "shape")) {
-                found.push_back(top_level[i]);
-            }
-        }
+        found.insert(found.end(), shape_additions.begin(), shape_additions.end());
     }
     return true;
 }

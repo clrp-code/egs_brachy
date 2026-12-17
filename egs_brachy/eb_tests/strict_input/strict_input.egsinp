@@ -58,6 +58,13 @@
         name = phantom_w_source
         base geometry = phantom
         inscribed geometries = source
+
+        # an envelope only has the names of geometries: this one is not read
+        :start geometry:
+            library = egs_spheres
+            name = misplaced
+            radii = 0.05
+        :stop geometry:
     :stop geometry:
 
     # tell egs_brachy which is the seed geometry
@@ -89,6 +96,11 @@
             radius = 0.0000001
 
         :stop shape:
+
+        :start sorce shape: # not a shape of this source
+            type = point
+            position = 0 0 0
+        :stop sorce shape:
 
         :start spectrum:
             type = monoenergetic

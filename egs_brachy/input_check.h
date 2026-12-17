@@ -95,9 +95,12 @@ private:
     void checkItems(const EGS_Input *parent, const Blocks &known, const string &location);
 
     /*! \brief Find the descriptions of a block. Returns false if a block with
-     * this title is not known; \a found is empty if it is known but has no
-     * description. */
-    bool findBlock(const EGS_Input *block, const Blocks &known, Blocks &found);
+     * this title does not belong in \a parent; \a found is empty if it does but
+     * has no description.
+     *
+     * Where a block can be does not depend on what it contains: the library of
+     * a geometry describes the inputs in it, not where it can be. */
+    bool findBlock(const EGS_Input *block, const EGS_Input *parent, const Blocks &known, Blocks &found);
 
     /*! \brief Get the description from an egs++ library, null if there is none */
     shared_ptr<EGS_BlockInput> getLibraryBlock(const string &library);
@@ -110,6 +113,8 @@ private:
 
     string dso_dir;
     Blocks top_level;
+    Blocks shape_additions; // what egs_brachy adds to all shapes
+    shared_ptr<EGS_BlockInput> root;
     shared_ptr<EGS_BlockInput> shape;
 
     vector<EB_UnknownInput> unknown;
