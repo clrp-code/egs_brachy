@@ -86,6 +86,7 @@ private:
 
     int nsources;
     EGS_Float dose_scale;
+    bool absolute_dose; ///< true if the scaling factor converts doses to Gy
 
     EGS_Float total_radiant_e;
     EGS_I64 cur_history;
@@ -192,6 +193,9 @@ public:
 
     /*! \brief set dose scaling factor for output */
     void setDoseScale(EGS_Float);
+
+    /*! \brief tell the phantom that the scaling factor converts doses to absolute dose in Gy */
+    void setAbsoluteDose(bool);
 
     void update(EB_Message message, void *data);
 

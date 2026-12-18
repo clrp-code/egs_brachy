@@ -1,0 +1,21 @@
+# Half-lives of the radionuclides of the source models in lib/geometry/sources.
+#
+# Used with the nuclide of the 'source data' block of a source model for the
+# conversion to absolute dose.
+#
+# Values are those of the NNDC (National Nuclear Data Center, Brookhaven
+# National Laboratory), from the NuDat 3 decay radiation search
+# (https://www.nndc.bnl.gov/nudat3/), retrieved on 2026-12-17. They come from
+# the ENSDF evaluation given on each line. Check for a new evaluation when
+# this file is updated, and change the retrieval date.
+#
+# Columns: nuclide, half-life, unit (d or y), standard uncertainty in the same
+# unit, then a comment with the evaluation. One year is 365.2422 days.
+#
+Co-60    1925.28   d   0.14    # Nucl. Data Sheets 114, 1849 (2013)
+Pd-103   16.991    d   0.019   # Nucl. Data Sheets 110, 2081 (2009)
+I-125    59.400    d   0.010   # Nucl. Data Sheets 112, 495 (2011)
+Cs-131   9.689     d   0.016   # Nucl. Data Sheets 107, 2715 (2006)
+Cs-137   30.08     y   0.09    # Nucl. Data Sheets 108, 2173 (2007)
+Yb-169   32.018    d   0.005   # Nucl. Data Sheets 109, 2033 (2008)
+Ir-192   73.829    d   0.011   # Nucl. Data Sheets 113, 1871 (2012)

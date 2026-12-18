@@ -389,11 +389,68 @@ distributions [lib/geometry/sources](lib/geometry/sources),
 eye plaques [lib/geometry/eye_plaques](lib/geometry/eye_plaques) and sets of transformations
 [lib/geometry/transformations/](lib/geometry/transformations/).
 
+\subsubsection sourcedata The source data block
+
+A source model can carry the data that egs\_brachy needs to convert doses to
+absolute dose (see \ref absdose) in a `source data` block. The block is read
+only when the egsinp file has an `absolute dose` block. It has no effect on
+the geometry or on any other simulation, and a source model without it works
+as before.
+
+\verbatim
+:start source data:
+    nuclide = Ir-192
+    air kerma per history = 1.1514E-13
+    air kerma spectrum = Ir192_NNDC_2.6_line.spectrum
+:stop source data:
+\endverbatim
+
+| Key | Meaning | If it is absent |
+|-----|---------|-----------------|
+| `nuclide` | The radionuclide, e.g. `Ir-192`. It selects the half-life in the half-life file. Case, spaces and hyphens are ignored, so `ir192` and `Ir 192` are the same nuclide | `half-life` must be given in the `absolute dose` block |
+| `air kerma per history` | The air-kerma strength per history of this source model, in Gy cm^2 | `air kerma per history` must be given in the `absolute dose` block |
+| `air kerma spectrum` | The spectrum file that the air kerma per history was calculated with: the name of a file in `lib/spectra`, or a path (which can start with `$EGS_HOME`). The contents of this file, other than its title line, are compared with those of the spectrum file of the simulation source. The names of the two files do not matter | The simulation stops, because the value cannot be checked against the spectrum in use, unless `air kerma per history` is given in the `absolute dose` block |
+
+Where the block goes:
+
+- In a `.geom` file that is included in an `egs_glib` geometry, it goes
+  *beside* the `:start geometry definition:` block, before or after it, and
+  not inside it. All source models of the library have it there. The contents
+  of the included file become part of the `egs_glib` geometry block of the
+  egsinp file, which is where egs\_brachy looks for it.
+- For a source that is defined in the egsinp file itself, it goes directly
+  inside the `:start geometry:` block of the source, with any geometry
+  library.
+
+In both cases the geometry must be named in `source geometries`, which is how
+egs\_brachy finds the block: nothing else is added to the egsinp file.
+
+The conversion reads one source model. If several source geometries are
+named, each of them must have the block and the blocks must be the same;
+otherwise the simulation stops, because the values of one geometry may not
+hold for the others. This is the case for a source built from several
+geometries in the egsinp file, and for a simulation with two source models.
+Giving `air kerma per history` and `half-life` in the `absolute dose` block
+takes the place of the blocks; the values are then yours to get right for
+every source.
+
+For your own source model, calculate the air kerma per history with that
+model and the spectrum that you will use for the dose calculation, and name
+that spectrum in the block (see
+[lib/spectra/README.md](lib/spectra/README.md) for why the value does not
+carry over to another spectrum).
+
+The half-life file, by default `lib/nuclides/half_lives.dat`, has one nuclide
+per line: its name, the half-life, and the unit (`s`, `min`, `h`, `d` or
+`y`). Anything else on the line, and anything after a `#`, is ignored. To use
+other values, copy the file, edit it and give its path as `half-life file` in
+the `absolute dose` block, or give `half-life` there.
+
 \subsubsection clrprefs CLRP database references
 
 When using geometries from the distributed library, please cite the relevant CLRP database publications.
 
-**Source models** ([lib/geometry/sources](lib/geometry/sources)): dose-rate constants and TG-43 parameters are tabulated in the CLRP TG-43 parameter database version 2 papers.  Air-kerma strength per history factors are recorded on the `# air kerma:` line at the top of each source `.geom` file (see the [user manual](https://clrp-code.github.io/egs_brachy/pdf/egs_brachy_user_manual.pdf)).
+**Source models** ([lib/geometry/sources](lib/geometry/sources)): dose-rate constants and TG-43 parameters are tabulated in the CLRP TG-43 parameter database version 2 papers.  Air-kerma strength per history factors are recorded in the `source data` block of each source `.geom` file (see \ref sourcedata), and on the `# air kerma:` line at its top (see \ref absdose and the [user manual](https://clrp-code.github.io/egs_brachy/pdf/egs_brachy_user_manual.pdf)).
 
 - Low-energy ($^{103}$Pd, $^{125}$I, $^{131}$Cs) sources: Safigholi H, Chamberland MJP, Taylor REP, Allen CH, Martinov MP, Rogers DWO, Thomson RM, Update of the CLRP TG-43 parameter database for low-energy brachytherapy sources, Med. Phys. **47**, 4656-4669 (2020). https://doi.org/10.1002/mp.14249 ([pdf](https://clrp-code.github.io/egs_brachy/pdf/clrp_tg43_le_2020.pdf))
 - High-energy ($^{169}$Yb, $^{192}$Ir, $^{137}$Cs, $^{60}$Co) sources: Safigholi H, Chamberland MJP, Taylor REP, Martinov MP, Rogers DWO, Thomson RM, Update of the CLRP Monte Carlo TG-43 parameter database for high-energy brachytherapy sources, Med. Phys. **50**, 1928-1941 (2023). https://doi.org/10.1002/mp.16176 ([pdf](https://clrp-code.github.io/egs_brachy/pdf/clrp_tg43_he_2023.pdf))
@@ -498,6 +555,9 @@ The 'scoring options' input block currently has the following keys:
 
 - 'dose scaling factor': (Optional) Allows you to scale all dose files output by
    egs_brachy by a constant factor.
+
+- 'absolute dose': (Optional) An input block that converts the doses to
+   absolute doses in Gy. See \ref absdose below.
 
 A sample 'scoring options' block looks like this:
 \verbatim
@@ -1640,9 +1700,10 @@ as well.
 
 The 3ddose file format is described in section 6.2 of the [egs\_brachy manual](https://clrp-code.github.io/egs_brachy/pdf/egs_brachy_user_manual.pdf).
 By default, the doses are reported in units of Gray per effective history per
-source (see \ref dosenorm below). If
-a dose scaling factor is provided within the egsinp file to convert the results to absolute dose
-as per section 7.4.3 of the egs\_brachy manual, then the units of the doses will simply be Gy.
+source (see \ref dosenorm below). With an `absolute dose` block in the scoring
+options (see \ref absdose below), the doses are absolute doses in Gy. A
+`dose scaling factor` can also be used to convert the results to absolute dose
+as per the section on absolute dose of the egs\_brachy manual.
 
 If `score scatter dose` is enabled, egs\_brachy will score primary, single
 scattered and multiple scattered dose (normalized to total radiant energy) and
@@ -1655,6 +1716,92 @@ the dose calculation added in quadrature to the error on the volume correction
 calculation.
 
 
+\subsubsection absdose Absolute dose
+
+By default the doses are per history, and a relative dose distribution needs
+nothing more. With an `absolute dose` block in the scoring options,
+egs\_brachy converts the doses of a radionuclide source to absolute doses in
+Gy:
+
+\verbatim
+:start scoring options:
+    :start absolute dose:
+        air kerma strength = 0.5      # in U
+        treatment time = permanent    # or 'dwell times', or e.g. '30 d'
+    :stop absolute dose:
+    ...
+:stop scoring options:
+\endverbatim
+
+Every dose is multiplied by
+
+    (S_K / s_K) * tau * (1 - exp(-T / tau))
+
+where S_K is the air-kerma strength, s_K the air-kerma strength per history of
+the source model, tau the mean life of the nuclide (its half-life divided by
+ln 2) and T the treatment time. For a permanent implant the last term is 1.
+
+| Input | Meaning |
+|-------|---------|
+| `air kerma strength` | (Required) The air-kerma strength at the start of the treatment, in U (1 U = 1 cGy cm^2 / h). With several sources, it is that of the source with the largest weight, because doses are per history of that source (see \ref dosenorm) |
+| `treatment time` | (Required) `permanent`, `dwell times`, or a number followed by `s`, `min`, `h` or `d` |
+| `air kerma per history` | (Optional) s_K in Gy cm^2. By default it is read from the source model |
+| `half-life` | (Optional) A number followed by `s`, `min`, `h`, `d` or `y` (days if there is no unit). By default it is read from the half-life file, for the nuclide of the source model |
+| `half-life file` | (Optional) By default `$EGS_HOME/egs_brachy/lib/nuclides/half_lives.dat`, with half-lives from NNDC NuDat 3 |
+
+The three kinds of treatment time:
+
+- `permanent`: a permanent implant. Give `source weights` in proportion to the
+  air-kerma strengths of the seeds if they differ.
+- A time, e.g. `treatment time = 30 d`: a temporary implant in which all
+  sources are in place for that time.
+- `dwell times`: a stepping source in the superposition run mode. The
+  `source weights` of the source definition are then the dwell times in
+  seconds, and T is the longest of them. There must be one dwell time for
+  each source position, none negative and at least one more than zero. (In
+  other simulations, missing source weights are taken as 1; here that would
+  invent a dwell time.) The decay of the source between the
+  start of the treatment and each dwell is not applied: an Ir-192 source
+  decays by 0.007% in 10 minutes. Where that matters, give weights that
+  include the decay and use `dose scaling factor`.
+
+The source models of the library carry what the conversion needs in a
+`source data` block of their `.geom` file: the nuclide, the air kerma per
+history and the spectrum it was calculated with. The block, its keys and where
+to put it in your own source model are described in \ref sourcedata. It is
+found through the `source geometries` input, so nothing is repeated in the
+egsinp file. A source model without the block works as before; it is only
+needed for this conversion, and `air kerma per history` and `half-life` can
+be given in the `absolute dose` block instead.
+
+The simulation stops before any history is run if the conversion would not be
+right:
+
+- The simulation source does not sample a tabulated spectrum with the same
+  contents as the file named by `air kerma spectrum`. A spectrum of another
+  type, such as `monoenergetic`, stops the simulation even if its input has a
+  `spectrum file`. A history is one photon sampled from the spectrum, so
+  the air kerma per history only holds for the spectrum it was calculated
+  with; see [lib/spectra/README.md](lib/spectra/README.md), where two spectra
+  of Pd-103 give values 11% apart. Giving `air kerma per history` in the block
+  skips this check; the value must then be one calculated with the source of
+  the simulation, e.g. for a phase-space source or `egs_radionuclide_source`.
+- `dose scaling factor` is also given, or `score scatter dose` is on (those
+  doses are per radiant energy, not per history).
+- `dwell times` is used outside the superposition run mode, or the
+  `source weights` are not one dwell time for each source position.
+- The source geometries do not all have the same `source data`, or only some
+  of them have it (see \ref sourcedata).
+- A value is missing, is not a number, or is not finite and positive: the
+  message says which one and where it is read from. A value given in the
+  `absolute dose` block is never replaced by one from the library.
+
+The egslog file lists every term of the conversion and where it was read from.
+The dose metadata file records them in the `absolute dose` object of
+`simulation`, and has `"unit": "Gy"` in `dose`. The same factor applies to the
+energy deposition doses. Doses of electronic brachytherapy sources are not
+converted by this block.
+
 \subsubsection dosemetadata Dose metadata files
 
 A small JSON file is written beside each 3ddose file, with the same name but
@@ -1664,9 +1811,9 @@ file can still be understood without its egslst file:
 
 | Object | Content |
 |--------|---------|
-| `dose` | the dose file and type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
+| `dose` | the dose file and type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, `"unit": "Gy"` if the doses are absolute (see \ref absdose), the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
 | `phantom` | the name, type, voxels, extent, and the density of each medium |
-| `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, geometry errors, stuck particles and energy balance |
+| `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, geometry errors, stuck particles and energy balance, and the terms of the conversion to absolute dose if there is one |
 | `transport parameters` | the values in use, including defaults. Energies are in MeV, and Ecut includes the electron rest energy |
 | `variance reduction` | the techniques in use and their settings |
 | `volume correction` | the method, its settings and the CPU time of each correction, if there are any |
