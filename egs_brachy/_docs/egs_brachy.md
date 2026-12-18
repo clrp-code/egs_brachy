@@ -320,6 +320,11 @@ run at the first error. Keep it while setting up; for long production runs a
 small limit (for example 10) avoids losing a run to a single rare event.
 Investigate any non-zero count rather than raising the limit.
 
+To see the last geometry steps before each error, add
+`store geometry steps = yes` to the run control block and run the simulation
+again. The steps are not stored by default, because storing them slows down
+every simulation by a few percent.
+
 The `_wrapped.geom` models in some source directories place the seed inside a
 10 um water cylinder. They were a workaround for geometry errors and are no
 longer needed; use the unwrapped models for new work. The wrapper is part of

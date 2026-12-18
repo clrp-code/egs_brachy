@@ -1547,6 +1547,10 @@ void EB_Application::initMuenData(EGS_Input *scoring_options) {
         }
 
         media_muen[med_idx] = tmp_muen;
+        if ((int)media_muen_by_index.size() <= med_idx) {
+            media_muen_by_index.resize(med_idx + 1, 0);
+        }
+        media_muen_by_index[med_idx] = tmp_muen;
         egsInformation(
             "Set medium %d (%s) to use muen data: %s\n",
             med_idx, transport_med.c_str(), scoring_med.c_str()
@@ -1870,24 +1874,25 @@ int EB_Application::ausgab(int iarg) {
     bool in_phantom = ginfo.isPhantom(global_ir);
     bool in_source = ginfo.isSource(global_ir);
 
+    /* extra scoring regions: the geometry name is not copied, because this
+     * is done at every step */
     bool is_extra_scoring_reg = false;
-    string local_geom_name = "";
-    int local_geom_ir = -1;
+    const string *local_geom_name = 0;
     int extra_reg_dose_index = -1;
 
     if (extra_scoring_reg.size() > 0 && global_ir >= 0){
 
         // local geom object info
         GeomRegT local = ginfo.globalToLocal(global_ir);
-        local_geom_ir = local.second;
-        local_geom_name = local.first->getName();
+        int local_geom_ir = local.second;
 
         // check if the current geometry has extra scoring regions
-        map<string, vector<int> >::iterator i = extra_scoring_reg.find(local_geom_name);
+        map<string, vector<int> >::iterator i = extra_scoring_reg.find(local.first->getName());
         if (i != extra_scoring_reg.end()){
             vector<int>::iterator it = find(i->second.begin(), i->second.end(), local_geom_ir);
             if (it != i->second.end()){
                 is_extra_scoring_reg = true;
+                local_geom_name = &i->first;
                 extra_reg_dose_index = distance(i->second.begin(), it);
             }
         }
@@ -1938,19 +1943,23 @@ int EB_Application::ausgab(int iarg) {
 
     /* these notifications may be used by subscribers like spectrum
      * scoring objects, latch control etc */
-    EBSendMessage send_messages[] = {
-        EBSendMessage(is_before_transport, PARTICLE_TAKING_STEP),
-        EBSendMessage(is_after_transport, PARTICLE_TOOK_STEP),
-        EBSendMessage(escaping_source, PARTICLE_ESCAPING_SOURCE),
-        EBSendMessage(escaped_source, PARTICLE_ESCAPED_SOURCE),
-        EBSendMessage(escaping_geom, PARTICLE_ESCAPING_GEOM),
-        EBSendMessage(escaped_geom, PARTICLE_ESCAPED_GEOM)
-    };
-    int nmesg = sizeof(send_messages)/sizeof(send_messages[0]);
-    for (int m=0; m < nmesg; m++) {
-        if (send_messages[m].first) {
-            pevent_pub.notify(send_messages[m].second, &top_p);
-        }
+    if (is_before_transport) {
+        pevent_pub.notify(PARTICLE_TAKING_STEP, &top_p);
+    }
+    if (is_after_transport) {
+        pevent_pub.notify(PARTICLE_TOOK_STEP, &top_p);
+    }
+    if (escaping_source) {
+        pevent_pub.notify(PARTICLE_ESCAPING_SOURCE, &top_p);
+    }
+    if (escaped_source) {
+        pevent_pub.notify(PARTICLE_ESCAPED_SOURCE, &top_p);
+    }
+    if (escaping_geom) {
+        pevent_pub.notify(PARTICLE_ESCAPING_GEOM, &top_p);
+    }
+    if (escaped_geom) {
+        pevent_pub.notify(PARTICLE_ESCAPED_GEOM, &top_p);
     }
 
     /* copy the top_p.latch bit to the stack before returning from ausgab.
@@ -2006,7 +2015,8 @@ int EB_Application::ausgab(int iarg) {
 
     if (score_tracklength) {
 
-        EGS_Interpolator *interp = media_muen[the_useful->medium-1];
+        int imed = the_useful->medium-1;
+        EGS_Interpolator *interp = imed >= 0 && imed < (int)media_muen_by_index.size() ? media_muen_by_index[imed] : 0;
         EGS_Float muen_val = interp ? interp->interpolateFast(the_epcont->gle) : 0;
         EGS_Float tracklength_edep = the_epcont->tvstep*top_p.E*muen_val*top_p.wt;
 
@@ -2016,7 +2026,7 @@ int EB_Application::ausgab(int iarg) {
             if (needs_vol_cor) {
                 vol = phant->getUncorrectedVolume(phant_ir);
             } else {
-                vol = phant->getCorrectedVolume(phant_ir);
+                vol = phant->getScoringVolume(phant_ir);
             }
 
             if (vol > 0) {
@@ -2025,8 +2035,8 @@ int EB_Application::ausgab(int iarg) {
         }
 
         if (is_extra_scoring_reg){
-            vol = extra_scoring_vols[local_geom_name][extra_reg_dose_index];
-            extra_scoring_doses[local_geom_name]->score(extra_reg_dose_index, tracklength_edep / vol);
+            vol = extra_scoring_vols[*local_geom_name][extra_reg_dose_index];
+            extra_scoring_doses[*local_geom_name]->score(extra_reg_dose_index, tracklength_edep / vol);
         }
     }
 
@@ -2041,7 +2051,7 @@ int EB_Application::ausgab(int iarg) {
             if(needs_vol_cor) {
                 mass = phant->getUncorrectedMass(phant_ir);
             } else {
-                mass = phant->getRealMass(phant_ir);
+                mass = phant->getScoringMass(phant_ir);
             }
 
             if (mass > 0) {
@@ -2050,8 +2060,8 @@ int EB_Application::ausgab(int iarg) {
         }
 
         if (is_extra_scoring_reg){
-            mass = extra_scoring_mass[local_geom_name][extra_reg_dose_index];
-            extra_scoring_doses[local_geom_name]->score(extra_reg_dose_index, edep / mass);
+            mass = extra_scoring_mass[*local_geom_name][extra_reg_dose_index];
+            extra_scoring_doses[*local_geom_name]->score(extra_reg_dose_index, edep / mass);
         }
     }
 

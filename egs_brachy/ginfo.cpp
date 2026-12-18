@@ -503,29 +503,9 @@ GeomRegT GeomInfo::globalToLocal(int ir) {
 }
 
 
-int GeomInfo::globalToLocalReg(int ir) {
-    return ir >= 0 && ir < nreg_total ? global_ir_to_local_ir[ir] : -1;
-}
-
-
 int GeomInfo::localToGlobal(GeomRegT local) {
     GeomRegionInfo gri = geom_to_regioninfo[local.first];
     return gri.start + local.second;
-}
-
-
-bool GeomInfo::isPhantom(int ir) {
-    return ir >= 0 && ir < nreg_total && global_ir_to_phant[ir] >= 0;
-}
-
-
-bool GeomInfo::isSource(int ir) {
-    return ir >= 0 && ir < nreg_total && global_ir_to_source[ir] >= 0;
-}
-
-
-int GeomInfo::phantomFromRegion(int ir) {
-    return ir >= 0 && ir < nreg_total ? global_ir_to_phant[ir] : -1;
 }
 
 

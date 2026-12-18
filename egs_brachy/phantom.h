@@ -96,6 +96,17 @@ private:
 
     std::map<int, double> corrected_volumes; ///< Corrected volume in a given region
     std::map<int, double> volume_uncertainty;
+    int n_regions; ///< Number of regions of the phantom geometry
+
+    /* The volume and mass of each region, as getCorrectedVolume and
+     * getRealMass return them, stored so the scoring at every step reads one
+     * value instead of asking the geometry. Filled on the first scored step
+     * (after all volume corrections are set), and only for the dose types
+     * that are scored. */
+    std::vector<EGS_Float> scoring_volume; ///< getCorrectedVolume of each region, if tracklength dose is scored
+    std::vector<EGS_Float> scoring_mass; ///< getRealMass of each region, if interaction dose is scored
+    bool scoring_norm_ready; ///< true once scoring_volume and scoring_mass are filled
+    void fillScoringNorms();
 
     /*! \brief write some stats about dose arrays*/
     /*! \brief write statistics of the dose to the log and return the main ones as metadata */
@@ -203,6 +214,23 @@ public:
 
     /*! \brief get uncorrected volume for a given region */
     EGS_Float getCorrectedVolume(int ireg);
+
+    /*! \brief corrected volume of a region, as getCorrectedVolume, for the
+     * scoring at every step */
+    EGS_Float getScoringVolume(int ireg) {
+        if (!scoring_norm_ready) {
+            fillScoringNorms();
+        }
+        return scoring_volume.empty() ? getCorrectedVolume(ireg) : scoring_volume[ireg];
+    }
+
+    /*! \brief mass of a region, as getRealMass, for the scoring at every step */
+    EGS_Float getScoringMass(int ireg) {
+        if (!scoring_norm_ready) {
+            fillScoringNorms();
+        }
+        return scoring_mass.empty() ? getRealMass(ireg) : scoring_mass[ireg];
+    }
 
     /*! \brief get volume unc */
     EGS_Float getVolumeUncertainty(int ireg);
