@@ -51,6 +51,7 @@ const EGS_Float DAYS_PER_YEAR = 365.2422;
 const EGS_Float GY_CM2_PER_H_PER_U = 0.01; // 1 U = 1 cGy cm^2 / h
 
 const char *default_half_life_file = "$EGS_HOME/egs_brachy/lib/nuclides/half_lives.dat";
+const char *default_spectra_dir = "$EGS_HOME/egs_brachy/lib/spectra/";
 
 // Ir-192, Ir192 and ir 192 are the same nuclide
 string nuclideKey(const string &nuclide) {
@@ -63,17 +64,27 @@ string nuclideKey(const string &nuclide) {
     return key;
 }
 
-string baseName(const string &path) {
-    size_t p = path.find_last_of("/\\");
-    string name = p == string::npos ? path : path.substr(p + 1);
-    size_t last = name.find_last_not_of(" \t\r");
-    return last == string::npos ? "" : name.substr(0, last + 1);
+string trimmed(const string &text) {
+    size_t first = text.find_first_not_of(" \t\r");
+    size_t last = text.find_last_not_of(" \t\r");
+    return first == string::npos ? "" : text.substr(first, last - first + 1);
 }
 
+/* a finite number with nothing after it */
 bool toNumber(const string &text, EGS_Float &value) {
     char *end;
     value = strtod(text.c_str(), &end);
-    return end != text.c_str() && *end == 0;
+    return end != text.c_str() && *end == 0 && std::isfinite(value);
+}
+
+/* Read a key that holds one number. Returns 0 if the key is absent, 1 if it
+ * holds one finite number and -1 if it holds anything else. */
+int readNumber(EGS_Input *block, const string &key, EGS_Float &value) {
+    vector<string> words;
+    if (block->getInput(key, words)) {
+        return 0;
+    }
+    return words.size() == 1 && toNumber(words[0], value) ? 1 : -1;
 }
 
 void stop(const string &message) {
@@ -84,12 +95,13 @@ void stop(const string &message) {
 
 bool readSourceData(EGS_Input *geom_input, const string &geom_name, EB_SourceData &data) {
 
+    data.geometry = geom_name;
+
     EGS_Input *block = geom_input->getInputItem("source data");
     if (!block) {
         return false;
     }
-
-    data.geometry = geom_name;
+    data.has_block = true;
 
     vector<string> words;
     if (!block->getInput("nuclide", words)) {
@@ -100,11 +112,11 @@ bool readSourceData(EGS_Input *geom_input, const string &geom_name, EB_SourceDat
 
     string spectrum;
     if (!block->getInput("air kerma spectrum", spectrum)) {
-        data.spectrum = baseName(spectrum);
+        data.spectrum = trimmed(spectrum);
     }
 
     EGS_Float kerma;
-    if (!block->getInput("air kerma per history", kerma) && kerma > 0) {
+    if (readNumber(block, "air kerma per history", kerma) == 1 && kerma > 0) {
         data.air_kerma_per_history = kerma;
     }
 
@@ -155,16 +167,43 @@ bool EB_AbsoluteDose::readHalfLife(const string &file, const string &nuclide, EG
         istringstream fields(line);
         string name, unit;
         EGS_Float value;
-        if (fields >> name >> value >> unit && nuclideKey(name) == key && value > 0) {
+        if (fields >> name >> value >> unit && nuclideKey(name) == key && value > 0 && std::isfinite(value)) {
             return toHours(value, unit, hours);
         }
     }
     return false;
 }
 
+bool EB_AbsoluteDose::readSpectrumFile(const string &file, vector<double> &numbers) {
+
+    numbers.clear();
+
+    ifstream in(file.c_str());
+    if (!in) {
+        return false;
+    }
+
+    // the first line is a title; the rest is numbers separated by spaces or commas
+    string line;
+    getline(in, line);
+    while (getline(in, line)) {
+        replace(line.begin(), line.end(), ',', ' ');
+        istringstream fields(line);
+        string word;
+        while (fields >> word) {
+            EGS_Float value;
+            if (!toNumber(word, value)) {
+                return false;
+            }
+            numbers.push_back(value);
+        }
+    }
+    return !numbers.empty();
+}
+
 void EB_AbsoluteDose::init(EGS_Input *block, const vector<EB_SourceData> &source_data,
-                           const string &run_spectrum, const string &source_type, bool superposition,
-                           bool weights_given, EGS_Float max_weight) {
+                           const EB_RunSpectrum &run_spectrum, bool superposition,
+                           const vector<EGS_Float> &weights, int nsources) {
 
     if (!block) {
         return;
@@ -172,33 +211,53 @@ void EB_AbsoluteDose::init(EGS_Input *block, const vector<EB_SourceData> &source
     requested = true;
 
     // air-kerma strength of the source
-    if (block->getInput("air kerma strength", air_kerma_strength) || air_kerma_strength <= 0) {
-        stop("the 'air kerma strength' input is required. It is the air-kerma strength of the source\n"
-             "with the largest weight at the start of the treatment, in U (1 U = 1 cGy cm^2 / h).");
+    if (readNumber(block, "air kerma strength", air_kerma_strength) != 1 || air_kerma_strength <= 0) {
+        stop("the 'air kerma strength' input is required and is a positive number. It is the air-kerma\n"
+             "strength of the source with the largest weight at the start of the treatment, in U\n"
+             "(1 U = 1 cGy cm^2 / h).");
     }
 
-    // the source data of the source model, if it has any
+    // The values of the source model are read from the 'source data' blocks
+    // of the source geometries. They only stand for the whole simulation if
+    // every source geometry has a block and all the blocks agree.
+    const string own_values =
+        "The conversion reads one source model from the source geometries. For another set-up,\n"
+        "give 'air kerma per history' and 'half-life' in the 'absolute dose' block.";
     const EB_SourceData *model = 0;
+    string without_block, model_problem;
+    bool same_kerma = true, same_nuclide = true;
     for (size_t i = 0; i < source_data.size(); i++) {
-        if (!model) {
+        if (!source_data[i].has_block) {
+            without_block += (without_block == "" ? "'" : ", '") + source_data[i].geometry + "'";
+        } else if (!model) {
             model = &source_data[i];
-        } else if (source_data[i].air_kerma_per_history != model->air_kerma_per_history ||
-                   nuclideKey(source_data[i].nuclide) != nuclideKey(model->nuclide) ||
-                   source_data[i].spectrum != model->spectrum) {
-            stop("the source geometries '" + model->geometry + "' and '" + source_data[i].geometry +
-                 "' have different 'source data' blocks.\nThe conversion is for a single source model.");
+        } else {
+            if (source_data[i].air_kerma_per_history != model->air_kerma_per_history ||
+                    source_data[i].spectrum != model->spectrum) {
+                same_kerma = false;
+            }
+            if (nuclideKey(source_data[i].nuclide) != nuclideKey(model->nuclide)) {
+                same_nuclide = false;
+            }
+            if ((!same_kerma || !same_nuclide) && model_problem == "") {
+                model_problem = "the source geometries '" + model->geometry + "' and '" + source_data[i].geometry +
+                                "' have different 'source data' blocks.\n" + own_values;
+            }
         }
     }
-    if (model) {
-        nuclide = model->nuclide;
+    if (model && without_block != "") {
+        model_problem = "the source geometry '" + model->geometry + "' has a 'source data' block and " +
+                        without_block + " has none,\nso the block may not hold for every source. Put the same "
+                        "block in each source geometry.\n" + own_values;
+        same_kerma = same_nuclide = false;
     }
 
     // air-kerma strength per history: from the input, or else from the source model
     EGS_Float kerma_input;
-    int kerma_err = block->getInput("air kerma per history", kerma_input);
-    if (!kerma_err) {
-        if (kerma_input <= 0) {
-            stop("'air kerma per history' is not a positive number.");
+    int kerma_read = readNumber(block, "air kerma per history", kerma_input);
+    if (kerma_read) {
+        if (kerma_read < 0 || kerma_input <= 0) {
+            stop("'air kerma per history' is a positive number, in Gy cm^2.");
         }
         air_kerma_per_history = kerma_input;
         air_kerma_origin = "'air kerma per history' input";
@@ -209,28 +268,12 @@ void EB_AbsoluteDose::init(EGS_Input *block, const vector<EB_SourceData> &source
                  "For a source model without it, give 'air kerma per history' (Gy cm^2) in the\n"
                  "'absolute dose' block.");
         }
+        if (!same_kerma) {
+            stop(model_problem);
+        }
         air_kerma_per_history = model->air_kerma_per_history;
         air_kerma_origin = "'source data' block of geometry '" + model->geometry + "'";
-
-        // a history is one particle sampled from the spectrum, so the value of
-        // the source model only holds for the spectrum it was calculated with
-        const string remedy =
-            "A history is one particle sampled from the spectrum of the source, so this value does not\n"
-            "apply to another spectrum (see lib/spectra/README.md). Use that spectrum, or give the\n"
-            "'air kerma per history' of your own calculation in the 'absolute dose' block.";
-        if (model->spectrum == "") {
-            stop("the 'source data' block of geometry '" + model->geometry + "' has no 'air kerma spectrum',\n"
-                 "so the spectrum that its air kerma per history holds for is not known.\n" + remedy);
-        }
-        if (run_spectrum == "") {
-            stop("the air kerma per history of the source model holds for the spectrum\n    " + model->spectrum +
-                 "\nand the simulation source (" + source_type + ") has no spectrum file to compare it with.\n" +
-                 remedy);
-        }
-        if (run_spectrum != model->spectrum) {
-            stop("the air kerma per history of the source model holds for the spectrum\n    " + model->spectrum +
-                 "\nand the simulation source uses\n    " + run_spectrum + "\n" + remedy);
-        }
+        checkSpectrum(*model, run_spectrum);
     }
 
     // half-life: from the input, or else from the half-life file
@@ -242,14 +285,21 @@ void EB_AbsoluteDose::init(EGS_Input *block, const vector<EB_SourceData> &source
             stop("'half-life' is a positive number followed by an optional unit (s, min, h, d or y; d if left out).");
         }
         half_life_origin = "'half-life' input";
+        if (model && same_nuclide) {
+            nuclide = model->nuclide;
+        }
     } else {
         string file = default_half_life_file;
         block->getInput("half-life file", file);
         file = egsExpandPath(file);
-        if (nuclide == "") {
+        if (model && !same_nuclide) {
+            stop(model_problem);
+        }
+        if (!model || model->nuclide == "") {
             stop("no half-life was found. The 'source data' block of the source model names no nuclide.\n"
                  "Give 'half-life' in the 'absolute dose' block.");
         }
+        nuclide = model->nuclide;
         if (!readHalfLife(file, nuclide, half_life)) {
             stop("no half-life was found for " + nuclide + " in\n    " + file +
                  "\nGive 'half-life' in the 'absolute dose' block, or the path of a half-life file as 'half-life file'.");
@@ -263,7 +313,7 @@ void EB_AbsoluteDose::init(EGS_Input *block, const vector<EB_SourceData> &source
         "'treatment time' is one of:\n"
         "    permanent      the source stays in place\n"
         "    dwell times    superposition mode: the source weights are the dwell times in seconds\n"
-        "    a number followed by a unit (s, min, h or d)";
+        "    a positive number followed by a unit (s, min, h or d)";
     if (block->getInput("treatment time", tt)) {
         stop("the 'treatment time' input is required.\n" + tt_help);
     }
@@ -275,12 +325,34 @@ void EB_AbsoluteDose::init(EGS_Input *block, const vector<EB_SourceData> &source
         if (!superposition) {
             stop("'treatment time = dwell times' is for the superposition run mode.");
         }
-        if (!weights_given || max_weight <= 0) {
+        if (weights.empty()) {
             stop("'treatment time = dwell times' reads the dwell times, in seconds, from 'source weights',\n"
                  "and the source definition has none.");
         }
+        ostringstream counts;
+        counts << "'source weights' has " << weights.size() << " value" << (weights.size() == 1 ? "" : "s") <<
+               " and there " << (nsources == 1 ? "is " : "are ") << nsources << " source position" <<
+               (nsources == 1 ? "" : "s") << ".";
+        const string dwell_help =
+            "'treatment time = dwell times' reads one dwell time in seconds for each source position from\n"
+            "'source weights'. Dwell times are zero or more, and at least one is more than zero.\n";
+        if ((int)weights.size() != nsources) {
+            stop(dwell_help + counts.str());
+        }
+        EGS_Float longest = 0;
+        for (size_t i = 0; i < weights.size(); i++) {
+            if (!std::isfinite(weights[i]) || weights[i] < 0) {
+                ostringstream bad;
+                bad << "Value " << i + 1 << " of 'source weights' is " << weights[i] << ".";
+                stop(dwell_help + bad.str());
+            }
+            longest = max(longest, weights[i]);
+        }
+        if (longest <= 0) {
+            stop(dwell_help + "All values of 'source weights' are zero.");
+        }
         treatment = "dwell times";
-        treatment_time = max_weight/3600.;
+        treatment_time = longest/3600.;
     } else {
         EGS_Float value;
         if (tt.size() != 2 || !toNumber(tt[0], value) || value <= 0 || tt[1] == "y" ||
@@ -293,6 +365,59 @@ void EB_AbsoluteDose::init(EGS_Input *block, const vector<EB_SourceData> &source
     effective_time = effectiveTime(treatment_time, half_life, permanent);
     histories_per_hour = air_kerma_strength*GY_CM2_PER_H_PER_U/air_kerma_per_history;
     factor = histories_per_hour*effective_time;
+
+    if (!std::isfinite(factor) || factor <= 0) {
+        ostringstream value;
+        value << factor;
+        stop("the factor to apply to the doses is " + value.str() + ", which is not a positive number.\n"
+             "Check the values of the 'absolute dose' block and of the 'source data' block.");
+    }
+}
+
+void EB_AbsoluteDose::checkSpectrum(const EB_SourceData &model, const EB_RunSpectrum &run) {
+
+    // a history is one particle sampled from the spectrum, so the value of
+    // the source model only holds for the spectrum it was calculated with
+    const string remedy =
+        "A history is one particle sampled from the spectrum of the source, so this value does not\n"
+        "apply to another spectrum (see lib/spectra/README.md). Use that spectrum, or give the\n"
+        "'air kerma per history' of your own calculation in the 'absolute dose' block.";
+
+    if (model.spectrum == "") {
+        stop("the 'source data' block of geometry '" + model.geometry + "' has no 'air kerma spectrum',\n"
+             "so the spectrum that its air kerma per history holds for is not known.\n" + remedy);
+    }
+
+    // a file name alone is a spectrum of the library
+    string reference = model.spectrum;
+    if (reference.find_first_of("/\\") == string::npos) {
+        reference = default_spectra_dir + reference;
+    }
+    reference = egsExpandPath(reference);
+
+    const string holds_for = "the air kerma per history of the source model holds for the spectrum\n    " +
+                             reference + "\n";
+
+    if (!run.has_block || run.type != "tabulated spectrum" || run.file == "") {
+        string uses = !run.has_block ? "has no spectrum" :
+                      run.type != "tabulated spectrum" ? "has a spectrum of type '" + run.type + "'" :
+                      "has no spectrum file";
+        stop(holds_for + "and the simulation source (" + run.source_type + ") " + uses +
+             ", where a tabulated spectrum read from a\nspectrum file is needed to compare the two.\n" + remedy);
+    }
+
+    vector<double> reference_lines, run_lines;
+    if (!readSpectrumFile(reference, reference_lines)) {
+        stop(holds_for + "and that file could not be read, so the spectrum of the simulation source\n"
+             "cannot be compared with it. 'air kerma spectrum' is the name of a file in lib/spectra,\n"
+             "or the path of a spectrum file.\n" + remedy);
+    }
+    string run_file = egsExpandPath(run.file);
+    if (!readSpectrumFile(run_file, run_lines) || run_lines != reference_lines) {
+        stop(holds_for + "and the simulation source uses\n    " + run_file +
+             "\nwhich does not have the same contents.\n" + remedy);
+    }
+    spectrum_file = run_file;
 }
 
 void EB_AbsoluteDose::printSummary() const {
@@ -307,6 +432,9 @@ void EB_AbsoluteDose::printSummary() const {
     egsInformation("        of the source with the largest weight, at the start of the treatment\n");
     egsInformation("    Air-kerma strength per history s_K        = %.6G Gy cm^2\n", air_kerma_per_history);
     egsInformation("        from the %s\n", air_kerma_origin.c_str());
+    if (spectrum_file != "") {
+        egsInformation("        for the spectrum of the simulation source, %s\n", spectrum_file.c_str());
+    }
     if (nuclide != "") {
         egsInformation("    Nuclide                                   = %s\n", nuclide.c_str());
     }
@@ -330,6 +458,9 @@ EB_JSONObject EB_AbsoluteDose::metadata() const {
     result.add("air-kerma strength / U", air_kerma_strength);
     result.add("air-kerma strength per history / Gy cm^2", air_kerma_per_history);
     result.add("air-kerma strength per history from", air_kerma_origin);
+    if (spectrum_file != "") {
+        result.add("spectrum checked", spectrum_file);
+    }
     result.add("nuclide", nuclide);
     result.add("half-life / d", half_life/24.);
     result.add("half-life from", half_life_origin);

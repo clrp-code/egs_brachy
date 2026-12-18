@@ -109,3 +109,44 @@ def compare_3ddose_files(f1, f2, max_percent_diff=None):
 
     return doses_close
 
+
+
+def run_changed_input(inp, name, changes):
+    """Run egs_brachy, in the current directory, on the input text inp after
+    each (old, new) of changes is applied to it. Returns the exit code, the
+    output and whether a dose file was written. The files of the run, and the
+    working directory that a stopped run leaves behind, are removed."""
+
+    import glob
+    import os
+    import shutil
+    from subprocess import PIPE, Popen
+
+    for old, new in changes:
+        if inp.count(old) < 1:
+            raise ValueError("'%s' is not in the input" % old)
+        inp = inp.replace(old, new)
+    try:
+        with open(name + '.egsinp', 'w') as f:
+            f.write(inp)
+        p = Popen('egs_brachy -i ' + name, shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE)
+        out, err = p.communicate(timeout=600)
+        text = out.decode('utf-8', 'replace') + err.decode('utf-8', 'replace')
+        return p.returncode, text, os.path.exists(name + '.phantom.3ddose')
+    finally:
+        for f in glob.glob(name + '.*'):
+            os.remove(f)
+        for d in glob.glob('egsrun_*_%s_*' % name):
+            shutil.rmtree(d)
+
+
+def stops_with(inp, name, changes, message):
+    """True if the changed input stops with the message and writes no dose"""
+    code, text, dose_written = run_changed_input(inp, name, changes)
+    return code != 0 and message in text and not dose_written
+
+
+def runs_with(inp, name, changes, message):
+    """True if the changed input runs to the end, with the message in its output"""
+    code, text, dose_written = run_changed_input(inp, name, changes)
+    return code == 0 and message in text and dose_written

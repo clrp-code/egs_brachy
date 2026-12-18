@@ -52,16 +52,27 @@ using namespace std;
  * The block sits beside the geometry definition in the file of a source
  * model, and so ends up inside of the geometry that loads that file. */
 struct EB_SourceData {
-    string geometry;  ///< name of the source geometry the block was found in
+    string geometry;  ///< name of the source geometry
+    bool has_block;   ///< whether the geometry has a 'source data' block
     string nuclide;   ///< e.g. Ir-192; empty if not given
-    string spectrum;  ///< file name of the spectrum the air kerma holds for; empty if not given
+    string spectrum;  ///< spectrum file the air kerma holds for, as given; empty if not given
     EGS_Float air_kerma_per_history; ///< air-kerma strength per history / Gy cm^2; 0 if not given
 
-    EB_SourceData() : air_kerma_per_history(0) {}
+    EB_SourceData() : has_block(false), air_kerma_per_history(0) {}
+};
+
+/*! \brief The spectrum of the simulation source, as found in the input. */
+struct EB_RunSpectrum {
+    string source_type; ///< type of the simulation source, for messages
+    bool has_block;     ///< whether the simulation source has a spectrum block
+    string type;        ///< the 'type' of the spectrum block, e.g. tabulated spectrum
+    string file;        ///< the 'spectrum file' with its path, if the spectrum is tabulated
+
+    EB_RunSpectrum() : has_block(false) {}
 };
 
 /*! \brief Read the 'source data' block of a geometry input, if it has one.
- * Returns true when a block was found. */
+ * Sets data.has_block and returns it. */
 bool readSourceData(EGS_Input *geom_input, const string &geom_name, EB_SourceData &data);
 
 /*! \brief The 'absolute dose' block of the scoring options.
@@ -85,16 +96,20 @@ public:
      * if something that the conversion needs is missing or inconsistent.
      *
      * \param block the 'absolute dose' input, or 0 if there is none
-     * \param source_data the 'source data' blocks of the source geometries
-     * \param run_spectrum file name of the spectrum of the simulation source, or empty if it has none
-     * \param source_type type of the simulation source, for messages
+     * \param source_data one entry for each source geometry, with its 'source data' block if it has one
+     * \param run_spectrum the spectrum of the simulation source
      * \param superposition whether the run is in superposition mode
-     * \param weights_given whether the input has source weights
-     * \param max_weight the largest source weight, as given in the input */
-    void init(EGS_Input *block, const vector<EB_SourceData> &source_data, const string &run_spectrum,
-              const string &source_type, bool superposition, bool weights_given, EGS_Float max_weight);
+     * \param weights the 'source weights' as given in the input; empty if there are none
+     * \param nsources the number of source positions */
+    void init(EGS_Input *block, const vector<EB_SourceData> &source_data, const EB_RunSpectrum &run_spectrum,
+              bool superposition, const vector<EGS_Float> &weights, int nsources);
 
     void printSummary() const;
+
+    /*! \brief Stop unless the simulation source samples a tabulated spectrum
+     * with the same contents as the one that the air kerma per history of the
+     * source model was calculated with. */
+    void checkSpectrum(const EB_SourceData &model, const EB_RunSpectrum &run);
 
     EB_JSONObject metadata() const;
 
@@ -104,6 +119,10 @@ public:
     /*! \brief Convert a value and a unit (s, min, h, d or y) to hours. Returns false for an unknown unit. */
     static bool toHours(EGS_Float value, const string &unit, EGS_Float &hours);
 
+    /*! \brief Read the lines of a tabulated spectrum file: every number after
+     * its title line. Returns false if the file cannot be read or has none. */
+    static bool readSpectrumFile(const string &file, vector<double> &numbers);
+
     /*! \brief Find the half-life of a nuclide, in hours, in a half-life file. Returns false if not found. */
     static bool readHalfLife(const string &file, const string &nuclide, EGS_Float &hours);
 
@@ -111,6 +130,7 @@ public:
 
     EGS_Float air_kerma_strength;    ///< S_K / U (1 U = 1 cGy cm^2 / h)
     EGS_Float air_kerma_per_history; ///< s_K / Gy cm^2
+    string spectrum_file;           ///< spectrum of the simulation source, when it was compared with that of the source model
     string air_kerma_origin;         ///< where s_K comes from
     string nuclide;
     EGS_Float half_life;             ///< hours

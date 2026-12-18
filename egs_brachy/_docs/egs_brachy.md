@@ -409,7 +409,7 @@ as before.
 |-----|---------|-----------------|
 | `nuclide` | The radionuclide, e.g. `Ir-192`. It selects the half-life in the half-life file. Case, spaces and hyphens are ignored, so `ir192` and `Ir 192` are the same nuclide | `half-life` must be given in the `absolute dose` block |
 | `air kerma per history` | The air-kerma strength per history of this source model, in Gy cm^2 | `air kerma per history` must be given in the `absolute dose` block |
-| `air kerma spectrum` | The spectrum file that the air kerma per history was calculated with. Only the file name is compared with that of the spectrum of the simulation source, not the directory | The simulation stops, because the value cannot be checked against the spectrum in use, unless `air kerma per history` is given in the `absolute dose` block |
+| `air kerma spectrum` | The spectrum file that the air kerma per history was calculated with: the name of a file in `lib/spectra`, or a path (which can start with `$EGS_HOME`). The contents of this file, other than its title line, are compared with those of the spectrum file of the simulation source. The names of the two files do not matter | The simulation stops, because the value cannot be checked against the spectrum in use, unless `air kerma per history` is given in the `absolute dose` block |
 
 Where the block goes:
 
@@ -423,8 +423,16 @@ Where the block goes:
   library.
 
 In both cases the geometry must be named in `source geometries`, which is how
-egs\_brachy finds the block: nothing else is added to the egsinp file. If
-several source geometries are named, their `source data` must be the same.
+egs\_brachy finds the block: nothing else is added to the egsinp file.
+
+The conversion reads one source model. If several source geometries are
+named, each of them must have the block and the blocks must be the same;
+otherwise the simulation stops, because the values of one geometry may not
+hold for the others. This is the case for a source built from several
+geometries in the egsinp file, and for a simulation with two source models.
+Giving `air kerma per history` and `half-life` in the `absolute dose` block
+takes the place of the blocks; the values are then yours to get right for
+every source.
 
 For your own source model, calculate the air kerma per history with that
 model and the spectrum that you will use for the dose calculation, and name
@@ -1749,7 +1757,10 @@ The three kinds of treatment time:
   sources are in place for that time.
 - `dwell times`: a stepping source in the superposition run mode. The
   `source weights` of the source definition are then the dwell times in
-  seconds, and T is the longest of them. The decay of the source between the
+  seconds, and T is the longest of them. There must be one dwell time for
+  each source position, none negative and at least one more than zero. (In
+  other simulations, missing source weights are taken as 1; here that would
+  invent a dwell time.) The decay of the source between the
   start of the treatment and each dwell is not applied: an Ir-192 source
   decays by 0.007% in 10 minutes. Where that matters, give weights that
   include the decay and use `dose scaling factor`.
@@ -1766,8 +1777,10 @@ be given in the `absolute dose` block instead.
 The simulation stops before any history is run if the conversion would not be
 right:
 
-- The spectrum file of the simulation source is not the one named by
-  `air kerma spectrum`. A history is one photon sampled from the spectrum, so
+- The simulation source does not sample a tabulated spectrum with the same
+  contents as the file named by `air kerma spectrum`. A spectrum of another
+  type, such as `monoenergetic`, stops the simulation even if its input has a
+  `spectrum file`. A history is one photon sampled from the spectrum, so
   the air kerma per history only holds for the spectrum it was calculated
   with; see [lib/spectra/README.md](lib/spectra/README.md), where two spectra
   of Pd-103 give values 11% apart. Giving `air kerma per history` in the block
@@ -1775,11 +1788,13 @@ right:
   the simulation, e.g. for a phase-space source or `egs_radionuclide_source`.
 - `dose scaling factor` is also given, or `score scatter dose` is on (those
   doses are per radiant energy, not per history).
-- `dwell times` is used outside the superposition run mode or without
-  `source weights`.
-- The source geometries do not all have the same `source data`.
-- A required value is missing: the message says which one and where it is
-  read from.
+- `dwell times` is used outside the superposition run mode, or the
+  `source weights` are not one dwell time for each source position.
+- The source geometries do not all have the same `source data`, or only some
+  of them have it (see \ref sourcedata).
+- A value is missing, is not a number, or is not finite and positive: the
+  message says which one and where it is read from. A value given in the
+  `absolute dose` block is never replaced by one from the library.
 
 The egslog file lists every term of the conversion and where it was read from.
 The dose metadata file records them in the `absolute dose` object of

@@ -9,7 +9,7 @@
 :start source data:
     nuclide = Ir-192
     air kerma per history = 1.30775E-13
-    air kerma spectrum = two_lines_350keV.spectrum
+    air kerma spectrum = $EGS_HOME/egs_brachy/eb_tests/test_geoms/abs_point/two_lines_350keV.spectrum
 :stop source data:
 
 :start geometry definition:

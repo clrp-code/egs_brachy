@@ -748,7 +748,7 @@ int EB_Application::createPhantoms() {
 
 void EB_Application::findRunSpectrum(EGS_Input *source_definition) {
 
-    run_spectrum_file = "";
+    run_spectrum = EB_RunSpectrum();
 
     string sim_source;
     source_definition->getInput("simulation source", sim_source);
@@ -767,12 +767,20 @@ void EB_Application::findRunSpectrum(EGS_Input *source_definition) {
 
         EGS_Input *spec = src->getInputItem("spectrum");
         if (spec) {
+            run_spectrum.has_block = true;
+
+            // the type decides whether the spectrum file is used at all
+            vector<string> type;
+            spec->getInput("type", type);
+            for (size_t i = 0; i < type.size(); i++) {
+                run_spectrum.type += (i ? " " : "") + type[i];
+            }
+
             string file;
-            if (!spec->getInput("spectrum file", file)) {
-                size_t slash = file.find_last_of("/\\");
-                file = slash == string::npos ? file : file.substr(slash + 1);
+            if (run_spectrum.type == "tabulated spectrum" && !spec->getInput("spectrum file", file)) {
+                size_t first = file.find_first_not_of(" \t\r");
                 size_t last = file.find_last_not_of(" \t\r");
-                run_spectrum_file = last == string::npos ? "" : file.substr(0, last + 1);
+                run_spectrum.file = first == string::npos ? "" : file.substr(first, last - first + 1);
             }
             delete spec;
         }
@@ -795,7 +803,8 @@ int EB_Application::initSource() {
 
 
     /* check if user has defined source weighting */
-    source_weights_given = source_inp->getInput("source weights", source_weights) == 0 && !source_weights.empty();
+    source_inp->getInput("source weights", source_weights);
+    source_weights_input = source_weights;
 
     findRunSpectrum(source_inp);
 
@@ -806,7 +815,6 @@ int EB_Application::initSource() {
 
     // normalize weights
     double max_wt = *max_element(source_weights.begin(), source_weights.end());
-    max_source_weight = max_wt;
     vector<EGS_Float>::iterator it =source_weights.begin();
     for (; it != source_weights.end(); ++it) {
         *it /= max_wt;
@@ -1629,8 +1637,9 @@ void EB_Application::initDoseScaling(EGS_Input *scoring_options) {
                      "cannot be converted to absolute dose. Remove 'score scatter dose' or the 'absolute dose' block.\n"
                      "Simulation stopped\n\n");
         }
-        absolute_dose.init(abs_inp, ginfo.source_data, run_spectrum_file, source->getObjectType(),
-                           run_mode == RM_SUPERPOSITION, source_weights_given, max_source_weight);
+        run_spectrum.source_type = source->getObjectType();
+        absolute_dose.init(abs_inp, ginfo.source_data, run_spectrum, run_mode == RM_SUPERPOSITION,
+                           source_weights_input, nsources);
         delete abs_inp;
         scale = absolute_dose.factor;
         absolute_dose.printSummary();

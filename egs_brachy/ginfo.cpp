@@ -126,10 +126,10 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
         // the file of a source model can hold a 'source data' block beside
         // its geometry definition, which lands in the geometry that loads it
         if (find(source_names.begin(), source_names.end(), name) != source_names.end()) {
+            // one entry for each source geometry, with or without a block
             EB_SourceData data;
-            if (readSourceData(ij, name, data)) {
-                source_data.push_back(data);
-            }
+            readSourceData(ij, name, data);
+            source_data.push_back(data);
         }
 
     }

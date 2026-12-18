@@ -523,7 +523,7 @@ EB_JSONObject EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) 
 
     }
 
-    string units = "Gy/hist";
+    string units = absolute_dose ? "Gy" : "Gy/hist";
     if (type == "pr" || type == "ss" || type == "ms" || type == "to") {
         units = "Gy/R";
         egsInformation("\n    Total radiant energy                          =  %.3G MeV\n", total_radiant_e);
