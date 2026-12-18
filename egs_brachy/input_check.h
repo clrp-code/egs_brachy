@@ -116,6 +116,7 @@ private:
     Blocks shape_additions; // what egs_brachy adds to all shapes
     shared_ptr<EGS_BlockInput> root;
     shared_ptr<EGS_BlockInput> shape;
+    shared_ptr<EGS_BlockInput> source_data; // the source data block of a source geometry
 
     vector<EB_UnknownInput> unknown;
     set<string> reported;

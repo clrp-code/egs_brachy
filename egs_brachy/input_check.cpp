@@ -200,6 +200,11 @@ EB_InputChecker::EB_InputChecker(const vector<shared_ptr<EGS_BlockInput> > &know
 
     shape = make_shared<EGS_BlockInput>("shape");
     setShapeInputs(shape);
+
+    source_data = make_shared<EGS_BlockInput>("source data");
+    source_data->addSingleInput("nuclide", false, "The radionuclide of the source model, e.g. Ir-192.");
+    source_data->addSingleInput("air kerma per history", false, "The air-kerma strength per history of the source model, in Gy cm^2.");
+    source_data->addSingleInput("air kerma spectrum", false, "The spectrum file that the air kerma per history was calculated with.");
 }
 
 vector<EB_UnknownInput> EB_InputChecker::check(const EGS_Input *input) {
@@ -266,6 +271,13 @@ bool EB_InputChecker::findBlock(const EGS_Input *block, const EGS_Input *parent,
         if (!found.empty()) {
             return true;
         }
+    }
+
+    // the data of a source model, see absolute_dose.h: directly in the block
+    // of any geometry, which is where an included .geom file ends up
+    if (found.empty() && same(title, "source data") && same(trim(parent->name()), "geometry")) {
+        found.push_back(source_data);
+        return true;
     }
 
     // does the block belong here?
