@@ -1,6 +1,15 @@
 # seed name: Pd103- BrachySeed_Pd-1
 # air kerma: 5.7029E-14
 
+# Data of this source model, for the conversion to absolute dose.
+# The air kerma per history is the air-kerma strength per history (Gy cm^2),
+# for histories sampled from the air kerma spectrum.
+:start source data:
+    nuclide = Pd-103
+    air kerma per history = 5.7029E-14
+    air kerma spectrum = Pd103_NNDC_2.6_line.spectrum
+:stop source data:
+
 #  Copyright (C) 2020, Rowan M Thomson and D.W.O. Rogers
 #
 # This file is part of the egs_brachy package to be used with EGSnrc

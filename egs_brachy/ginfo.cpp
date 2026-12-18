@@ -123,6 +123,15 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
 
         gmap[name].children = getChildren(name, ij);
 
+        // the file of a source model can hold a 'source data' block beside
+        // its geometry definition, which lands in the geometry that loads it
+        if (find(source_names.begin(), source_names.end(), name) != source_names.end()) {
+            // one entry for each source geometry, with or without a block
+            EB_SourceData data;
+            readSourceData(ij, name, data);
+            source_data.push_back(data);
+        }
+
     }
 
     // now add them back to the geometry input
@@ -453,6 +462,7 @@ void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
         global_ir_to_phant.push_back(-1); // IF is phantom THEN phantom index else -1
         global_ir_to_source.push_back(-1); // IF is phantom THEN phantom index else -1
         global_ir_to_local_ir.push_back(-1); // global region to local region number
+        global_ir_to_phant_ir.push_back(-1); // IF is phantom THEN region number in the phantom else -1
     }
 
     for (int gg=0; gg < ngeom; gg++) {
@@ -469,6 +479,12 @@ void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
             global_ir_to_geom[rr] = geom; // region number to parent geometry
             if (global_ir_to_phant[rr] == -1 || phant_idx > -1) {
                 global_ir_to_phant[rr] = phant_idx; // IF is phantom THEN phantom index else -1
+            }
+            if (phant_idx > -1) {
+                // Not changed by the children of a composite phantom, which
+                // are not phantoms themselves: their regions are regions of
+                // the phantom, and are numbered as the phantom numbers them.
+                global_ir_to_phant_ir[rr] = rr - ginfo.start;
             }
             if (global_ir_to_source[rr] == -1 || source_idx > -1) {
                 global_ir_to_source[rr] = source_idx; // IF is source THEN source index else -1

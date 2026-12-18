@@ -27,8 +27,15 @@ versatile and fast Monte Carlo code for brachytherapy Phys Med Biol 61
 
 ## Files in each source directory
 
-- `<model>.geom`: the source geometry, with its air kerma per history at
-  the top.
+- `<model>.geom`: the source geometry. A `source data` block above the geometry
+  definition gives the nuclide, the air-kerma strength per history (Gy cm^2)
+  and the spectrum that this value was calculated with. egs_brachy reads the
+  block for the conversion to absolute dose; half-lives are in
+  `lib/nuclides/half_lives.dat`. The same air kerma per history is also in a
+  comment at the top of the file. Models without a `source data` block can be
+  used for everything except that conversion. The keys of the block and where
+  it goes in a model of your own are described in the egs_brachy documentation
+  (section "The source data block").
 - `<model>.shape`: the distribution of radioactivity, for the `:start source:`
   block.
 - `boundary.shape`: a box that encloses every model in the directory with a

@@ -50,6 +50,7 @@
 #include "egs_application.h"
 #include "egs_interface2.h"
 #include "pubsub.h"
+#include "metadata.h"
 
 /*! \brief Used internally for keeping track of results for regions, allowing
  * us to sort by dose etc */
@@ -85,6 +86,7 @@ private:
 
     int nsources;
     EGS_Float dose_scale;
+    bool absolute_dose; ///< true if the scaling factor converts doses to Gy
 
     EGS_Float total_radiant_e;
     EGS_I64 cur_history;
@@ -107,13 +109,21 @@ private:
     void fillScoringNorms();
 
     /*! \brief write some stats about dose arrays*/
-    void outputDoseStats(EGS_ScoringArray *score, string type);
+    /*! \brief write statistics of the dose to the log and return the main ones as metadata */
+    EB_JSONObject outputDoseStats(EGS_ScoringArray *score, string type);
+
+    /*! \brief metadata on the geometry and the media of the phantom */
+    EB_JSONObject phantomMetadata();
 
     /*! \brief write the top_n doses to console */
     void outputTopDoses(int top_n, vector<RegionResult> region_results);
 
     /*! \brief write the phantom boundaries, doses and uncertainties to 3ddose file*/
     void output3ddoseResults(string);
+
+    /*! \brief write the metadata of a 3ddose file to a JSON file beside it */
+    void outputMetadata(const string &dose_file, const string &json_file, const string &type, const string &description,
+                        const EB_JSONObject &dose_summary);
 
     /*! \brief write input scoring array to 3ddose file*/
     void output3DDoses(ostream &out, EGS_ScoringArray *score, string type);
@@ -195,6 +205,9 @@ public:
     /*! \brief set dose scaling factor for output */
     void setDoseScale(EGS_Float);
 
+    /*! \brief tell the phantom that the scaling factor converts doses to absolute dose in Gy */
+    void setAbsoluteDose(bool);
+
     void update(EB_Message message, void *data);
 
     bool hasVolCor(int ireg);
@@ -269,6 +282,11 @@ public:
     /*! \brief write voxel volumes to file */
     void writeVolumeCorrection(ostream &);
 
+    /*! \brief set the metadata of the simulation, which are written beside each 3ddose file */
+    void setMetadata(const EB_JSONObject &simulation) {
+        metadata = simulation;
+    }
+
     /*! \brief tell phantom to output its results. */
     void outputResults(int top_n=20, string output_3ddose="text", string output_egsphant="text",
                        string output_voxinfo="text", string output_volcor="text");
@@ -323,6 +341,8 @@ public:
 
     bool needs_user_geoms; ///< this phantom requires user specified geometries
     bool can_write_3ddose; ///< this phantom can output 3ddose files
+
+    EB_JSONObject metadata; ///< metadata of the simulation
 
 };
 

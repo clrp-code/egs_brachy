@@ -154,8 +154,13 @@ tracker on GitHub](https://github.com/clrp-code/egs_brachy/issues)
 ## Contributing to egs\_brachy
 
 Bug fixes and additional features are welcomed via pull requests on
-GitHub. Please refer to the [EGSnrc Wiki Developers section](https://github.com/nrc-cnrc/EGSnrc/wiki) for
-general recommendations about making pull requests.
+GitHub. Create your branch from `develop` and open the pull request against
+`develop`, not `main`: `main` holds the last release. Changes to EGSnrc
+itself or to the installer go to the `egs_brachy-develop` branch of
+[EGSnrc_CLRP](https://github.com/clrp-code/EGSnrc_CLRP). See
+[RELEASING.md](RELEASING.md) for how branches and releases are organised, and
+the [EGSnrc Wiki Developers section](https://github.com/nrc-cnrc/EGSnrc/wiki)
+for general recommendations about making pull requests.
 
 ## Commit history (change log)
 

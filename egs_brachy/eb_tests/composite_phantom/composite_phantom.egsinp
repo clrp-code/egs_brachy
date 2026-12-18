@@ -1,0 +1,130 @@
+#A sample input file for testing dose scoring in a composite phantom
+#
+#  The phantom is an envelope: a 3 cm radius water sphere with a shell boundary
+#  at 1 cm, and a 0.8 cm radius water sphere ("insert") inscribed 2 cm from the
+#  source. The regions of the phantom are
+#
+#     0 : inner sphere of the base geometry
+#     1 : outer shell of the base geometry
+#     2 : the inscribed sphere
+#
+#  The dose in the inscribed sphere used to be scored in region 0.
+
+:start run control:
+    ncase = 1000000
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+
+:stop media definition:
+
+:start run mode:
+    run mode = normal # normal, superposition, or volume correction only
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = shells
+        library = egs_spheres
+        midpoint = 0 0 0
+        radii = 1 3
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = insert
+        library = egs_spheres
+        midpoint = 2 0 0
+        radii = 0.8
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = src
+        library = egs_spheres
+        midpoint = 0 0 0
+        radii = 0.1
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = phant
+        library = egs_genvelope
+        base geometry = shells
+        inscribed geometries = insert
+    :stop geometry:
+
+    :start geometry:
+        name = world
+        library = egs_genvelope
+        base geometry = phant
+        inscribed geometries = src
+    :stop geometry:
+
+    source geometries = src
+    phantom geometries = phant
+    simulation geometry = world
+:stop geometry definition:
+
+:start source definition:
+
+    :start source:
+
+        library = egs_isotropic_source
+        name = point_source
+        charge = 0
+
+        :start shape:
+            type = sphere
+            position = 0 0 0
+            radius = 0.0000001
+        :stop shape:
+
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.05
+        :stop spectrum:
+
+    :stop source:
+
+    :start transformations :
+        :start transformation:
+            translation = 0, 0, 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = point_source
+
+:stop source definition:
+
+:start scoring options:
+
+    score energy deposition = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+    output voxel info files = no
+
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
+
+:start volume correction:
+    :start phantom region volumes:
+        phantom name = phant
+        region numbers = 0, 1, 2
+        region volumes = 4.18460, 106.7645, 2.144661
+    :stop phantom region volumes:
+:stop volume correction:
