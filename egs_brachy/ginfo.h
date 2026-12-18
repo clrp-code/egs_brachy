@@ -48,6 +48,7 @@
 #include <set>
 #include <cstdlib>
 #include <algorithm>
+#include "absolute_dose.h"
 
 #include "egs_functions.h"
 #include "egs_input.h"
@@ -132,6 +133,7 @@ public:
     vector<string> phantom_names; /*!< A list of all geometries to create scoring
                                     phantom objects for (arbitrary ordering */
     vector<string> source_names;  /*!< Names of geometries the user has specified as being source geoms */
+    vector<EB_SourceData> source_data; /*!< The 'source data' blocks found in the source geometries */
 
     Node *geom_tree; /*!< a tree representing the parent/child relationships of the geometry */
 

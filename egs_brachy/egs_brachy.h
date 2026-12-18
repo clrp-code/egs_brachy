@@ -73,6 +73,7 @@
 #include "eb_volcor.h"
 #include "spec_scoring.h"
 #include "recycle.h"
+#include "absolute_dose.h"
 #include "latch.h"
 #include "phsp.h"
 #include "timing.h"
@@ -110,6 +111,11 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool is_phsp_source;
 
     vector<EGS_Float> source_weights;
+    bool source_weights_given;    ///< true if the input has source weights
+    EGS_Float max_source_weight;  ///< largest source weight as given in the input
+    string run_spectrum_file;     ///< file name of the spectrum of the simulation source, if it has one
+
+    EB_AbsoluteDose absolute_dose; ///< conversion to absolute dose, if requested
     int active_source;
 
     PHSPControl *phsp;
@@ -264,6 +270,9 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     /*! \brief Initialize dose scaling factor if requested */
     void initDoseScaling(EGS_Input *);
 
+    /*! \brief Find the spectrum file of the simulation source in the source definition */
+    void findRunSpectrum(EGS_Input *source_definition);
+
     /*! \brief Initialize cross section scaling if requested */
     void initXCCScaling(EGS_Input *);
 
@@ -287,6 +296,8 @@ public:
         run_mode(RM_NORMAL),
         escoring(),
         recycle_opts(0),
+        source_weights_given(false),
+        max_source_weight(1),
         active_source(0),
         phsp(0),
         phsp_hist_start(0),

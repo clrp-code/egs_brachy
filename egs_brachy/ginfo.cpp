@@ -123,6 +123,15 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
 
         gmap[name].children = getChildren(name, ij);
 
+        // the file of a source model can hold a 'source data' block beside
+        // its geometry definition, which lands in the geometry that loads it
+        if (find(source_names.begin(), source_names.end(), name) != source_names.end()) {
+            EB_SourceData data;
+            if (readSourceData(ij, name, data)) {
+                source_data.push_back(data);
+            }
+        }
+
     }
 
     // now add them back to the geometry input

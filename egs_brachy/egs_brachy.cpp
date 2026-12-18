@@ -746,6 +746,44 @@ int EB_Application::createPhantoms() {
 }
 
 
+void EB_Application::findRunSpectrum(EGS_Input *source_definition) {
+
+    run_spectrum_file = "";
+
+    string sim_source;
+    source_definition->getInput("simulation source", sim_source);
+
+    // take the source inputs to look at them, then put them back
+    vector<EGS_Input *> items;
+    EGS_Input *src;
+    while ((src = source_definition->takeInputItem("source")) != 0) {
+        items.push_back(src);
+
+        string name;
+        src->getInput("name", name);
+        if (name != sim_source) {
+            continue;
+        }
+
+        EGS_Input *spec = src->getInputItem("spectrum");
+        if (spec) {
+            string file;
+            if (!spec->getInput("spectrum file", file)) {
+                size_t slash = file.find_last_of("/\\");
+                file = slash == string::npos ? file : file.substr(slash + 1);
+                size_t last = file.find_last_not_of(" \t\r");
+                run_spectrum_file = last == string::npos ? "" : file.substr(0, last + 1);
+            }
+            delete spec;
+        }
+    }
+
+    for (vector<EGS_Input *>::iterator item = items.begin(); item != items.end(); item++) {
+        source_definition->addInputItem(**item);
+        delete *item;
+    }
+}
+
 int EB_Application::initSource() {
 
 
@@ -757,7 +795,9 @@ int EB_Application::initSource() {
 
 
     /* check if user has defined source weighting */
-    source_inp->getInput("source weights", source_weights);
+    source_weights_given = source_inp->getInput("source weights", source_weights) == 0 && !source_weights.empty();
+
+    findRunSpectrum(source_inp);
 
     // fill up source_weights so it always has length==nsources
     while ((int)source_weights.size() < nsources) {
@@ -766,6 +806,7 @@ int EB_Application::initSource() {
 
     // normalize weights
     double max_wt = *max_element(source_weights.begin(), source_weights.end());
+    max_source_weight = max_wt;
     vector<EGS_Float>::iterator it =source_weights.begin();
     for (; it != source_weights.end(); ++it) {
         *it /= max_wt;
@@ -1576,9 +1617,29 @@ void EB_Application::initDoseScaling(EGS_Input *scoring_options) {
 
     int err = scoring_options->getInput("dose scaling factor", scale);
 
-    if (!err && scale > 0) {
+    EGS_Input *abs_inp = scoring_options->takeInputItem("absolute dose");
+    if (abs_inp) {
+        if (!err) {
+            egsFatal("\n\nAbsolute dose: the scoring options have both 'dose scaling factor' and an 'absolute dose' block.\n"
+                     "The 'absolute dose' block sets the factor that is applied to the doses. Remove one of the two.\n"
+                     "Simulation stopped\n\n");
+        }
+        if (score_scat) {
+            egsFatal("\n\nAbsolute dose: primary and scatter doses are normalized to the radiant energy, and\n"
+                     "cannot be converted to absolute dose. Remove 'score scatter dose' or the 'absolute dose' block.\n"
+                     "Simulation stopped\n\n");
+        }
+        absolute_dose.init(abs_inp, ginfo.source_data, run_spectrum_file, source->getObjectType(),
+                           run_mode == RM_SUPERPOSITION, source_weights_given, max_source_weight);
+        delete abs_inp;
+        scale = absolute_dose.factor;
+        absolute_dose.printSummary();
+    }
+
+    if ((!err || absolute_dose.requested) && scale > 0) {
         for (size_t p=0; p < phantom_geoms.size(); p++) {
             phantom_geoms[p]->setDoseScale(scale);
+            phantom_geoms[p]->setAbsoluteDose(absolute_dose.requested);
         }
     }
 }
@@ -2070,6 +2131,9 @@ EB_JSONObject EB_Application::simulationMetadata() {
     simulation.add("source type", source->getObjectType());
     simulation.add("source description", source->getSourceDescription());
     simulation.add("source weights", source_weights);
+    if (absolute_dose.requested) {
+        simulation.add("absolute dose", absolute_dose.metadata());
+    }
     simulation.add("histories", run->getNdone());
     simulation.add("source fluence", source->getFluence());
     simulation.add("geometry errors", geometryErrors());
@@ -2244,11 +2308,16 @@ void EB_Application::outputResults() {
         egsInformation("Particles recycled  = %d\n", recycle_opts->nrecycle);
     }
     egsInformation("Effective histories  = %.5G\n", effective_histories);
+    if (absolute_dose.requested) {
+        egsInformation("Doses are absolute doses in Gy: doses per effective history per source\n"
+                       "multiplied by %.6G (see 'Absolute dose' above).\n", absolute_dose.factor);
+    }
     egsInformation(
-        "Doses are in Gy per effective history per source (number of sources = %d);\n"
+        "%s in Gy per effective history per source (number of sources = %d);\n"
         "an effective history is %s%s.\n"
         "Unlike other EGSnrc applications, doses are not divided by source->getFluence()\n"
         "except for phase space sources.\n",
+        absolute_dose.requested ? "Before that factor, doses are" : "Doses are",
         nsources,
         is_phsp_source ? "an original history of the phase space file" : "a history started by the source",
         recycle_opts ? ", counted once per recycled particle" : ""
@@ -3328,6 +3397,13 @@ extern "C" {
         scorePtr->addSingleInput("dose scaling factor", false, "A constant factor applied to all the dose files. Defaults to 1.");
         scorePtr->addSingleInput("scale xcc", false, "A medium name and a factor to scale its xcc (multiple scattering) parameter by. This input can be repeated.");
         scorePtr->addSingleInput("scale bc", false, "A medium name and a factor to scale its bc (multiple scattering) parameter by. This input can be repeated.");
+
+        auto absPtr = scorePtr->addBlockInput("absolute dose");
+        absPtr->addSingleInput("air kerma strength", true, "The air-kerma strength, in U, of the source with the largest weight at the start of the treatment.");
+        absPtr->addSingleInput("treatment time", true, "One of: permanent; dwell times (superposition mode, with the source weights as dwell times in seconds); or a number followed by a unit (s, min, h or d).");
+        absPtr->addSingleInput("air kerma per history", false, "The air-kerma strength per history of the source, in Gy cm^2. Defaults to the value in the source data block of the source model.");
+        absPtr->addSingleInput("half-life", false, "The half-life of the nuclide, followed by an optional unit (s, min, h, d or y; d if left out). Defaults to the value for the nuclide of the source model in the half-life file.");
+        absPtr->addSingleInput("half-life file", false, "The path to a file of half-lives. Defaults to $EGS_HOME/egs_brachy/lib/nuclides/half_lives.dat.");
 
         auto muenMedPtr = scorePtr->addBlockInput("muen for medium");
         muenMedPtr->addSingleInput("transport medium", true, "The name of a medium that particles are transported in.");

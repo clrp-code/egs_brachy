@@ -108,6 +108,7 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
     prim_score(0), sscat_score(0), mscat_score(0),
     nsources(nsource),
     dose_scale(1.),
+    absolute_dose(false),
     total_radiant_e(0),
     cur_history(0),
     publisher(pub),
@@ -162,6 +163,10 @@ void EB_Phantom::scoreEdep(int ir, EGS_Float dose) {
 /*! \brief add energy deposition dose to region ir */
 void EB_Phantom::setDoseScale(EGS_Float scale) {
     dose_scale = scale;
+}
+
+void EB_Phantom::setAbsoluteDose(bool absolute) {
+    absolute_dose = absolute;
 }
 
 bool EB_Phantom::needsUserVolumes(const string &geom_type) {
@@ -524,7 +529,8 @@ EB_JSONObject EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) 
         egsInformation("\n    Total radiant energy                          =  %.3G MeV\n", total_radiant_e);
     }
 
-    egsInformation("\n    Dose Scaling                                  =  %.3G\n", dose_scale);
+    egsInformation("\n    Dose Scaling                                  =  %.6G%s\n", dose_scale,
+                   absolute_dose ? " (absolute dose in Gy)" : "");
 
     egsInformation("\n    # of voxels with vol corrections              =  %d / %d (%.3F%)\n", n_vol_cor, nreg, 100.*n_vol_cor/nreg);
     egsInformation("    # of voxels with vol correction & D > 0       =  %d / %d (%.3F%)\n", n_vol_cor_0, nreg, 100.*n_vol_cor_0/nreg);
@@ -659,7 +665,10 @@ void EB_Phantom::outputTopDoses(int top_n, vector<RegionResult> region_results) 
 
     egsInformation((fmt+"\n").c_str(), top_n, (geometry->getName()).c_str());
 
-    string title = (
+    string title = absolute_dose ? (
+        " Region  Med #          Volume (Nominal) / cm^3         Tracklength Dose / Gy (Derr, Verr)          "
+        "Interaction Dose / Gy (Derr, Verr)\n"
+    ) : (
         " Region  Med #          Volume (Nominal) / cm^3         Tracklength Dose / Gy/hist (Derr, Verr)     "
         "Interaction Dose / Gy/hist (Derr, Verr)\n"
     );
@@ -828,6 +837,9 @@ void EB_Phantom::outputMetadata(const string &dose_file, const string &json_file
     dose.add("unit before scaling", is_scatter ? "1/g (Gy per radiant energy) per source" :
              "Gy per effective history per source");
     dose.add("dose scaling factor", dose_scale);
+    if (absolute_dose) {
+        dose.add("unit", "Gy");
+    }
     dose.add("effective histories", effective_histories);
     dose.add("number of sources", nsources);
     if (is_scatter) {
@@ -987,12 +999,13 @@ EGS_Float EB_Phantom::avgVoxelVol() {
 void EB_Phantom::writeVoxelInfo(ostream &out) {
 
     out << std::setprecision(6) << std::scientific;
+    string unit = absolute_dose ? "Gy" : "Gy/hist";
     string header = (
         "Region, Volume / cm^3, Nominal Volume / cm^3, Vol Cor Unc, Mass / g, Density / g/cm^3, Med, "
-        "Dose (tracklength) / Gy/hist, Total Dose Unc (tracklength), Dose Unc (tracklength)"
+        "Dose (tracklength) / " + unit + ", Total Dose Unc (tracklength), Dose Unc (tracklength)"
     );
     if (edep_score){
-        header += ", Dose (interaction) / Gy/hist, Total Dose Unc (interaction), Dose Unc (interaction)";
+        header += ", Dose (interaction) / " + unit + ", Total Dose Unc (interaction), Dose Unc (interaction)";
     }
     out << header << "\n";
 
