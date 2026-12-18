@@ -1498,10 +1498,11 @@ correction` block:
   three directions and is more than a voxel away from any other surface. With
   the default 8 rays per voxel edge, this can happen to objects smaller than
   about 1/8 of the voxel size in every dimension, for example a sphere of
-  0.1 mm diameter in 1 mm voxels. Thin sheets and wires are crossed by the
-  rays of the other directions: wires of 0.1 mm and 0.02 mm in 1 mm voxels
-  were not missed in tests (report CLRP-26-01). Use more rays per voxel edge
-  if such small objects matter.
+  0.1 mm diameter in 1 mm voxels. Wires are found down to a much smaller
+  width, but very thin ones can still be missed: in tests with 1 mm voxels and
+  the default 8 rays, wires lined up with the grid were all found at a width
+  of 0.02 mm, but 17 of 36 were missed at 0.005 mm (report CLRP-26-01). Use
+  more rays per voxel edge if such small objects matter.
 - The positions of the rays are the same for every job of a parallel run
   unless the seeds are changed, so that all jobs use the same volumes.
 - `method = voxel rays` is not available for the `source volume correction`.
