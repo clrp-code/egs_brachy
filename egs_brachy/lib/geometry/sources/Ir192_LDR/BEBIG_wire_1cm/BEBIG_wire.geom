@@ -28,6 +28,15 @@
 #
 #
 
+# Data of this source model, for the conversion to absolute dose.
+# The air kerma per history is the air-kerma strength per history (Gy cm^2),
+# for histories sampled from the air kerma spectrum.
+:start source data:
+    nuclide = Ir-192
+    air kerma per history = 1.21841E-13
+    air kerma spectrum = Ir192_NNDC_2.6_line.spectrum
+:stop source data:
+
 :start geometry definition:
 
     :start geometry:

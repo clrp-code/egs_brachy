@@ -29,6 +29,15 @@
 
 ##  The current ref of CLRPV2 for this seed (Popesco et al medphys 2000, Solberg JACMP 2002, and Demarco MedPhys 2002)
 
+# Data of this source model, for the conversion to absolute dose.
+# The air kerma per history is the air-kerma strength per history (Gy cm^2),
+# for histories sampled from the air kerma spectrum.
+:start source data:
+    nuclide = I-125
+    air kerma per history = 3.959E-14
+    air kerma spectrum = I125_NCRP_line.spectrum
+:stop source data:
+
 :start geometry definition:
 
     :start geometry:
