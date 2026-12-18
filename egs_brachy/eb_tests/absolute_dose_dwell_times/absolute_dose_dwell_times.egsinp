@@ -1,0 +1,122 @@
+:start run control:
+    ncase = 20000
+    geometry error limit = 100
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.012
+    AP = 0.001
+    UP = 1.500
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = superposition
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_rz
+        radii = 1 2
+        z-planes = -3, -2, -1, 0, 1, 2, 3
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    # a source model of the library, with its 'source data' block
+    :start geometry:
+        library = egs_glib
+        name = seed
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Ir192_HDR/microSelectron-v2/microSelectron-v2.geom
+    :stop geometry:
+
+    :start geometry:
+        library = egs_autoenvelope
+        type = EGS_ASwitchedEnvelope
+        name = phantom_w_source
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = seed
+            :start transformations:
+                :start transformation:
+                    translation = 0 0 -1
+                :stop transformation:
+                :start transformation:
+                    translation = 0 0 0
+                :stop transformation:
+                :start transformation:
+                    translation = 0 0 1
+                :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                density of random points (cm^-3) = 1E6
+                include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Ir192_HDR/microSelectron-v2/boundary.shape
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+    source envelope geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E7
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Ir192_HDR/microSelectron-v2/boundary.shape
+    :stop source volume correction:
+:stop volume correction:
+
+:start source definition:
+    :start source:
+        library = egs_isotropic_source
+        name = mHDR-v2
+        charge = 0
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Ir192_HDR/microSelectron-v2/microSelectron-v2.shape
+        :start spectrum:
+            type = tabulated spectrum
+            spectrum file = $EGS_HOME/egs_brachy/lib/spectra/Ir192_NNDC_2.6_line.spectrum
+        :stop spectrum:
+    :stop source:
+    :start transformations:
+        :start transformation:
+            translation = 0 0 -1
+        :stop transformation:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+        :start transformation:
+            translation = 0 0 1
+        :stop transformation:
+    :stop transformations:
+
+    # dwell times in seconds
+    source weights = 5 10 20
+    simulation source = mHDR-v2
+:stop source definition:
+
+:start scoring options:
+    output voxel info files = no
+    score energy deposition = no
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+
+    :start absolute dose:
+        air kerma strength = 40000
+        treatment time = dwell times
+    :stop absolute dose:
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/high_energy_default
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 28 29
+:stop rng definition:

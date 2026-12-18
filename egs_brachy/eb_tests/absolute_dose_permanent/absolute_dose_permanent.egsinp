@@ -1,0 +1,107 @@
+:start run control:
+    ncase = 20000
+    geometry error limit = 100
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.012
+    AP = 0.001
+    UP = 1.500
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_rz
+        radii = 1 2
+        z-planes = -2, -1, 0, 1, 2
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    # a source model without a 'source data' block
+    :start geometry:
+        library = egs_glib
+        name = seed
+        include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/6702/6702.geom
+    :stop geometry:
+
+    :start geometry:
+        library = egs_autoenvelope
+        name = phantom_w_source
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = seed
+            :start transformations:
+                :start transformation:
+                    translation = 0 0 0
+                :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                density of random points (cm^-3) = 1E6
+                include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/6702/boundary.shape
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E7
+        include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/6702/boundary.shape
+    :stop source volume correction:
+:stop volume correction:
+
+:start source definition:
+    :start source:
+        library = egs_isotropic_source
+        name = 6702_spheres
+        charge = 0
+        include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/6702/6702.shape
+        :start spectrum:
+            type = tabulated spectrum
+            spectrum file = $EGS_HOME/egs_brachy/lib/spectra/I125_TG43.spectrum
+        :stop spectrum:
+    :stop source:
+    :start transformations:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+    :stop transformations:
+    simulation source = 6702_spheres
+:stop source definition:
+
+:start scoring options:
+    output voxel info files = no
+    score energy deposition = no
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+
+    :start absolute dose:
+        air kerma strength = 0.5
+        treatment time = permanent
+        air kerma per history = 5.0E-14
+        half-life = 60 d
+    :stop absolute dose:
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 28 29
+:stop rng definition:
