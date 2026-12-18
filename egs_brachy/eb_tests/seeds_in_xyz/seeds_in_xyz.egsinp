@@ -1,7 +1,6 @@
 :start run control:
     ncase = 4000000
     geometry error limit=100
-    run mode = normal
 :stop run control:
 
 :start media definition:

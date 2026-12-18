@@ -9,7 +9,6 @@
 :start run control:
     ncase = 1e6
     geometry error limit=2000
-    run mode = normal
 	calculation =  first # combine
 	 nbatch = 5
     nchunk = 20
@@ -86,7 +85,7 @@
             :stop transformations:
 
 			:start region discovery:
-				correction type = discover
+				action = discover
                 density of random points (cm^-3) = 1E7
                 include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Cs131_LDR/Proxcelan_CS1_rev2/boundary.shape
 

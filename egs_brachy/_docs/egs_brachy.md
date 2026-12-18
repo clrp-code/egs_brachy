@@ -108,6 +108,37 @@ for simulations with a large number of regions defined.
 
 Detailed descriptions of the standard input options are available in [PIRS-898](https://nrc-cnrc.github.io/EGSnrc/doc/pirs898/common.html).
 
+\subsubsection strictinput Unknown inputs
+
+At the start of a simulation, egs\_brachy compares the names in the input file
+with the inputs that it knows. If there are unknown ones, such as a misspelled
+input or an input in the wrong input block, it lists all of them in the egslst
+file and stops before any particle is transported. For example:
+
+\verbatim
+The following inputs are not recognized in the input block that they are in:
+
+    'score energy depositon' in 'scoring options' (closest known name: 'score energy deposition')
+    'score scatter dose' in 'variance reduction' (valid in 'scoring options')
+\endverbatim
+
+To run the simulation without these inputs, set `strict input = no` in the run
+control block. They are still listed, and a line near the results at the end of
+the egslst file repeats how many there are.
+
+\verbatim
+:start run control:
+    ncase = 10000
+    strict input = no # default is yes
+:stop run control:
+\endverbatim
+
+Only the names of inputs and input blocks are checked, not their values. Each
+geometry, source, shape and ausgab object is compared with the description
+that its own library provides; an object from a library without a description is
+not checked. `view control` blocks are only used by egs\_view and are accepted
+anywhere.
+
 \subsection runmodes Run Modes
 
 There are currently three different run modes available in egs_brachy:

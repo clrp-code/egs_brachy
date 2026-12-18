@@ -85,7 +85,7 @@
             :stop transformations:
 
 			:start region discovery:
-				correction type = discover
+				action = discover
                 density of random points (cm^-3) = 1E7
                 include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Pd103_LDR/TheraSeed_200/boundary.shape
             :stop region discovery:

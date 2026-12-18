@@ -312,6 +312,9 @@ int EB_Application::initGeometry() {
 
     timing_blocks.addTimer("egs_brachy::initGeometry");
 
+    // first function that is called once the log file is open
+    reportUnknownInputs();
+
     EGS_Input *ginput = input->getInputItem("geometry definition");
 
     if (!ginput) {
@@ -844,6 +847,7 @@ int EB_Application::initSource() {
 int EB_Application::initSimulation() {
 
     timing_blocks.addTimer("egs_brachy::initSimulation");
+    checkInput();
     initRunMode();
 
     int res = EGS_AdvancedApplication::initSimulation();
@@ -859,6 +863,81 @@ int EB_Application::initSimulation() {
     timing_blocks.stopTimer();
     return res;
 
+}
+
+extern "C" {
+    APP_EXPORT shared_ptr<EGS_InputStruct> getAppSpecificInputs();
+}
+
+void EB_Application::checkInput() {
+
+    strict_input = true;
+    EGS_Input *run_control = input->getInputItem("run control");
+    if (run_control) {
+        vector<string> yn_choices;
+        yn_choices.push_back("no");
+        yn_choices.push_back("yes");
+        strict_input = (bool)run_control->getInput("strict input", yn_choices, 1);
+        delete run_control;
+    }
+
+    // inputs of egs++ that are not part of the description of a library
+    shared_ptr<EGS_InputStruct> known = make_shared<EGS_InputStruct>();
+    addmcBlock(known);
+    addRngDefinitionBlock(known);
+    addRunControlBlock(known);
+    addMediaDefBlock(known);
+
+    shared_ptr<EGS_BlockInput> medium = known->getBlockInput("media definition")->getBlockInput("myMediumName");
+    medium->addSingleInput("density correction file", false, "The density correction file of the medium.");
+
+    shared_ptr<EGS_BlockInput> geom = known->addBlockInput("geometry definition");
+    geom->addSingleInput("simulation geometry", true, "The name of the geometry that is used in the simulation.");
+    geom->addBlockInput("geometry");
+
+    shared_ptr<EGS_BlockInput> src = known->addBlockInput("source definition");
+    src->addSingleInput("simulation source", true, "The name of the source that is used in the simulation.");
+    src->addBlockInput("source");
+
+    known->addBlockInput("ausgab object definition")->addBlockInput("ausgab object");
+
+    known->addBlockInputs(getAppSpecificInputs()->getBlockInputs());
+
+    // older name of the block, which is still read
+    vector<shared_ptr<EGS_BlockInput> > blocks = known->getBlockInputs();
+    for (size_t i=0; i < blocks.size(); i++) {
+        if (egsEquivStr(blocks[i]->getTitle(), "MC transport parameter")) {
+            shared_ptr<EGS_BlockInput> old_name = known->addBlockInput("transport parameter");
+            vector<shared_ptr<EGS_SingleInput> > inputs = blocks[i]->getSingleInputs();
+            for (size_t j=0; j < inputs.size(); j++) {
+                old_name->addSingleInput(inputs[j]->getTag(), false, inputs[j]->getDescription());
+            }
+        }
+    }
+
+    string dso_dir = egsJoinPath(egsJoinPath(egsJoinPath(hen_house, "egs++"), "dso"), CONFIG_NAME);
+    EB_InputChecker checker(known->getBlockInputs(), dso_dir);
+    unknown_inputs = checker.check(input);
+}
+
+void EB_Application::reportUnknownInputs() {
+
+    if (unknown_inputs.empty()) {
+        return;
+    }
+
+    egsInformation("\n\nUnknown inputs\n%s\n\n", string(80,'=').c_str());
+    egsInformation("The following inputs are not recognized in the input block that they are in:\n\n");
+    for (size_t i=0; i < unknown_inputs.size(); i++) {
+        egsWarning("    %s\n", unknown_inputs[i].message().c_str());
+    }
+
+    if (strict_input) {
+        egsFatal("\nSimulation stopped: the input file has %d unknown input(s), listed above.\n"
+                 "With 'strict input = no' in the run control block, the simulation runs without them.\n",
+                 (int)unknown_inputs.size());
+    }
+    egsInformation("\nThe simulation runs without them ('strict input = no' in the run control block).\n\n");
 }
 
 int EB_Application::initRunControl() {
@@ -2317,6 +2396,9 @@ void EB_Application::outputResults() {
         string(80, '-').c_str()
     );
 
+    if (!unknown_inputs.empty()) {
+        egsWarning("\nThe input file has %d unknown input(s), see 'Unknown inputs' above\n", (int)unknown_inputs.size());
+    }
 
     egsInformation("\n\nHistory Information\n%s\n",sep.c_str());
     egsInformation("Last case            = %llu\n", last_case);
@@ -3320,9 +3402,11 @@ void addVolumeCorrectionInputs(shared_ptr<EGS_BlockInput> block, bool extra=fals
     block->addSingleInput("total coverage threshold %", false, "A voxel covered by more than this percentage is treated as fully covered: its volume is set to zero and no dose is scored there. Given as a percentage, or as a fraction between 0 and 1. Defaults to 99.9.");
 
     auto rngPtr = block->addBlockInput("rng definition");
-    auto typePtr = rngPtr->addSingleInput("type", false, "The random number generator used to sample points. Defaults to sobol for a box shape, ranmar otherwise.", {"sobol", "ranmar"});
+    auto typePtr = rngPtr->addSingleInput("type", false, "The random number generator used to sample points. Defaults to ranmar. Without an rng definition block, a Sobol sequence is used for a box shape and ranmar for other shapes. A Sobol sequence can only be used for a box shape.", {"sobol", "ranmar"});
     rngPtr->addSingleInput("initial seed", false, "The initial seed of the Sobol sequence.")->addDependency(typePtr, "sobol");
+    rngPtr->addSingleInput("dimension", false, "The number of dimensions of the Sobol sequence, from 0 to 3. Defaults to 3.")->addDependency(typePtr, "sobol");
     rngPtr->addSingleInput("initial seeds", false, "The two initial seeds of the ranmar generator.")->addDependency(typePtr, "ranmar");
+    rngPtr->addSingleInput("high resolution", false, "Whether the ranmar generator uses high resolution. Defaults to no.", {"no", "yes"})->addDependency(typePtr, "ranmar");
 
     if (extra) {
         auto methodPtr = block->addSingleInput("method", false, "How the covered part of each voxel is found. random points: sample points in the bounding shape. voxel rays: trace rays along the voxel rows, which is much faster for large objects; it needs a bounding shape of type box and phantoms of type EGS_XYZGeometry. Defaults to random points.", {"random points", "voxel rays"});
@@ -3342,6 +3426,7 @@ extern "C" {
         // Run control: the inputs egs_brachy adds to the standard block
         auto runPtr = appInput->addBlockInput("run control");
         runPtr->setAppName(app);
+        runPtr->addSingleInput("strict input", false, "Whether the simulation stops if the input file has unknown inputs, e.g. misspelled ones. They are listed in the log file in both cases. Defaults to yes.", eb_yes_no);
         runPtr->addSingleInput("egsdat file format", false, "Whether the egsdat file is written as text or gzipped. Defaults to text.", eb_file_formats);
         runPtr->addSingleInput("interval wait time", false, "For parallel runs, the time in ms between checks for the completion of the other jobs. Defaults to 1000.");
         runPtr->addSingleInput("number of intervals", false, "For parallel runs, the number of times to check for the completion of the other jobs. Defaults to 5.");
@@ -3473,6 +3558,7 @@ extern "C" {
         auto rngPtr = appInput->addBlockInput("rng definition");
         rngPtr->setAppName(app);
         rngPtr->addSingleInput("initial seed", false, "The initial seed of the Sobol sequence (type = sobol), for the random points of volume corrections and region discovery.");
+        rngPtr->addSingleInput("dimension", false, "The number of dimensions of the Sobol sequence, from 0 to 3. Defaults to 3.");
 
         auto shapePtr = appInput->addBlockInput("shape");
         shapePtr->setAppName(app);
