@@ -182,9 +182,9 @@ void EB_Application::describeSimulation() {
 
             EGS_Float rmin, rmax, zmin, zmax;
             rmin = geom->getBound(EGS_RZGeometry::RDIR, 0);
-            rmax = geom->getBound(EGS_RZGeometry::RDIR, nr-1);
+            rmax = geom->getBound(EGS_RZGeometry::RDIR, nr);
             zmin = geom->getBound(EGS_RZGeometry::ZDIR, 0);
-            zmax = geom->getBound(EGS_RZGeometry::ZDIR, nz-1);
+            zmax = geom->getBound(EGS_RZGeometry::ZDIR, nz);
 
             egsInformation(
                 "%-30s| %20s | %9d | %12.5G | (%8.3F, %8.3F) | (%8.3F, %8.3F) |\n",
@@ -289,7 +289,7 @@ bool containsInclude(string str) {
 void EB_Application::printIncludedFiles() {
 
 
-    string fname = constructIOFileName(".egsinp", false);
+    string fname = input_path;
     egsInformation("\n\nIncluded Files\n%s\n", string(80,'=').c_str());
     egsInformation("Input file:\n\t%s\n", fname.c_str());
     egsInformation("The following files were included in this simulation:\n");
@@ -889,7 +889,9 @@ int EB_Application::initCrossSections() {
         flu_cutoff = 0.001;
     }
 
+    startRecordingInformation();
     int ret = EGS_AdvancedApplication::initCrossSections();
+    transport_metadata = transportMetadata(stopRecordingInformation());
 
     global_ecut = the_bounds->ecut;
     global_pcut = the_bounds->pcut;
@@ -1002,6 +1004,10 @@ int EB_Application::initCrossSections() {
     egsInformation("Fluorescent photon cutoff                         %.3G\n", flu_cutoff);
     egsInformation("Source PCUT                                       %.3G\n", source_pcut);
     egsInformation("Source ECUT                                       %.3G\n", source_ecut);
+
+    transport_metadata.add("Fluorescent photon cutoff", flu_cutoff);
+    transport_metadata.add("Source PCUT", source_pcut);
+    transport_metadata.add("Source ECUT", source_ecut);
 
     timing_blocks.stopTimer();
     return ret;
@@ -2053,6 +2059,170 @@ void EB_Application::calcEffectiveHistories() {
 }
 
 
+EB_JSONObject EB_Application::simulationMetadata() {
+
+    EB_JSONObject simulation;
+    simulation.add("input file", input_file);
+    simulation.add("input file SHA-256", origin.input_sha256);
+    simulation.add("resolved input SHA-256", origin.resolved_input_sha256);
+    simulation.add("results written", currentTimeUTC());
+    simulation.add("run mode", run_mode_name);
+    simulation.add("source type", source->getObjectType());
+    simulation.add("source description", source->getSourceDescription());
+    simulation.add("source weights", source_weights);
+    simulation.add("histories", run->getNdone());
+    simulation.add("source fluence", source->getFluence());
+    simulation.add("geometry errors", geometryErrors());
+    simulation.add("stuck particles discarded", n_stuck);
+    if (escoring) {
+        simulation.add("energy started / MeV", escoring->totalEnergyInitialized(), EB_JSONObject::RESULT_DIGITS);
+        simulation.add("energy escaping sources / MeV", escoring->energyEscapingSources(), EB_JSONObject::RESULT_DIGITS);
+        simulation.add("energy escaping geometry / MeV", escoring->energyEscapingGeom(), EB_JSONObject::RESULT_DIGITS);
+    }
+    if (n_jobs_combined > 0) {
+        simulation.add("parallel jobs combined", n_jobs_combined);
+    } else if (i_parallel > 0) {
+        simulation.add("parallel job", i_parallel);
+    }
+
+    EB_JSONObject result;
+    result.add("simulation", simulation);
+    result.add("transport parameters", transport_metadata);
+    result.add("variance reduction", varianceReductionMetadata());
+    EB_JSONObject volume_correction = volumeCorrectionMetadata();
+    if (!volume_correction.empty()) {
+        result.add("volume correction", volume_correction);
+    }
+    if (n_jobs_combined == 0) {
+        // each of the combined jobs had other seeds, see the files of the jobs
+        result.add("random number generator", rngMetadata(rndm));
+    }
+    result.add("performance", performanceMetadata());
+    result.add("code", codeMetadata());
+    if (n_egsdat_read > 0) {
+        result.add("results read", resultsReadMetadata());
+    }
+    return result;
+}
+
+EB_JSONObject EB_Application::resultsReadMetadata() {
+
+    bool known = true, code_known = origin.codeKnown(), same_input = true, same_code = true;
+    vector<EB_JSONObject> origins;
+    for (size_t i=0; i < origins_read.size(); i++) {
+        const EB_Origin &o = origins_read[i];
+        origins.push_back(o.metadata());
+        if (!o.known()) {
+            known = code_known = false;
+            continue;
+        }
+        code_known = code_known && o.codeKnown();
+        same_input = same_input && o.resolved_input_sha256 == origin.resolved_input_sha256;
+        same_code = same_code && o.sameCode(origin);
+    }
+
+    // a difference is certain, even if something else is not known
+    EB_JSONObject read;
+    read.add("egsdat files", n_egsdat_read);
+    if (known || !same_input) {
+        read.add("same input as this run", same_input);
+    } else {
+        read.addUnknown("same input as this run");
+    }
+    if (code_known || !same_code) {
+        read.add("same code as this run", same_code);
+    } else {
+        read.addUnknown("same code as this run");
+    }
+    read.add("origins", origins);
+
+    if (!same_input) {
+        egsWarning(
+            "\nThe input of the results in the egsdat files differs from the input of this run,\n"
+            "apart from the run control block. The settings in the log and in the json files are\n"
+            "those of this run.\n"
+        );
+    }
+    if (!same_code) {
+        egsWarning(
+            "\nThe results in the egsdat files are from another version of egs_brachy or EGSnrc_CLRP\n"
+            "than this run. 'results read' in the json files has the versions.\n"
+        );
+    }
+    return read;
+}
+
+EB_JSONObject EB_Application::varianceReductionMetadata() {
+
+    EB_JSONObject vr;
+    vr.add("global range rejection", global_i_do_rr != 0);
+    if (global_i_do_rr) {
+        vr.add("global range rejection max energy / MeV", global_e_max_rr);
+    }
+    vr.add("source range rejection", source_i_do_rr != 0);
+    if (source_i_do_rr) {
+        vr.add("source range rejection max energy / MeV", source_e_max_rr);
+    }
+    vr.add("brem cross section enhancement", do_bcse);
+    if (do_bcse) {
+        vr.add("brem cross section enhancement medium", EGS_BaseGeometry::getMediumName(bcse_med_num));
+        vr.add("brem cross section enhancement factor", bcse_factor);
+    }
+    vr.add("brem splitting", do_brem_split);
+    if (do_brem_split) {
+        vr.add("brem splitting number", nbr_split);
+    }
+    vr.add("russian roulette", the_egsvr->i_play_RR != 0);
+    if (the_egsvr->i_play_RR) {
+        vr.add("russian roulette survival probability", the_egsvr->prob_RR);
+    }
+    vr.add("particle recycling", recycle_opts != 0);
+    if (recycle_opts) {
+        vr.add("times recycled", recycle_opts->nrecycle);
+    }
+    return vr;
+}
+
+EB_JSONObject EB_Application::volumeCorrectionMetadata() {
+
+    EB_JSONObject result;
+    EB_JSONObject source_correction = source_vc_results.metadata();
+    EB_JSONObject extra_correction = gen_vc_results.metadata();
+    EB_JSONObject file_correction = file_vc_results.metadata();
+    if (!source_correction.empty()) {
+        result.add("source", source_correction);
+    }
+    if (!extra_correction.empty()) {
+        result.add("extra", extra_correction);
+    }
+    if (!file_correction.empty()) {
+        result.add("precomputed", file_correction);
+    }
+    return result;
+}
+
+EB_JSONObject EB_Application::performanceMetadata() {
+
+    EGS_I64 in_sources = 0, in_phantoms = 0, in_other = 0;
+    for (int i=-1; i < 2; i++) {
+        in_sources += steps_in_sources[i];
+        in_phantoms += steps_in_phantoms[i];
+        in_other += steps_in_other[i];
+    }
+    const EGS_Float cpu_time = run->getCPUTime();
+
+    EB_JSONObject performance;
+    performance.add("CPU time / s", cpu_time, EB_JSONObject::RESULT_DIGITS);
+    if (cpu_time > 0) {
+        performance.add("histories per CPU second", run->getNdone()/cpu_time, EB_JSONObject::RESULT_DIGITS);
+    }
+    performance.add("particle steps", in_sources + in_phantoms + in_other);
+    performance.add("particle steps in sources", in_sources);
+    performance.add("particle steps in phantoms", in_phantoms);
+    performance.add("particle steps in other objects", in_other);
+    return performance;
+}
+
 void EB_Application::outputResults() {
     timing_blocks.addTimer("egs_brachy::outputResults");
 
@@ -2086,7 +2256,8 @@ void EB_Application::outputResults() {
 
 
     egsInformation("\n\nGeometry Errors\n%s\n", sep.c_str());
-    egsInformation("Number of geometry errors (/max allowed) = %d / %d\n", run->geomErrorCount, run->geomErrorMax);
+    egsInformation("Number of geometry errors (/max allowed) = %lld / %d%s\n", geometryErrors(), run->geomErrorMax,
+                   n_jobs_combined > 0 ? " (total of all jobs / max of each job)" : "");
     egsInformation("Number of 'stuck' particles discarded    = %llu\n", n_stuck);
 
 
@@ -2135,8 +2306,10 @@ void EB_Application::outputResults() {
     }
 
     timing_blocks.addTimer("egs_brachy::outputPhantomResults");
+    EB_JSONObject metadata = simulationMetadata();
     for (vector<EB_Phantom *>::iterator p = phantom_geoms.begin(); p != phantom_geoms.end(); p++) {
         (*p)->setEffectiveHistories(effective_histories);
+        (*p)->setMetadata(metadata);
         bool output_vc = find(output_volcor_phantoms.begin(), output_volcor_phantoms.end(),
                               (*p)->geometry->getName()) != output_volcor_phantoms.end();
         string dd_format = output_3ddose_files ? output_dose_format : "";
@@ -2430,6 +2603,11 @@ int EB_Application::egsBrachyOutputData(ostream *out) {
         }
     }
 
+    // last, so that egsdat files of older versions, which do not have these,
+    // can still be read
+    (*out) << "\n" << geometryErrors() << " " << n_stuck << "\n";
+    writeOrigins(*out);
+
     return 0;
 
 }
@@ -2572,6 +2750,15 @@ int EB_Application::egsBrachyReadData(istream *in) {
             return err;
         }
     }
+
+    n_geom_errors_read = 0;
+    n_stuck = 0;
+    addErrorCounts(*in);
+
+    n_egsdat_read = 0;
+    origins_read.clear();
+    addOrigins(*in);
+
     return 0;
 
 }
@@ -2645,6 +2832,7 @@ int EB_Application::combineResults() {
     int ndat = 0;
     bool ok = true;
     vector<int> jobs_added;
+    n_jobs_combined = 0;
     for (int j=1; j<500; j++) {
 
         bool use_gz = output_egsdat_format == "gzip";
@@ -2678,6 +2866,7 @@ int EB_Application::combineResults() {
                 last_ncase = ncase;
                 last_cpu = cpu;
                 jobs_added.push_back(j);
+                n_jobs_combined++;
             } else {
                 ok = false;
                 egsWarning("%2d %-30s error %d\n",ndat,buf,err);
@@ -2716,6 +2905,13 @@ void EB_Application::resetCounter() {
     // Reset everything in the base class
     EGS_AdvancedApplication::resetCounter();
     // Reset our own data to zero.
+    n_geom_errors_read = 0;
+    n_stuck = 0;
+    n_egsdat_read = 0;
+    origins_read.clear();
+    if (run) {
+        run->geomErrorCount = 0;
+    }
 
     for (int i=-1; i < 2; i++) {
         steps_in_sources[i] = 0;
@@ -2737,6 +2933,57 @@ void EB_Application::resetCounter() {
         (*phant_it)->resetCounter();
     }
 
+}
+
+void EB_Application::addErrorCounts(istream &data) {
+    EGS_I64 geom_errors, stuck;
+    if (data >> geom_errors >> stuck) {
+        n_geom_errors_read += geom_errors;
+        n_stuck += stuck;
+    } else {
+        egsWarning(
+            "The egsdat file has no numbers of geometry errors and stuck particles: it was\n"
+            "written by an older version of egs_brachy. They are not in the totals.\n"
+        );
+    }
+}
+
+void EB_Application::writeOrigins(ostream &data) const {
+
+    // the results of a restarted run also come from the earlier runs
+    vector<EB_Origin> origins = origins_read;
+    if (std::find(origins.begin(), origins.end(), origin) == origins.end()) {
+        origins.push_back(origin);
+    }
+    data << origins.size() << "\n";
+    for (size_t i=0; i < origins.size(); i++) {
+        origins[i].write(data);
+    }
+}
+
+void EB_Application::addOrigins(istream &data) {
+
+    n_egsdat_read++;
+
+    // a file of an older version has none: it adds one that is not known
+    vector<EB_Origin> origins;
+    int n = 0;
+    string rest_of_line;
+    if (data >> n) {
+        getline(data, rest_of_line);
+    }
+    EB_Origin o;
+    for (int i=0; i < n && o.read(data); i++) {
+        origins.push_back(o);
+    }
+    if (origins.empty()) {
+        origins.push_back(EB_Origin());
+    }
+    for (size_t i=0; i < origins.size(); i++) {
+        if (std::find(origins_read.begin(), origins_read.end(), origins[i]) == origins_read.end()) {
+            origins_read.push_back(origins[i]);
+        }
+    }
 }
 
 int EB_Application::addState(istream &data) {
@@ -2783,6 +3030,9 @@ int EB_Application::addState(istream &data) {
             return err;
         }
     }
+
+    addErrorCounts(data);
+    addOrigins(data);
 
     return 0;
 
