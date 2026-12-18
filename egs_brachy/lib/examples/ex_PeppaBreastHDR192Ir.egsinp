@@ -139,7 +139,9 @@
 		include file = $EGS_HOME/egs_brachy/lib/geometry/transformations/PeppaBreastHDR192Ir_MBDCA-WG_srcPosnRotn
     :stop transformations:
 
-    source weights = 0.0138,0.0156,0.0184,0.0144,0.0179,0.0173,0.0248,0.0138,0.0086,0.0063,0.0058,0.0086,0.0092,0.0063,0.0069,0.0058,0.0161,0.0265,0.0138,0.0046,0.0046,0.0086,0.0092,0.0127,0.0121,0.0144,0.0248,0.0363,0.0449,0.0138,0.0144,0.0190,0.0179,0.0213,0.0219,0.0161,0.0167,0.01325,0.0184,0.0230,0.0173,0.0104,0.0104,0.0098,0.0052,0.0086,0.01325,0.0156,0.0075,0.0058,0.0012,0.0023,0.0006,0.0012,0.0075,0.0161,0.0173,0.0092,0.0058,0.0058,0.0081,0.0104,0.0138,0.0109,0.0035,0.0323,0.0058,0.0127,0.0115,0.0040,0.0035,0.0069,0.0075,0.0115,0.0248,0.0127,0.0075,0.0092,0.0150
+    # dwell times in seconds: the fraction of the total time at each position
+    # times the total time of 173.6 s. The absolute dose block below reads them.
+    source weights = 2.3957,2.7082,3.1942,2.4998,3.1074,3.0033,4.3053,2.3957,1.493,1.0937,1.0069,1.493,1.5971,1.0937,1.1978,1.0069,2.795,4.6004,2.3957,0.79856,0.79856,1.493,1.5971,2.2047,2.1006,2.4998,4.3053,6.3017,7.7946,2.3957,2.4998,3.2984,3.1074,3.6977,3.8018,2.795,2.8991,2.3002,3.1942,3.9928,3.0033,1.8054,1.8054,1.7013,0.90272,1.493,2.3002,2.7082,1.302,1.0069,0.20832,0.39928,0.10416,0.20832,1.302,2.795,3.0033,1.5971,1.0069,1.0069,1.4062,1.8054,2.3957,1.8922,0.6076,5.6073,1.0069,2.2047,1.9964,0.6944,0.6076,1.1978,1.302,1.9964,4.3053,2.2047,1.302,1.5971,2.604
     simulation source = MBDCA-WG
 
 :stop source definition:
@@ -150,15 +152,18 @@
     score energy deposition = yes
     muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
     muen for media = SKIN_1.09,AIR_0.0012,EXTERNAL_1.00,HEART_1.05,LUNGS_0.26,PTV_1.02,RIBS_1.92
-    dose scaling factor = 7.60e+12 #=SK,ref*t_tot*w_max/(air kerma per hist)/100 --> will give dose in Gy
-	#note air kerma per hist  = (1.1592+/-0.0007)E-13 
-	#SK,ref = 40700 cGy cm^2/h
-	#t_tot = 173.6 s = 173.6 s / (3600 s/hr)
-	#TRAK = SK,ref * t_tot = 1962.6 cGy cm^2
-	#w_max = 0.0449
-	#SK,ref*t_tot*w_max/(air kerma per hist)/100 = 
-	# 40700*(173.6/3600)*0.0449/(1.1592E-13)/100 = 1.76E+12
-    
+    # Doses in Gy: egs_brachy multiplies the doses per history by
+    #     (S_K / s_K) * tau * (1 - exp(-T/tau))
+    # with S_K the air-kerma strength below, s_K the air-kerma strength per
+    # history from the 'source data' block of MBDCA-WG.geom, T the longest
+    # dwell time among the source weights (7.795 s) and tau the mean life of
+    # Ir-192. The factor is 7.60E+12 and is printed in the log.
+    # The total reference air kerma is 40700 U * 173.6 s = 1962.6 cGy cm^2.
+    :start absolute dose:
+        air kerma strength = 40700      # in U (cGy cm^2 / h)
+        treatment time = dwell times
+    :stop absolute dose:
+
 :stop scoring options:
 
 
