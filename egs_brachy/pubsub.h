@@ -47,7 +47,7 @@
 #define PUBSUB_H
 #include <list>
 #include <string>
-#include <map>
+#include <vector>
 using namespace std;
 class Publisher;
 
@@ -62,11 +62,11 @@ enum EB_Message {
     PARTICLE_ESCAPING_GEOM,
     PARTICLE_ESCAPED_GEOM,
     PHOTON_SCATTER_EVENT, // scatter occuring anywhere
-    NON_SOURCE_PHOTON_SCATTER_EVENT // scatter occuring outside source
+    NON_SOURCE_PHOTON_SCATTER_EVENT, // scatter occuring outside source
+
+    N_EB_MESSAGES // number of messages: keep this one last
 
 };
-
-typedef pair<bool, EB_Message> EBSendMessage;
 
 class Subscriber {
 public:
@@ -76,7 +76,7 @@ public:
 
 class Publisher {
 public:
-    Publisher() {
+    Publisher() : subscribers(N_EB_MESSAGES) {
         notifyEnabled = true;
     }
     virtual ~Publisher() { }
@@ -86,7 +86,19 @@ public:
     void unsubscribe(Subscriber *s, EB_Message message) {
         subscribers[message].remove(s);
     }
-    void notify(EB_Message message, void *what = 0, Subscriber *s = 0);
+    /* notify is called for every step of every particle, so it is defined
+     * here to let the compiler inline it */
+    void notify(EB_Message message, void *what = 0, Subscriber *s = 0) {
+        if (notifyEnabled) {
+            list<Subscriber *> &subs = subscribers[message];
+            for (list<Subscriber *>::iterator p = subs.begin(); p != subs.end(); p++) {
+                if (*p != s) {
+                    (*p)->update(message, what);
+                }
+            }
+        }
+        notifyEnabled = true;
+    }
     void setNotifyEnabled(bool flag) {
         notifyEnabled = flag;
     }
@@ -94,7 +106,7 @@ public:
         return notifyEnabled;
     }
 private:
-    map<EB_Message, list<Subscriber *> > subscribers;
+    vector<list<Subscriber *> > subscribers; ///< subscribers of each message, indexed by EB_Message
     bool notifyEnabled;
 };
 #endif

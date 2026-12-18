@@ -89,6 +89,20 @@
 
 class EB_UniformRunControl;
 
+/*! \brief Number of steps taken by the particles of each charge.
+ *
+ * Indexed by the charge (-1, 0 or 1). It is incremented at every step of every
+ * particle, so it is a plain array and not a map. */
+struct StepCounter {
+    EGS_I64 n[3];
+    StepCounter() {
+        n[0] = n[1] = n[2] = 0;
+    }
+    EGS_I64 &operator[](int q) {
+        return n[q+1];
+    }
+};
+
 /*! \brief The main egs_brachy application class. See the [Main Page](\ref egs_brachy_main)
  * for full documentation. */
 class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
@@ -165,6 +179,7 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool applied_source_coord_transform = false; ///< true if a source coordinate transform was composed in
 
     map<int, EGS_Interpolator *> media_muen; ///< Map from medium index to muen interpolator for that medium
+    vector<EGS_Interpolator *> media_muen_by_index; ///< The interpolators of media_muen indexed by medium (0 if none), for the lookup made at every photon step
     map<string, string> media_muen_names;
 
 
@@ -218,9 +233,9 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
 
     int n_jobs_combined; ///< number of parallel jobs in the results, 0 if they are not combined
 
-    map<int, EGS_I64> steps_in_sources;
-    map<int, EGS_I64> steps_in_phantoms;
-    map<int, EGS_I64> steps_in_other;
+    StepCounter steps_in_sources;
+    StepCounter steps_in_phantoms;
+    StepCounter steps_in_other;
 
     ogzstream *gz_data_out;  ///< GZip file for outputing egsdat
     igzstream *gz_data_in;  ///< GZip file for outputing egsdat
@@ -357,6 +372,7 @@ public:
             delete mit->second;
         }
         media_muen.clear();
+        media_muen_by_index.clear();
 
 
         for (vector<EGS_AffineTransform *>::size_type st=0; st < source_transforms.size(); st++) {

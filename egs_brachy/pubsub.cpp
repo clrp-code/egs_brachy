@@ -43,14 +43,4 @@
  */
 #include "pubsub.h"
 
-void Publisher::notify(EB_Message message, void *what, Subscriber *s) {
-    if (notifyEnabled) {
-        list<Subscriber *>::iterator p;
-        for (p = subscribers[message].begin(); p != subscribers[message].end(); p++) {
-            if (*p != s) {
-                (*p)->update(message, what);
-            }
-        }
-    }
-    notifyEnabled = true;
-}
+// Publisher::notify is defined in pubsub.h

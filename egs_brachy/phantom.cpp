@@ -114,6 +114,9 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
     publisher(pub),
     geometry(geom), global_regions(global_regions) {
 
+    n_regions = geom->regions();
+    scoring_norm_ready = false;
+
     global_reg_start = *global_regions.begin();
     global_reg_stop = *global_regions.rbegin();
     needs_user_geoms = needsUserVolumes(geom->getType());
@@ -133,7 +136,7 @@ void EB_Phantom::update(EB_Message message, void *data) {
 }
 
 void EB_Phantom::scoreTlen(int ir, EGS_Float dose, EGS_Particle *p) {
-    if (ir < 0 || ir >= geometry->regions()) {
+    if (ir < 0 || ir >= n_regions) {
         egsFatal("bad %d \n", ir);
     }
 
@@ -208,6 +211,25 @@ vector<int> EB_Phantom::getRegionsWithCorrections() {
 void EB_Phantom::setCorrectedVolume(int ir, double corrected_vol, double unc) {
     corrected_volumes[ir] = corrected_vol;
     volume_uncertainty[ir] = unc;
+    scoring_norm_ready = false;
+}
+
+void EB_Phantom::fillScoringNorms() {
+    scoring_volume.clear();
+    scoring_mass.clear();
+    if (tlen_score) {
+        scoring_volume.resize(n_regions);
+        for (int ir = 0; ir < n_regions; ir++) {
+            scoring_volume[ir] = getCorrectedVolume(ir);
+        }
+    }
+    if (edep_score) {
+        scoring_mass.resize(n_regions);
+        for (int ir = 0; ir < n_regions; ir++) {
+            scoring_mass[ir] = getRealMass(ir);
+        }
+    }
+    scoring_norm_ready = true;
 }
 
 /* turn on interaction scoring */
@@ -290,6 +312,9 @@ void EB_Phantom::outputResults(int top_n, string output_3ddose, string output_eg
 }
 EGS_Float EB_Phantom::getRealRho(int ireg) {
     int med = geometry->medium(ireg);
+    if (med < 0) { // vacuum
+        return 0;
+    }
     return geometry->getRelativeRho(ireg)*the_media->rho[med];
 }
 
