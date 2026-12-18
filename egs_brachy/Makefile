@@ -46,7 +46,7 @@ common_egspp_h = egs_vector.h egs_math.h egs_functions.h
 
 common_eb_deps = $(addprefix $(ABS_EGSPP), $(common_egspp_h))
 
-extra_user_files := phantom eb_volcor latch spec_scoring pubsub ginfo recycle phsp gzstream sobol egs_sobol
+extra_user_files := phantom eb_volcor latch spec_scoring pubsub ginfo recycle phsp gzstream sobol egs_sobol metadata absolute_dose
 
 egs_sources_dir = $(ABS_EGSPP)sources$(DSEP)
 
@@ -59,7 +59,7 @@ build_flags = build_flags_$(my_machine).txt
 endif
 
 # every header of egs_brachy: an object is compiled again when any of them changes
-eb_deps = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h pubsub.h timing.h gzstream$(DSEP)gzstream.h $(build_flags)
+eb_deps = egs_brachy.h phantom.h ginfo.h eb_volcor.h recycle.h muen.h latch.h spec_scoring.h phsp.h pubsub.h timing.h metadata.h absolute_dose.h gzstream$(DSEP)gzstream.h $(build_flags)
 other_dep_user_code = $(source_deps) $(ABS_EGSPP)egs_transformations.h $(ABS_EGSPP)egs_scoring.h $(ABS_EGSPP)egs_rndm.h $(eb_deps)
 
 egspp_geom_libs = $(link2_prefix)egs_autoenvelope$(link2_suffix) $(link2_prefix)egs_rz$(link2_suffix) $(link2_prefix)egs_spheres$(link2_suffix) $(link2_prefix)egs_ndgeometry$(link2_suffix)
@@ -79,6 +79,7 @@ phantom_$(my_machine).$(obje): phantom.cpp $(common_eb_deps) $(eb_deps)
 eb_volcor_$(my_machine).$(obje): eb_volcor.cpp $(common_eb_deps) $(eb_deps)
 spec_scoring_$(my_machine).$(obje): spec_scoring.cpp $(common_eb_deps) $(eb_deps)
 recycle_$(my_machine).$(obje): recycle.cpp $(common_eb_deps) $(eb_deps)
+absolute_dose_$(my_machine).$(obje): absolute_dose.cpp $(common_eb_deps) $(eb_deps)
 pubsub_$(my_machine).$(obje): pubsub.cpp pubsub.h $(build_flags)
 sobol_$(my_machine).$(obje): sobol.cpp sobol.h $(build_flags)
 egs_sobol_$(my_machine).$(obje): egs_sobol.cpp egs_sobol.h sobol.h $(build_flags)
@@ -95,6 +96,11 @@ egs_advanced_application_$(my_machine).$(obje) egs_advanced_application_lib_$(my
 
 FORCE:
 endif
+
+# metadata.cpp records the release and the commits: it is compiled again when
+# any other file of egs_brachy is
+metadata_$(my_machine).$(obje): DEF_USER += $(EGS_RELEASE) $(EGS_CLRP_HASH) $(EGS_BRACHY_HASH)
+metadata_$(my_machine).$(obje): metadata.cpp $(USER_CODE).cpp $(addsuffix .cpp, $(filter-out gzstream metadata, $(extra_user_files))) gzstream$(DSEP)gzstream.C sobol.h egs_sobol.h $(common_eb_deps) $(eb_deps)
 
 sweep:
 	$(make_prog)

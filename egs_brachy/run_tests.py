@@ -118,6 +118,11 @@ def cleanup():
         except PermissionError as e:
             print(e)
             print("{} was not deleted because of a permission error.".format(os.path.basename(f)))
+    # A run that stops with an error (some tests check that it does) leaves its
+    # working directory egsrun_<pid>_eb_test_run_<host>, with its .mederr file.
+    for d in glob.glob(os.path.join(EGS_BRACHY, "egsrun_*_" + TEST_EGSINP_FILE + "_*")):
+        if os.path.isdir(d):
+            shutil.rmtree(d, ignore_errors=True)
 
 
 def find_tests():
@@ -266,6 +271,9 @@ def run_all_tests():
                 actual_time = max(actual_time, 0)
             if actual_time < 0:
                 print("FAIL - %s - Simulation did not complete. egs_brachy crash likely" % t)
+                if not VERBOSE:
+                    # cleanup() removes the files that hold these messages
+                    print(errors)
                 cleanup()
                 continue
             os.chdir(EGS_BRACHY)

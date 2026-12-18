@@ -48,6 +48,7 @@
 #include <set>
 #include <cstdlib>
 #include <algorithm>
+#include "absolute_dose.h"
 
 #include "egs_functions.h"
 #include "egs_input.h"
@@ -108,6 +109,12 @@ class GeomInfo {
     vector<EGS_BaseGeometry *> global_ir_to_geom; ///< \brief array of size nreg mapping global region number to
     /// pointer for the geometry it belongs to
 
+    vector<int> global_ir_to_phant_ir; ///< \brief array of size nreg mapping global region number to
+    /// the region number in the phantom the region belongs to (-1 if none). It
+    /// differs from global_ir_to_local_ir when the phantom is a composite
+    /// geometry (e.g. an envelope): the local region number is then the one
+    /// in the child geometry.
+
     vector<int> global_ir_to_local_ir; ///< \brief array of size nreg mapping global region number to
     /// the local region number of the geometry it belongs to.
     /// e.g. it would look like:
@@ -132,6 +139,7 @@ public:
     vector<string> phantom_names; /*!< A list of all geometries to create scoring
                                     phantom objects for (arbitrary ordering */
     vector<string> source_names;  /*!< Names of geometries the user has specified as being source geoms */
+    vector<EB_SourceData> source_data; /*!< The 'source data' blocks found in the source geometries */
 
     Node *geom_tree; /*!< a tree representing the parent/child relationships of the geometry */
 
@@ -173,6 +181,12 @@ public:
     /*! \brief return the phantom index for this region number or -1 if region
      * is not in a phantom */
     int phantomFromRegion(int ir);
+
+    /*! \brief return the region number in its phantom for this region number
+     * or -1 if region is not in a phantom */
+    int phantomRegFromRegion(int ir) {
+        return ir >= 0 && ir < nreg_total ? global_ir_to_phant_ir[ir] : -1;
+    }
 
     /*! \brief convert global region number to (EGS_BaseGeometry, local_reg_num) pair */
     GeomRegT globalToLocal(int ir);

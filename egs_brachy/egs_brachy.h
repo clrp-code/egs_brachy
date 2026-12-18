@@ -73,9 +73,11 @@
 #include "eb_volcor.h"
 #include "spec_scoring.h"
 #include "recycle.h"
+#include "absolute_dose.h"
 #include "latch.h"
 #include "phsp.h"
 #include "timing.h"
+#include "metadata.h"
 
 
 #define PRINT_PARTICLE(P) cout << "\nParticle in reg "<<P.ir << " at "<<P.x.x << " "<<P.x.y<<" "<<P.x.z << " wt "<<P.wt<< " E "<<P.E << " q "<<P.q << " latch "<<P.latch<<"\n";
@@ -109,6 +111,10 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool is_phsp_source;
 
     vector<EGS_Float> source_weights;
+    vector<EGS_Float> source_weights_input; ///< the source weights as given in the input; empty if there are none
+    EB_RunSpectrum run_spectrum;  ///< the spectrum of the simulation source, as found in the input
+
+    EB_AbsoluteDose absolute_dose; ///< conversion to absolute dose, if requested
     int active_source;
 
     PHSPControl *phsp;
@@ -140,6 +146,12 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     EGS_Float cur_R;
     int steps_at_same_loc;
     EGS_I64 n_stuck;
+
+    /// geometry errors read from egsdat files: of the first part of a restarted
+    /// run, or of the combined jobs. run->geomErrorCount only has those of this
+    /// job, since the geometry error limit applies to it.
+    EGS_I64 n_geom_errors_read;
+
 
     EGS_BaseGeometry *source_envelope_geom;  ///< \brief geometry that the sources are embedded in
     EGS_ASwitchedEnvelope *superpos_geom;  ///< \brief an ASwitchedEnv cast of simulation geometry.
@@ -193,6 +205,14 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     Publisher pevent_pub; ///< Particle event publisher
 
     EB_TimingTree timing_blocks; ///< Track CPU times of various functions
+
+    string input_path; ///< path of the input file
+    EB_Origin origin; ///< the input and the code of this run
+    vector<EB_Origin> origins_read; ///< the different ones of the results read from egsdat files
+    int n_egsdat_read; ///< number of egsdat files in the results
+    EB_JSONObject transport_metadata; ///< transport parameters in use
+
+    int n_jobs_combined; ///< number of parallel jobs in the results, 0 if they are not combined
 
     map<int, EGS_I64> steps_in_sources;
     map<int, EGS_I64> steps_in_phantoms;
@@ -249,6 +269,9 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     /*! \brief Initialize dose scaling factor if requested */
     void initDoseScaling(EGS_Input *);
 
+    /*! \brief Find the spectrum file of the simulation source in the source definition */
+    void findRunSpectrum(EGS_Input *source_definition);
+
     /*! \brief Initialize cross section scaling if requested */
     void initXCCScaling(EGS_Input *);
 
@@ -279,8 +302,11 @@ public:
         score_edep(0),
         score_scat(0),
         output_3ddose_files(true),
+        n_egsdat_read(0),
+        n_jobs_combined(0),
         record_n_init(0),
         n_stuck(0),
+        n_geom_errors_read(0),
         superpos_geom(0),
         phantom_geoms(),
         do_brem_split(false),
@@ -303,6 +329,15 @@ public:
 
         pevent_pub.subscribe(&latch_control, PARTICLE_ESCAPING_SOURCE);
         pevent_pub.subscribe(&latch_control, PARTICLE_ESCAPED_SOURCE);
+
+        origin.setCode();
+
+        // now, since the file can be edited during the run
+        if (input_file.size() > 0) {
+            input_path = inputFilePath(argc, argv, app_dir);
+            origin.input_sha256 = sha256File(input_path);
+            origin.resolved_input_sha256 = resolvedInputSHA256(input_path);
+        }
     }
 
     /*! \brief egs_brachy destructor */
@@ -446,6 +481,32 @@ public:
     int egsBrachyReadData(istream *);
 
     int combineResults();
+
+    /*! \brief Geometry errors of the whole run, including those read from egsdat files */
+    EGS_I64 geometryErrors() const {
+        return n_geom_errors_read + run->geomErrorCount;
+    }
+
+    /*! \brief Read the number of geometry errors and stuck particles at the
+     * end of an egsdat file and add them to the current ones */
+    void addErrorCounts(istream &data);
+
+    /*! \brief Write the input and the code that the results come from at the
+     * end of an egsdat file */
+    void writeOrigins(ostream &data) const;
+
+    /*! \brief Read what writeOrigins() wrote, and add it to origins_read */
+    void addOrigins(istream &data);
+
+    /*! \brief The input and the code of results that were read from egsdat
+     * files, compared with those of this run. Reports differences in the log. */
+    EB_JSONObject resultsReadMetadata();
+
+    /*! \brief What is the same for all the dose files. See EB_Phantom::setMetadata */
+    EB_JSONObject simulationMetadata();
+    EB_JSONObject varianceReductionMetadata();
+    EB_JSONObject volumeCorrectionMetadata();
+    EB_JSONObject performanceMetadata();
 
     /*! \brief Reset the application to a 'pristine' state.
      * Adapted from egs_application.cpp to allow combining
