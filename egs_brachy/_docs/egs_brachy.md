@@ -389,11 +389,60 @@ distributions [lib/geometry/sources](lib/geometry/sources),
 eye plaques [lib/geometry/eye_plaques](lib/geometry/eye_plaques) and sets of transformations
 [lib/geometry/transformations/](lib/geometry/transformations/).
 
+\subsubsection sourcedata The source data block
+
+A source model can carry the data that egs\_brachy needs to convert doses to
+absolute dose (see \ref absdose) in a `source data` block. The block is read
+only when the egsinp file has an `absolute dose` block. It has no effect on
+the geometry or on any other simulation, and a source model without it works
+as before.
+
+\verbatim
+:start source data:
+    nuclide = Ir-192
+    air kerma per history = 1.1514E-13
+    air kerma spectrum = Ir192_NNDC_2.6_line.spectrum
+:stop source data:
+\endverbatim
+
+| Key | Meaning | If it is absent |
+|-----|---------|-----------------|
+| `nuclide` | The radionuclide, e.g. `Ir-192`. It selects the half-life in the half-life file. Case, spaces and hyphens are ignored, so `ir192` and `Ir 192` are the same nuclide | `half-life` must be given in the `absolute dose` block |
+| `air kerma per history` | The air-kerma strength per history of this source model, in Gy cm^2 | `air kerma per history` must be given in the `absolute dose` block |
+| `air kerma spectrum` | The spectrum file that the air kerma per history was calculated with. Only the file name is compared with that of the spectrum of the simulation source, not the directory | The simulation stops, because the value cannot be checked against the spectrum in use, unless `air kerma per history` is given in the `absolute dose` block |
+
+Where the block goes:
+
+- In a `.geom` file that is included in an `egs_glib` geometry, it goes
+  *beside* the `:start geometry definition:` block, before or after it, and
+  not inside it. All source models of the library have it there. The contents
+  of the included file become part of the `egs_glib` geometry block of the
+  egsinp file, which is where egs\_brachy looks for it.
+- For a source that is defined in the egsinp file itself, it goes directly
+  inside the `:start geometry:` block of the source, with any geometry
+  library.
+
+In both cases the geometry must be named in `source geometries`, which is how
+egs\_brachy finds the block: nothing else is added to the egsinp file. If
+several source geometries are named, their `source data` must be the same.
+
+For your own source model, calculate the air kerma per history with that
+model and the spectrum that you will use for the dose calculation, and name
+that spectrum in the block (see
+[lib/spectra/README.md](lib/spectra/README.md) for why the value does not
+carry over to another spectrum).
+
+The half-life file, by default `lib/nuclides/half_lives.dat`, has one nuclide
+per line: its name, the half-life, and the unit (`s`, `min`, `h`, `d` or
+`y`). Anything else on the line, and anything after a `#`, is ignored. To use
+other values, copy the file, edit it and give its path as `half-life file` in
+the `absolute dose` block, or give `half-life` there.
+
 \subsubsection clrprefs CLRP database references
 
 When using geometries from the distributed library, please cite the relevant CLRP database publications.
 
-**Source models** ([lib/geometry/sources](lib/geometry/sources)): dose-rate constants and TG-43 parameters are tabulated in the CLRP TG-43 parameter database version 2 papers.  Air-kerma strength per history factors are recorded in the `source data` block of each source `.geom` file, and on the `# air kerma:` line at its top (see \ref absdose and the [user manual](https://clrp-code.github.io/egs_brachy/pdf/egs_brachy_user_manual.pdf)).
+**Source models** ([lib/geometry/sources](lib/geometry/sources)): dose-rate constants and TG-43 parameters are tabulated in the CLRP TG-43 parameter database version 2 papers.  Air-kerma strength per history factors are recorded in the `source data` block of each source `.geom` file (see \ref sourcedata), and on the `# air kerma:` line at its top (see \ref absdose and the [user manual](https://clrp-code.github.io/egs_brachy/pdf/egs_brachy_user_manual.pdf)).
 
 - Low-energy ($^{103}$Pd, $^{125}$I, $^{131}$Cs) sources: Safigholi H, Chamberland MJP, Taylor REP, Allen CH, Martinov MP, Rogers DWO, Thomson RM, Update of the CLRP TG-43 parameter database for low-energy brachytherapy sources, Med. Phys. **47**, 4656-4669 (2020). https://doi.org/10.1002/mp.14249 ([pdf](https://clrp-code.github.io/egs_brachy/pdf/clrp_tg43_le_2020.pdf))
 - High-energy ($^{169}$Yb, $^{192}$Ir, $^{137}$Cs, $^{60}$Co) sources: Safigholi H, Chamberland MJP, Taylor REP, Martinov MP, Rogers DWO, Thomson RM, Update of the CLRP Monte Carlo TG-43 parameter database for high-energy brachytherapy sources, Med. Phys. **50**, 1928-1941 (2023). https://doi.org/10.1002/mp.16176 ([pdf](https://clrp-code.github.io/egs_brachy/pdf/clrp_tg43_he_2023.pdf))
@@ -1706,20 +1755,13 @@ The three kinds of treatment time:
   include the decay and use `dose scaling factor`.
 
 The source models of the library carry what the conversion needs in a
-`source data` block of their `.geom` file, beside the geometry definition:
-
-\verbatim
-:start source data:
-    nuclide = Ir-192
-    air kerma per history = 1.1514E-13
-    air kerma spectrum = Ir192_NNDC_2.6_line.spectrum
-:stop source data:
-\endverbatim
-
-The block is found through the `source geometries` input, so nothing is
-repeated in the egsinp file. A source model without the block works as before;
-it is only needed for this conversion, and `air kerma per history` and
-`half-life` can be given in the `absolute dose` block instead.
+`source data` block of their `.geom` file: the nuclide, the air kerma per
+history and the spectrum it was calculated with. The block, its keys and where
+to put it in your own source model are described in \ref sourcedata. It is
+found through the `source geometries` input, so nothing is repeated in the
+egsinp file. A source model without the block works as before; it is only
+needed for this conversion, and `air kerma per history` and `half-life` can
+be given in the `absolute dose` block instead.
 
 The simulation stops before any history is run if the conversion would not be
 right:
