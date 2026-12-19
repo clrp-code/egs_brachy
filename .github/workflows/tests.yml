@@ -32,12 +32,12 @@ jobs:
 
     steps:
       - name: Checkout egs_brachy
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -109,7 +109,7 @@ jobs:
 
       - name: Upload build logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-logs-${{ matrix.os }}
           path: ~/EGSnrc_CLRP/HEN_HOUSE/log/
@@ -145,7 +145,7 @@ jobs:
 
       - name: Upload the files of failed tests
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: failed-tests-${{ matrix.os }}
           path: |
