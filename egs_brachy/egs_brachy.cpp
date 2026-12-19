@@ -857,6 +857,7 @@ int EB_Application::initSimulation() {
         describeSimulation();
         finishSimulation();
         timing_blocks.stopTimer();
+        vc_only_done = res == 0;
         return 1;
     }
 
@@ -3684,5 +3685,18 @@ include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
 #ifdef BUILD_APP_LIB
 APP_LIB(EB_Application);
 #else
-APP_MAIN(EB_Application);
+// As APP_MAIN, except that a "volume correction only" run, which is complete
+// when initSimulation returns, ends with exit status 0.
+int main(int argc, char **argv) {
+    EB_Application app(argc,argv);
+    int err = app.initSimulation();
+    if (err) {
+        return app.volumeCorrectionOnlyDone() ? 0 : err;
+    }
+    err = app.runSimulation();
+    if (err < 0) {
+        return err;
+    }
+    return app.finishSimulation();
+}
 #endif

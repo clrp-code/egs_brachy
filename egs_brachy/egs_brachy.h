@@ -115,6 +115,7 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
 
 
     RunMode run_mode; ///< Which run mode are we using (RM_NORMAL, RM_SUPERPOSITION or RM_VC_ONLY */
+    bool vc_only_done = false; ///< true once a "volume correction only" run has completed
     string run_mode_name;
 
     EnergyScoringStats *escoring; ///< Energy related scoring/stats
@@ -307,6 +308,12 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
 
 public:
 
+    /*! \brief True if this was a "volume correction only" run and it is
+     * complete: initSimulation then returns 1 to stop the run, although
+     * nothing went wrong. */
+    bool volumeCorrectionOnlyDone() const {
+        return vc_only_done;
+    }
 
     /*! \brief egs_brachy constructor */
     EB_Application(int argc, char **argv) :
