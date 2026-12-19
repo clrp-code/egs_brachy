@@ -108,7 +108,9 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           # the EGSnrc environment script has commands that are allowed to
-          # fail, so it is read before errors are made to stop the step
+          # fail, so it is read with stopping on errors turned off (the
+          # runner starts bash with -e)
+          set +e
           source "$HOME/EGSnrc_CLRP/eb-env.sh"
           set -eo pipefail
           command -v egs_brachy
