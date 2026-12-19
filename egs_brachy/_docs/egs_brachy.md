@@ -506,7 +506,11 @@ The 'scoring options' input block currently has the following keys:
 
 - 'muen file': path to the file containing the muen data required for the
    simulation.  See the MuenDataParser class for more information about the
-   format of this file.
+   format of this file. The data must reach the highest energy of the source:
+   with a source of higher energies (the data of the library end at 1.5 MeV),
+   the simulation stops before it starts. Such a source needs a muen file that
+   covers its energies, or `score tracklength dose = no` with
+   `score energy deposition = yes`.
 - 'muen for media': (Optional) a list of the materials that muen data is required for.
    Dose will be set to 0 for any phantom media that don't have muen data
    available. (Can be used instead of or in conjunction with `muen for medium`).

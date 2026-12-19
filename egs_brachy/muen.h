@@ -264,6 +264,13 @@ public:
 
     };
 
+    /*! \brief The highest energy (MeV) of the muen data of the medium, or 0
+     * if there are no data for it. */
+    EGS_Float getMaxEnergy(string med_name) {
+        size_t ndat = med_data[med_name].size();
+        return ndat > 0 ? med_data[med_name][ndat-1].first : 0;
+    }
+
     /*! \brief Create a new EGS_Interpolator of muen data for the requested medium
      * and return pointer to it. Ownership of the object belongs to the caller.
      *
