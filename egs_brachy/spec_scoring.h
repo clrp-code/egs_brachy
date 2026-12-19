@@ -589,7 +589,8 @@ public:
             local_scoring_region = 0;
         }
 
-        if (scoring_region < 0 || local_scoring_region > geometry->regions()) {
+        // (scoring_region, the global region, is only set below)
+        if (local_scoring_region < 0 || local_scoring_region >= geometry->regions()) {
             egsWarning("FluenceSpectrumInVoxel: invalid region `scoring region` defined. Assuming region 0\n");
             local_scoring_region = 0;
         }
@@ -695,7 +696,8 @@ public:
             local_scoring_region = 0;
         }
 
-        if (scoring_region < 0 || local_scoring_region > geometry->regions()) {
+        // (scoring_region, the global region, is only set below)
+        if (local_scoring_region < 0 || local_scoring_region >= geometry->regions()) {
             egsWarning("EnergyFluenceSpectrumInVoxel: invalid region `scoring region` defined. Assuming region 0\n");
             local_scoring_region = 0;
         }

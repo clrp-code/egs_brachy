@@ -106,7 +106,7 @@
 
         :start media input:
             media = MODULAY
-            set medium = 0 1
+            set medium = 1 0
         :stop media input:
     :stop geometry:
 	

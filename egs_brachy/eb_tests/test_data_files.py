@@ -44,3 +44,46 @@ def test_material_dat_ivalues():
     finally:
         sys.path.remove(MEDIA_DIR)
     assert problems == []
+
+
+def media_index_errors(path):
+    """The 'set medium' inputs of the file that give a medium that is not in
+    the 'media' list of their 'media input' block. The last number of such an
+    input (the third of four, when a step is given) counts from 0 in that
+    list; egs++ does not check it and reads past the end of the list."""
+    errors = []
+    media = None
+    inputs = []
+    in_block = False
+    with open(path, errors="replace") as f:
+        for number, line in enumerate(f, 1):
+            line = line.split("#")[0]
+            if ":start media input:" in line:
+                in_block, media, inputs = True, None, []
+            elif ":stop media input:" in line and in_block:
+                in_block = False
+                for where, values in inputs:
+                    index = values[2] if len(values) > 2 else values[-1]
+                    if media is not None and len(values) > 1 and index >= len(media):
+                        errors.append("%s:%d: medium %d of a list of %d" % (
+                            os.path.relpath(path, LIB_DIR), where, index, len(media)))
+            elif in_block and "=" in line:
+                key, value = line.split("=", 1)
+                words = value.replace(",", " ").split()
+                if key.strip() == "media":
+                    media = words
+                elif key.strip() == "set medium":
+                    try:
+                        inputs.append((number, [int(w) for w in words]))
+                    except ValueError:
+                        pass
+    return errors
+
+
+def test_set_medium_inputs_are_in_their_media_list():
+    errors = []
+    for directory, _, names in os.walk(LIB_DIR):
+        for name in sorted(names):
+            if name.endswith((".geom", ".egsinp", ".inp")):
+                errors += media_index_errors(os.path.join(directory, name))
+    assert errors == []

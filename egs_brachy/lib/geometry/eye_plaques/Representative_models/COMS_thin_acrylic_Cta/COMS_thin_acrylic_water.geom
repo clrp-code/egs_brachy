@@ -112,7 +112,7 @@
         :start media input:
           #  media = MODULAY
 		     media = WATER_0.998
-            set medium = 0 1
+            set medium = 1 0
         :stop media input:
     :stop geometry:
 	

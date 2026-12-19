@@ -43,7 +43,6 @@
 			:start media input:
 				media = WATER_0.998, WATER_0.998 				
 				set medium = 1 1
-				set medium = 2 2 
 			:stop media input:
 		:stop geometry:
 		
@@ -84,7 +83,6 @@
 			:start media input:
 				media = WATER_0.998, WATER_0.998
 				set medium = 1 1
-				set medium = 2 2
 			:stop media input:
 		:stop geometry:
 		
@@ -107,7 +105,6 @@
 					:start media input:
 						media = WATER_0.998, WATER_0.998  
 						set medium = 1 1
-						set medium = 2 2
 					:stop media input:
 			:stop geometry:
 	

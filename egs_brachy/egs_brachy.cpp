@@ -1508,7 +1508,9 @@ void EB_Application::initSpectrumScoring(EGS_Input *scoring_input) {
 }
 
 void EB_Application::clearAusgabCalls() {
-    for (size_t call=BeforeTransport; call <= UnknownCall; call++) {
+    // UnknownCall is the number of calls, not a call: the arrays of flags
+    // end at UnknownCall - 1
+    for (size_t call=BeforeTransport; call < UnknownCall; call++) {
         setAusgabCall((AusgabCall)call, false);
     }
 
