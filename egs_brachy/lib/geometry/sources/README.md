@@ -45,6 +45,17 @@ versatile and fast Monte Carlo code for brachytherapy Phys Med Biol 61
   high). `reference angle` and `reference radius` can be added for a model
   whose reference point is not at 1 cm on the transverse axis. egs_brachy
   accepts the block and does not use it; tg43_tools reads it.
+  The values are those of the configuration files of the calculations of the
+  CLRP TG-43 database (2016, 2019 for the low-energy update, 2021 for the
+  high-energy update), where those files agree with the model: the outline
+  must fit inside the box of `boundary.shape`, which encloses the model with a
+  margin of 10 um. Where they do not agree (a typing mistake, the radius of
+  the core instead of that of the capsule, the file of another model), the
+  outline is that of the model itself, and where the calculations differ in
+  the active length, it is that of the page of the source in the database.
+  The comment above each such block says what was taken from where. Two
+  models have no block: `Cs137_LDR/PTR` and the model of
+  `Pd103_LDR/OptiSeed_1032P` in water.
 - `<model>.shape`: the distribution of radioactivity, for the `:start source:`
   block.
 - `boundary.shape`: a box that encloses every model in the directory with a
