@@ -16,7 +16,6 @@ import gzip
 import os
 
 EGSINP = "vf.egsinp"
-TIME_LIMIT_S_PER_MHZ = 1 / 2993.# s / MHz
 
 # phantoms and the files their volumes are read from in vf.egsinp. As in the
 # input file, the paths are relative to $EGS_HOME/egs_brachy, which the tests

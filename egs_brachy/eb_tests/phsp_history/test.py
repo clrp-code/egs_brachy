@@ -20,7 +20,6 @@ from eb_tests.iaea import IAEAPhaseSpace
 from eb_tests.utils import read3ddose
 
 EGSINP = "phsp_history.egsinp"
-TIME_LIMIT_S_PER_MHZ = 20/2993. # s / MHz
 
 USE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phsp_history_use.egsinp.template")
 USE_INP = "eb_test_run_phsp_history_use"

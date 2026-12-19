@@ -32,7 +32,6 @@ from eb_tests.parallel import run_parallel_jobs
 from eb_tests.utils import read3ddose
 
 EGSINP = "phsp_parallel_scoring.egsinp"
-TIME_LIMIT_S_PER_MHZ = 20/2993. # s / MHz
 
 N_JOBS = 3
 N_HISTORIES = 90000 # ncase of the test input

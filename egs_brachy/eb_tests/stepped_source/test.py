@@ -10,7 +10,6 @@ import os
 from eb_tests.utils import read3ddose
 
 EGSINP = "stepped.egsinp"
-TIME_LIMIT_S_PER_MHZ = 1000/2993. # s / MHz
 NCOMPARE = 20
 
 def get_n_highest_dose_pairs(dose1, dose2, n=NCOMPARE):

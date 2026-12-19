@@ -28,7 +28,6 @@ import tempfile
 from eb_tests.utils import runs_with, stops_with, values_close
 
 EGSINP = "absolute_dose_permanent.egsinp"
-TIME_LIMIT_S_PER_MHZ = 12/2993. # s / MHz
 
 FACTOR = 0.5*0.01/5.0E-14*(60*24/math.log(2))
 

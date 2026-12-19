@@ -7,7 +7,6 @@ the IAEA file to make sure it was created correctly.
 from eb_tests.iaea import IAEAPhaseSpace
 
 EGSINP = "phsp_score.egsinp"
-TIME_LIMIT_S_PER_MHZ = 10/2993. # s / MHz
 
 SOURCE_WEIGHTS = (1., 9.)
 MAX_E = (0.05, 0.025,)

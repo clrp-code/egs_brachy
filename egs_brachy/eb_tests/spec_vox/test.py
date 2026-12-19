@@ -11,7 +11,6 @@ import math
 from eb_tests.utils import read_csv_spectrum, values_close
 
 EGSINP = "spec_vox.egsinp"
-TIME_LIMIT_S_PER_MHZ = 7/2993. # s / MHz
 
 BIN_WIDTH = 0.001
 EMIN, EMAX = 0.015, 0.025

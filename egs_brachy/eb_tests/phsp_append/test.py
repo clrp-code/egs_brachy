@@ -28,7 +28,6 @@ from subprocess import PIPE, Popen
 from eb_tests.parallel import run_parallel_jobs
 
 EGSINP = "phsp_append.egsinp"
-TIME_LIMIT_S_PER_MHZ = 20/2993. # s / MHz
 
 N_JOBS = 3
 N_HISTORIES = 30000 # ncase of the test input

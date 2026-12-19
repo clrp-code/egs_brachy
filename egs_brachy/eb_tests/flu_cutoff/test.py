@@ -15,7 +15,6 @@ feature is working correctly 100% of photons should be in the 10-20keV range.
 from eb_tests.utils import read_csv_spectrum
 
 EGSINP = "flu_cutoff.egsinp"
-TIME_LIMIT_S_PER_MHZ = 2/2993. # s / MHz
 
 
 def compare_results(egslst, inp_name):

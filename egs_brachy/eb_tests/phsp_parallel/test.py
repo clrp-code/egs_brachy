@@ -22,7 +22,6 @@ from eb_tests.parallel import run_parallel_jobs
 from eb_tests.utils import read3ddose
 
 EGSINP = "phsp_parallel.egsinp"
-TIME_LIMIT_S_PER_MHZ = 20/2993. # s / MHz
 
 N_JOBS = 3
 N_CHUNKS = 10 # default number of chunks per job of the job control file run control

@@ -11,7 +11,6 @@ analytically.
 from eb_tests.utils import read_csv_spectrum, values_close
 
 EGSINP = "spec_absolute.egsinp"
-TIME_LIMIT_S_PER_MHZ = 6/2993. # s / MHz
 
 EMIN, EMAX = 0.015, 0.025
 

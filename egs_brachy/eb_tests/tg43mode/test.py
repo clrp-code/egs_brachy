@@ -9,7 +9,6 @@ import os
 from eb_tests.utils import read3ddose
 
 EGSINP = "tg43mode.egsinp"
-TIME_LIMIT_S_PER_MHZ = 2000/2993. # s / MHz
 NCOMPARE = 100
 
 def get_n_highest_dose_pairs(dose1, dose2, n=NCOMPARE):

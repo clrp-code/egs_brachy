@@ -10,7 +10,6 @@ time for the part of the source inside the extra bounding shape.
 import math
 
 EGSINP = "vc_source_extra.egsinp"
-TIME_LIMIT_S_PER_MHZ = 1 / 2993.# s / MHz
 
 SOURCE_EIGHTH = 4/3.*math.pi*0.3**3/8
 BLOCK = 0.4**3

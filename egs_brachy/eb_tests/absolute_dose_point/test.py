@@ -26,7 +26,6 @@ import math
 from eb_tests.utils import read3ddose, values_close
 
 EGSINP = "absolute_dose_point.egsinp"
-TIME_LIMIT_S_PER_MHZ = 3/2993. # s / MHz
 
 AIR_KERMA_STRENGTH = 10.        # U
 AIR_KERMA_PER_HISTORY = 1.30775E-13  # Gy cm^2, as in eb_tests/test_geoms/abs_point/point.geom

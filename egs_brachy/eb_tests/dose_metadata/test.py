@@ -22,7 +22,6 @@ import tempfile
 from subprocess import PIPE, Popen
 
 EGSINP = "dose_metadata.egsinp"
-TIME_LIMIT_S_PER_MHZ = 3/2993. # s / MHz
 
 N_HISTORIES = 20000
 N_SOURCES = 12

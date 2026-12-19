@@ -1,0 +1,154 @@
+# Build egs_brachy inside EGSnrc_CLRP and run the test suite.
+#
+# Pull requests run the quick tests; pushes to develop and main, the weekly
+# run and manual runs also run the long simulations.
+
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout egs_brachy
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pytest
+        run: python -m pip install pytest pytest-xdist
+
+      - name: Install compilers (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gfortran g++ make expect
+
+      - name: Install compilers (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          # Homebrew's gcc provides gfortran; the runner image may only have
+          # the versioned names (gfortran-14) on the PATH
+          command -v gfortran >/dev/null 2>&1 || brew install gcc
+          gfortran --version
+
+      # EGSnrc keeps 64 characters of the host name for the name of the
+      # directory that a run works in, and egs++ keeps all of it: with the
+      # long host names of the macOS runners the two differ, and the files
+      # that egs++ writes are lost
+      - name: Shorten the host name (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          echo "host name: $(hostname) ($(hostname | wc -c) characters)"
+          sudo scutil --set HostName ci-macos
+          sudo scutil --set LocalHostName ci-macos
+          hostname
+
+      # egs_brachy of main is built in the release branch of EGSnrc_CLRP,
+      # everything else in its integration branch
+      - name: Choose the EGSnrc_CLRP branch
+        id: egsnrc
+        env:
+          BASE: ${{ github.base_ref || github.ref_name }}
+        run: |
+          base="$BASE"
+          if [ "$base" = main ]; then
+            echo "branch=egs_brachy" >> "$GITHUB_OUTPUT"
+          else
+            echo "branch=egs_brachy-develop" >> "$GITHUB_OUTPUT"
+          fi
+
+      # EGSnrc needs a short path (Mortran limits the length of the paths
+      # that it embeds), so it is cloned in the home directory and not in the
+      # workspace
+      - name: Clone EGSnrc_CLRP with this egs_brachy
+        env:
+          EGSNRC_BRANCH: ${{ steps.egsnrc.outputs.branch }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$EGSNRC_BRANCH" \
+            https://github.com/clrp-code/EGSnrc_CLRP.git "$HOME/EGSnrc_CLRP"
+          cd "$HOME/EGSnrc_CLRP"
+          git submodule update --init HEN_HOUSE/user_codes/egs_brachy
+          cd HEN_HOUSE/user_codes/egs_brachy
+          # a submodule on a branch is left where it is by eb-setup.sh
+          git fetch "$GITHUB_WORKSPACE" HEAD
+          git checkout -B ci-under-test FETCH_HEAD
+          git log --oneline -1
+
+      - name: Build EGSnrc and egs_brachy
+        run: |
+          set -euo pipefail
+          cd "$HOME/EGSnrc_CLRP"
+          ./eb-setup.sh install --non-interactive --yes --install-dir "$HOME/EGSnrc_CLRP"
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ matrix.os }}
+          path: ~/EGSnrc_CLRP/HEN_HOUSE/log/
+          if-no-files-found: ignore
+
+      - name: Run the tests
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # the EGSnrc environment script has commands that are allowed to
+          # fail, so it is read with stopping on errors turned off (the
+          # runner starts bash with -e)
+          set +e
+          source "$HOME/EGSnrc_CLRP/eb-env.sh"
+          set -eo pipefail
+          command -v egs_brachy
+          cd "$HOME/EGSnrc_CLRP/HEN_HOUSE/user_codes/egs_brachy/egs_brachy"
+          if [ "$EVENT" = pull_request ]; then
+            select=(-m "not slow")
+          else
+            select=()
+          fi
+          python -m pytest -n auto "${select[@]}" --durations=10 \
+            --basetemp="$RUNNER_TEMP/eb" --junitxml="$RUNNER_TEMP/tests.xml"
+
+      # the temporary EGS_HOME of each failed test: inputs, outputs and logs.
+      # Packed with tar, which keeps the links to lib and eb_tests as links.
+      - name: Pack the files of failed tests
+        if: failure()
+        run: |
+          cd "$RUNNER_TEMP"
+          if [ -d eb ]; then tar -czf failed-tests.tar.gz eb; fi
+
+      - name: Upload the files of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-tests-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/failed-tests.tar.gz
+            ${{ runner.temp }}/tests.xml
+          if-no-files-found: ignore

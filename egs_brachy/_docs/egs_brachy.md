@@ -2073,71 +2073,65 @@ files or within [eb_tests/test_geoms](https://github.com/clrp-code/egs_brachy/bl
 
 \subsection setup Setup
 
-In order to make accurate CPU time comparisons the test suite needs to know how
-fast your CPU is.  If you are on a linux system that makes processor speed
-available in `/proc/cpuinfo/` then the test suite can likely determine this information
-on its own.  Otherwise you will need to set a `CPU_MHZ` environment variable with the
-value of your CPU speed in MHz (e.g. `CPU_MHZ=2400`).
+The test suite runs with [pytest](https://docs.pytest.org) (Python 3.8 or
+later). Install it once, with pytest-xdist if you want to run tests at the
+same time:
+
+\verbatim
+python3 -m pip install pytest pytest-xdist
+\endverbatim
+
+The `egs_brachy` executable must be on your `PATH`, as it is once the EGSnrc
+environment is set up (for example with `source eb-env.sh`).
 
 \subsection testsuite Running the test suite
 
-To run the test suite you need to be in the root egs\_brachy directory.
-To run the whole test suite type (tested with Python 2.7 & 3.4):
+Run the suite from the root egs\_brachy directory, the one that holds
+`pytest.ini`:
 
 \verbatim
-python run_tests.py
+python3 -m pytest
 \endverbatim
 
 after which you should see output like:
 
 \verbatim
 
-~/egs/egsnrc/egs_brachy$ python run_tests.py
-CPU speed read from /proc/cpuinfo as 3498.557000 MHz
-Running test 'tests.volume_correction'...
-PASS - tests.volume_correction - ran in 5.72E-05 s/MHz (0.2 s)
-Running test 'tests.scatter'...
-PASS - tests.scatter - ran in 0.0056 s/MHz (19.6 s)
-Running test 'tests.seeds_in_xyz'...
-...
-Running test 'tests.spec_vox'...
-PASS - tests.spec_vox - ran in 0.000829 s/MHz (2.9 s)
-================================================================================
-Tests finished 17/17 passed
+~/egs/egsnrc/egs_brachy$ python3 -m pytest
+egs_brachy: /home/user/egs/egsnrc/bin/linux/egs_brachy
+collected 45 items
+
+eb_tests/test_data_files.py ...                                          [  6%]
+eb_tests/test_simulations.py ..........................................  [100%]
+
+======================== 45 passed in 347.50s (0:05:47) ========================
 ~/egs/egsnrc/egs_brachy$
 \endverbatim
 
-You can also run a subset of the tests in the following way:
+Each test runs in a temporary `EGS_HOME` of its own, so the tests write
+nothing in your egs\_brachy directory and can run at the same time. Useful
+options:
 
 \verbatim
-
-~/egs/egsnrc/egs_brachy$ python run_tests.py eb_tests/seeds_in_xyz/
-CPU speed read from /proc/cpuinfo as 3498.557000 MHz
-Running test 'tests.seeds_in_xyz'...
-PASS - tests.seeds_in_xyz - ran in 0.00269 s/MHz (9.4 s)
-================================================================================
-Tests finished 1/1 passed
-~/egs/egsnrc/egs_brachy$
-
+python3 -m pytest -n auto            # one test per processor (pytest-xdist)
+python3 -m pytest -m "not slow"      # leave out the long simulations
+python3 -m pytest -k seeds_in_xyz    # the tests with seeds_in_xyz in their name
+python3 -m pytest -k "spec_"         # spec_absolute, spec_eflu and spec_vox
+python3 -m pytest --durations=10     # also list the ten longest tests
 \endverbatim
 
-or
+When a test fails, pytest prints the expected and the actual results, and the
+directory that holds the files of the run, which is kept. The time that a
+test takes is not checked.
 
-\verbatim
+\subsection addingtests Adding a test
 
-~/egs/egsnrc/egs_brachy$ python run_tests.py "eb_tests/spec*"
-CPU speed read from /proc/cpuinfo as 3498.557000 MHz
-Running test 'tests.spec_eflu'...
-PASS - tests.spec_eflu - ran in 0.000629 s/MHz (2.2 s)
-Running test 'tests.spec_absolute'...
-PASS - tests.spec_absolute - ran in 0.000629 s/MHz (2.2 s)
-Running test 'tests.spec_vox'...
-PASS - tests.spec_vox - ran in 0.000743 s/MHz (2.6 s)
-================================================================================
-Tests finished 3/3 passed
-~/egs/egsnrc/egs_brachy$
-
-\endverbatim
+A test is a directory of `eb_tests` with an input file and a `test.py` that
+defines `EGSINP`, the name of the input file, and `compare_results(egslst,
+inp_name)`, which is given the output of the run and the name of the run, and
+returns whether the test passed with the actual and the expected results.
+The optional settings (`SLOW`, `EXPECTS_STOP`, `CHECKS_WARNINGS`,
+`TIMEOUT_S`) are described at the top of `eb_tests/test_simulations.py`.
 
 \subsection curtests A list of the current tests
 

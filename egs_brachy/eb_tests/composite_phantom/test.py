@@ -11,7 +11,6 @@ inscribed sphere, which left region 2 without dose.
 from eb_tests.utils import doses_approx_equal, extract_all_doses
 
 EGSINP = "composite_phantom.egsinp"
-TIME_LIMIT_S_PER_MHZ = 4/2993. # s / MHz
 
 # Expected values are {region: (dose, relative uncertainty)}.
 #

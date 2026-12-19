@@ -13,7 +13,6 @@ import os
 from eb_tests.utils import compare_3ddose_files, read3ddose
 
 EGSINP = "variable_w_recycling.egsinp"
-TIME_LIMIT_S_PER_MHZ = 15/2993. # s / MHz
 
 
 
