@@ -12,7 +12,6 @@ geometries that are defined inside of another geometry.
 import re
 
 EGSINP = "strict_input_off.egsinp"
-TIME_LIMIT_S_PER_MHZ = 2/2993. # s / MHz
 
 # The unknown input is reported with a warning: the test suite passes the error
 # output to compare_results along with the standard output.

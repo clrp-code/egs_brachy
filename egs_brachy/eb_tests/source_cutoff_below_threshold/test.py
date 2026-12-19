@@ -19,7 +19,6 @@ must run.
 """
 
 EGSINP = "source_cutoff_below_threshold.egsinp"
-TIME_LIMIT_S_PER_MHZ = 2/2993. # s / MHz
 
 # The simulation is expected to stop with an error: the test suite passes the
 # error output to compare_results along with the standard output.

@@ -10,7 +10,6 @@ import os
 from eb_tests.utils import doses_approx_equal, read3ddose
 
 EGSINP = "scatter.egsinp"
-TIME_LIMIT_S_PER_MHZ = 65/2993. # s / MHz
 NCOMPARE = 10 # only compare 10 highest doses
 
 # a dose passes if it is within N_SIGMA combined uncertainties of the gold

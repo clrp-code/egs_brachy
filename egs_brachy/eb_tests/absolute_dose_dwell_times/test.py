@@ -32,7 +32,6 @@ from subprocess import PIPE, Popen
 from eb_tests.utils import read3ddose, runs_with, stops_with, values_close
 
 EGSINP = "absolute_dose_dwell_times.egsinp"
-TIME_LIMIT_S_PER_MHZ = 12/2993. # s / MHz
 
 AIR_KERMA_STRENGTH = 40000.          # U
 AIR_KERMA_PER_HISTORY = 1.1514E-13   # Gy cm^2, microSelectron-v2.geom

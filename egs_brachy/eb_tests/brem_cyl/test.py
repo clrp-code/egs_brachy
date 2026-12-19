@@ -8,7 +8,6 @@ energy deposition doses are compared with values calculated by dosrznrc.
 from eb_tests.utils import doses_approx_equal, extract_all_doses
 
 EGSINP = "brem_cyl.egsinp"
-TIME_LIMIT_S_PER_MHZ = 185/2993. # s / MHz
 
 # NOTE: all uncertainties in this file are relative uncertainties expressed as
 # fractions (0.01 == 1%), not percent.

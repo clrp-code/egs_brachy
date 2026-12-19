@@ -25,7 +25,6 @@ from subprocess import PIPE, Popen
 from eb_tests.parallel import run_parallel_jobs
 
 EGSINP = "parallel_error_counts.egsinp"
-TIME_LIMIT_S_PER_MHZ = 10/2993. # s / MHz
 
 PARALLEL_INP = "eb_test_run_errors"
 N_HISTORIES = 2000 # ncase of the test input

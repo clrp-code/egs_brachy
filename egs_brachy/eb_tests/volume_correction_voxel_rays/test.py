@@ -12,7 +12,6 @@ the uncertainty egs_brachy reports for it.
 import math
 
 EGSINP = "vr.egsinp"
-TIME_LIMIT_S_PER_MHZ = 1 / 2993.# s / MHz
 
 BALL_R = 0.45
 BALL_C = (1.03, 0.07, -0.04)

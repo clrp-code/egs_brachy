@@ -11,7 +11,6 @@ import math
 import re
 
 EGSINP = "vc.egsinp"
-TIME_LIMIT_S_PER_MHZ = 1 / 2993.# s / MHz
 
 expected_volumes = {
     "source_volume": 4/3.*math.pi*0.1**3,

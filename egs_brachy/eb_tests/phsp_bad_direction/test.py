@@ -15,7 +15,6 @@ import re
 from eb_tests.utils import read3ddose
 
 EGSINP = "phsp_bad_direction.egsinp"
-TIME_LIMIT_S_PER_MHZ = 10/2993. # s / MHz
 
 EXPECTED = {
     'finished': True,

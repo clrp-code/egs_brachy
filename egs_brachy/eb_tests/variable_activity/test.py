@@ -10,7 +10,6 @@ import os
 from eb_tests.utils import read3ddose, values_close
 
 EGSINP = "variable.egsinp"
-TIME_LIMIT_S_PER_MHZ = 100/2993. # s / MHz
 
 
 def compare_results(egslst, inp_name):

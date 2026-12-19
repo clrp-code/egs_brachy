@@ -9,7 +9,6 @@ corrected volume and its uncertainty are compared with their expected values.
 import math
 
 EGSINP = "vc_two_sources.egsinp"
-TIME_LIMIT_S_PER_MHZ = 1 / 2993.# s / MHz
 
 R_SOURCE = 0.2
 R_BOUND = 0.21

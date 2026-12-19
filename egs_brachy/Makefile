@@ -145,7 +145,7 @@ endif
 endif
 
 test:
-	python3 run_tests.py
+	python3 -m pytest
 
 all: eb_iaeaphsp
 

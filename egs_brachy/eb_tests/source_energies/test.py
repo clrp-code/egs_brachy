@@ -10,7 +10,6 @@ import re
 from eb_tests.utils import values_close
 
 EGSINP = "source_energies.egsinp"
-TIME_LIMIT_S_PER_MHZ = 2/2993. # s / MHz
 
 expected_results = {
     'initialized': 1135.1,
