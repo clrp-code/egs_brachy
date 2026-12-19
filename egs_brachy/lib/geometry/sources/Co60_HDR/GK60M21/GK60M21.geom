@@ -37,6 +37,19 @@
     air kerma spectrum = bareco60_line.spectrum
 :stop source data:
 
+# Data of this source model for the calculation of its TG-43 parameters
+# (lengths in cm), from the 2021 calculation of the CLRP TG-43 database.
+# egs_brachy does not use them.
+:start tg43 data:
+    source type = line
+    active length = 0.35
+    source radius = 0.05
+    source zmin = -0.735
+    source zmax = 0.259
+    orientation = positive
+    energy range = high
+:stop tg43 data:
+
 :start geometry definition:
 
     :start geometry:

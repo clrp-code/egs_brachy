@@ -117,6 +117,7 @@ private:
     shared_ptr<EGS_BlockInput> root;
     shared_ptr<EGS_BlockInput> shape;
     shared_ptr<EGS_BlockInput> source_data; // the source data block of a source geometry
+    shared_ptr<EGS_BlockInput> tg43_data;   // the tg43 data block of a source geometry
 
     vector<EB_UnknownInput> unknown;
     set<string> reported;

@@ -10,6 +10,19 @@
     air kerma spectrum = I125_NCRP_line.spectrum
 :stop source data:
 
+# Data of this source model for the calculation of its TG-43 parameters
+# (lengths in cm), from the 2019 calculation of the CLRP TG-43 database.
+# egs_brachy does not use them.
+:start tg43 data:
+    source type = line
+    active length = 0.42
+    source radius = 0.0405
+    source zmin = -0.235
+    source zmax = 0.235
+    orientation = positive
+    energy range = low
+:stop tg43 data:
+
 #  Copyright (C) 2020, Rowan M Thomson and D.W.O. Rogers
 #
 # This file is part of the egs_brachy package to be used with EGSnrc

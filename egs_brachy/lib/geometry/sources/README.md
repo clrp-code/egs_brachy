@@ -36,6 +36,15 @@ versatile and fast Monte Carlo code for brachytherapy Phys Med Biol 61
   used for everything except that conversion. The keys of the block and where
   it goes in a model of your own are described in the egs_brachy documentation
   (section "The source data block").
+  A `tg43 data` block below it gives what the calculation of the TG-43
+  parameters of the model needs and the geometry does not say by itself: the
+  geometry function (`source type`, line or point), the `active length`, the
+  outline of the model (`source radius`, `source zmin`, `source zmax`, all in
+  cm), the axis that the polar angle is measured from (`orientation`, positive
+  or negative z) and the set-up of the calculation (`energy range`, low or
+  high). `reference angle` and `reference radius` can be added for a model
+  whose reference point is not at 1 cm on the transverse axis. egs_brachy
+  accepts the block and does not use it; tg43_tools reads it.
 - `<model>.shape`: the distribution of radioactivity, for the `:start source:`
   block.
 - `boundary.shape`: a box that encloses every model in the directory with a
