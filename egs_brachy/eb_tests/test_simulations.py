@@ -48,7 +48,7 @@ def last_lines(text, n=30):
     return "\n".join(text.splitlines()[-n:])
 
 
-@pytest.mark.parametrize("name", params())
+@pytest.mark.parametrize("name", list(params()))
 def test_simulation(name, sandbox):
 
     module = load(name)
@@ -65,6 +65,10 @@ def test_simulation(name, sandbox):
             % (code, last_lines(out), last_lines(err)),
             pytrace=False,
         )
+
+    # shown by pytest when the test fails
+    if err.strip():
+        print("--- end of the error output of the run ---\n%s" % last_lines(err))
 
     if expects_stop or getattr(module, "CHECKS_WARNINGS", False):
         out += err

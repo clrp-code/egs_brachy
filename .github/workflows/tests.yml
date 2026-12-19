@@ -57,6 +57,18 @@ jobs:
           command -v gfortran >/dev/null 2>&1 || brew install gcc
           gfortran --version
 
+      # EGSnrc keeps 64 characters of the host name for the name of the
+      # directory that a run works in, and egs++ keeps all of it: with the
+      # long host names of the macOS runners the two differ, and the files
+      # that egs++ writes are lost
+      - name: Shorten the host name (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          echo "host name: $(hostname) ($(hostname | wc -c) characters)"
+          sudo scutil --set HostName ci-macos
+          sudo scutil --set LocalHostName ci-macos
+          hostname
+
       # egs_brachy of main is built in the release branch of EGSnrc_CLRP,
       # everything else in its integration branch
       - name: Choose the EGSnrc_CLRP branch
@@ -123,13 +135,20 @@ jobs:
           python -m pytest -n auto "${select[@]}" --durations=10 \
             --basetemp="$RUNNER_TEMP/eb" --junitxml="$RUNNER_TEMP/tests.xml"
 
-      # the temporary EGS_HOME of each failed test: inputs, outputs and logs
+      # the temporary EGS_HOME of each failed test: inputs, outputs and logs.
+      # Packed with tar, which keeps the links to lib and eb_tests as links.
+      - name: Pack the files of failed tests
+        if: failure()
+        run: |
+          cd "$RUNNER_TEMP"
+          if [ -d eb ]; then tar -czf failed-tests.tar.gz eb; fi
+
       - name: Upload the files of failed tests
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: failed-tests-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/eb/
+            ${{ runner.temp }}/failed-tests.tar.gz
             ${{ runner.temp }}/tests.xml
           if-no-files-found: ignore
