@@ -3,6 +3,7 @@ Checks of the data files of the library. No simulation is run.
 """
 
 import os
+import re
 import sys
 
 LIB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
@@ -86,4 +87,44 @@ def test_set_medium_inputs_are_in_their_media_list():
         for name in sorted(names):
             if name.endswith((".geom", ".egsinp", ".inp")):
                 errors += media_index_errors(os.path.join(directory, name))
+    assert errors == []
+
+
+DELIMITER = re.compile(r"^\s*:\s*(start|stop)\s+([^:]+?)\s*:?\s*$", re.I)
+
+
+def delimiter_errors(path):
+    """The first ':stop name:' of the file that does not close the last
+    ':start name:' that is still open, or the blocks that are left open"""
+    opened = []
+    name_of_file = os.path.relpath(path, LIB_DIR)
+    with open(path, errors="replace") as f:
+        for number, line in enumerate(f, 1):
+            found = DELIMITER.match(line.split("#")[0])
+            if not found:
+                continue
+            kind, name = found.group(1).lower(), found.group(2).lower()
+            if kind == "start":
+                opened.append((name, number))
+            elif not opened:
+                return ["%s:%d: stop of '%s', which is not open" % (name_of_file, number, name)]
+            elif opened[-1][0] != name:
+                return ["%s:%d: stop of '%s' inside '%s', open since line %d" % (
+                    name_of_file, number, name, opened[-1][0], opened[-1][1])]
+            else:
+                opened.pop()
+    return ["%s:%d: '%s' is not stopped" % (name_of_file, number, name) for name, number in opened]
+
+
+def test_start_and_stop_delimiters_match():
+    errors = []
+    for directory, _, names in os.walk(LIB_DIR):
+        for name in sorted(names):
+            path = os.path.join(directory, name)
+            if os.path.splitext(name)[1].lower() in (".png", ".jpg", ".gz", ".phsp", ".iaeaphsp"):
+                continue
+            with open(path, errors="replace") as f:
+                if ":start" not in f.read():
+                    continue
+            errors += delimiter_errors(path)
     assert errors == []

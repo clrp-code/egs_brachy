@@ -2099,21 +2099,28 @@ after which you should see output like:
 
 ~/egs/egsnrc/egs_brachy$ python3 -m pytest
 egs_brachy: /home/user/egs/egsnrc/bin/linux/egs_brachy
-collected 154 items
+collected 303 items
 
-eb_tests/test_data_files.py ...                                          [  1%]
-eb_tests/test_library.py ............................................... [ 32%]
-..............................................................           [ 72%]
+eb_tests/test_data_files.py .....                                        [  1%]
+eb_tests/test_library.py ............................................... [ 17%]
+........................................................................ [ 40%]
+........................................................................ [ 64%]
+.................................................................        [ 86%]
 eb_tests/test_simulations.py ..........................................  [100%]
 
-======================== 154 passed in 171.29s (0:02:51) =======================
+======================== 303 passed in 207.59s (0:03:27) =======================
 ~/egs/egsnrc/egs_brachy$
 \endverbatim
 
 Besides the simulation tests, which compare results with references, the
-suite runs every example input of `lib/examples`, every eye plaque template
-and every source model of `lib/geometry/sources` for a few histories, to
-check that they still load and run to the end (`eb_tests/test_library.py`).
+suite runs the files of the library for a few histories, to check that they
+still load and run to the end (`eb_tests/test_library.py`): every example
+input of `lib/examples`, every eye plaque template, and every source model,
+phantom, eye plaque, spectrum, transport parameter file and file of source
+positions. It also checks the files themselves, without running anything
+(`eb_tests/test_data_files.py`): the `:start` and `:stop` delimiters of each
+file must match, and each `set medium` input must give a medium of its
+`media` list.
 
 Each test runs in a temporary `EGS_HOME` of its own, so the tests write
 nothing in your egs\_brachy directory and can run at the same time. Useful

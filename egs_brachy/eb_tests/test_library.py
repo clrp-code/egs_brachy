@@ -1,5 +1,6 @@
 """
-Smoke tests of the library: every example input and every source model must
+Smoke tests of the library: every example input, source model, phantom, eye
+plaque, spectrum, transport parameter file and file of source positions must
 load and run a few histories to the end. No dose is compared with a reference;
 these tests catch files that no longer load, paths that no longer exist and
 inputs that the checker of unknown inputs rejects.
@@ -242,3 +243,256 @@ def test_source_model_runs(geom, sandbox, tmp_path):
     run_text(sandbox, text, tmp_path)
     dose = read3ddose("eb_test_run.smoke_phantom.3ddose")
     assert max(dose["doses"]) > 0, "no dose was scored outside of the source"
+
+
+# --- phantoms and eye plaques ----------------------------------------------
+
+POINT_SOURCE = "geometry/sources/point_source/sphere"
+
+# The start of an input with a point source of I-125 photons; the geometry
+# definition and the position of the source follow.
+POINT_SOURCE_INPUT = """
+:start run control:
+    ncase = {ncase}
+:stop run control:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start media definition:
+    AE = 0.512
+    UE = {ue}
+    AP = 0.001
+    UP = {up}
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start source definition:
+    :start source:
+        library = egs_isotropic_source
+        name = the_source
+        charge = {charge}
+        include file = $EGS_HOME/egs_brachy/lib/%(source)s/sphere.shape
+        :start spectrum:
+            type = tabulated spectrum
+            spectrum file = $EGS_HOME/egs_brachy/lib/spectra/{spectrum}
+        :stop spectrum:
+    :stop source:
+    :start transformations:
+        {positions}
+    :stop transformations:
+    simulation source = the_source
+:stop source definition:
+
+:start scoring options:
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = {media}
+    {scoring}
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/{transport}
+
+:start geometry definition:
+    :start geometry:
+        name = smoke_source
+        library = egs_glib
+        include file = $EGS_HOME/egs_brachy/lib/%(source)s/sphere.geom
+    :stop geometry:
+""" % {"source": POINT_SOURCE}
+
+# the point source inscribed in the geometry {base}, at {positions}
+INSCRIBED_SOURCE = """
+    :start geometry:
+        name = {name}
+        library = egs_autoenvelope
+        base geometry = {base}
+        :start inscribed geometry:
+            inscribed geometry name = smoke_source
+            :start transformations:
+                {positions}
+            :stop transformations:
+            :start region discovery:
+                density of random points (cm^-3) = 1E8
+                include file = $EGS_HOME/egs_brachy/lib/%(source)s/boundary.shape
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+""" % {"source": POINT_SOURCE}
+
+# a phantom file with the point source at its centre
+PHANTOM_GEOMETRY = """
+    :start geometry:
+        name = smoke_phantom
+        library = egs_glib
+        include file = $EGS_HOME/egs_brachy/lib/{geom}
+    :stop geometry:
+""" + INSCRIBED_SOURCE.format(name="smoke_final", base="smoke_phantom", positions="{positions}") + """
+    source geometries = smoke_source
+    phantom geometries = smoke_phantom
+    simulation geometry = smoke_final
+:stop geometry definition:
+"""
+
+# an eye plaque file in a water phantom, with the point source 3 cm from
+# the centre of the plaque's sphere, outside of the plaque
+PLAQUE_GEOMETRY = """
+    :start geometry:
+        name = smoke_box
+        library = egs_glib
+        include file = $EGS_HOME/egs_brachy/lib/geometry/phantoms/30cmx30cmx30cm_box_xyz_water.geom
+    :stop geometry:
+    :start geometry:
+        name = smoke_phantom
+        library = egs_glib
+        include file = $EGS_HOME/egs_brachy/lib/geometry/phantoms/10.0cmx10.0cmx10.0cm_2mm_xyz_water.geom
+    :stop geometry:
+    :start geometry:
+        name = smoke_plaque
+        library = egs_glib
+        include file = $EGS_HOME/egs_brachy/lib/{geom}
+    :stop geometry:
+""" + INSCRIBED_SOURCE.format(name="smoke_phantom_with_source", base="smoke_phantom", positions="{positions}") + """
+    :start geometry:
+        name = smoke_phantom_with_plaque
+        library = egs_genvelope
+        base geometry = smoke_phantom_with_source
+        inscribed geometries = smoke_plaque
+    :stop geometry:
+    :start geometry:
+        name = smoke_final
+        library = egs_genvelope
+        base geometry = smoke_box
+        inscribed geometries = smoke_phantom_with_plaque
+    :stop geometry:
+    source geometries = smoke_source
+    phantom geometries = smoke_phantom
+    simulation geometry = smoke_final
+:stop geometry definition:
+"""
+
+MEDIA_RE = re.compile(r"^\s*media\s*=\s*([^#\n]*)", re.M)
+
+
+def media_of(geom):
+    """The media of a geometry file that have mass energy absorption data"""
+    with open(geom, errors="replace") as f:
+        names = set(re.split(r"[,\s]+", " ".join(MEDIA_RE.findall(f.read()))))
+    with open(os.path.join(LIB_DIR, "muen", "materials_1500keV.muendat"), errors="replace") as f:
+        known = f.read()
+    return sorted(n for n in names if n and re.search(r"=\s*%s\s*$" % re.escape(n), known, re.M))
+
+
+def at(position):
+    return ":start transformation:\n translation = %s\n :stop transformation:" % position
+
+
+def positions_of(path):
+    return "include file = $EGS_HOME/egs_brachy/lib/%s" % relative(path)
+
+
+def point_source_input(geometry, positions, ncase=N_HISTORIES, media="WATER_0.998",
+                       spectrum="I125_NCRP_line.spectrum", transport="low_energy_default",
+                       ue=2.012, up=1.5, charge=0, scoring="", **names):
+    """An input with the point source at positions in the geometry"""
+    return (
+        POINT_SOURCE_INPUT.format(ncase=ncase, positions=positions, media=media,
+                                  spectrum=spectrum, transport=transport, ue=ue, up=up,
+                                  charge=charge, scoring=scoring)
+        + geometry.format(positions=positions, **names)
+    )
+
+
+def params(paths):
+    return [pytest.param(p, id=relative(p)) for p in paths]
+
+
+SMALL_PHANTOM = os.path.join(LIB_DIR, "geometry", "phantoms", "2.0cmx2.0cmx2.0cm_2mm_xyz_water.geom")
+
+PHANTOMS = sorted(glob.glob(os.path.join(LIB_DIR, "geometry", "phantoms", "*.geom")))
+
+
+@pytest.mark.parametrize("geom", params(PHANTOMS))
+def test_phantom_runs(geom, sandbox, tmp_path):
+    text = point_source_input(PHANTOM_GEOMETRY, at("0 0 0"), geom=relative(geom),
+                              media=" ".join(media_of(geom)))
+    run_text(sandbox, text, tmp_path)
+
+
+PLAQUES = sorted(glob.glob(os.path.join(LIB_DIR, "geometry", "eye_plaques", "*", "*", "*.geom")))
+PLAQUES = [p for p in PLAQUES if "transformation" not in os.path.basename(p)]
+
+
+@pytest.mark.parametrize("geom", params(PLAQUES))
+def test_eye_plaque_runs(geom, sandbox, tmp_path):
+    text = point_source_input(PLAQUE_GEOMETRY, at("0 0 3"), geom=relative(geom), ncase=5 * N_HISTORIES)
+    out = run_text(sandbox, text, tmp_path)
+    steps = re.search(r"Steps taken in other objects\s*:\s*(\d+)", out)
+    assert steps and int(steps.group(1)) > 0, "no particle went through the plaque"
+    dose = read3ddose("eb_test_run.smoke_phantom.3ddose")
+    assert max(dose["doses"]) > 0, "no dose was scored in the water"
+
+
+SPECTRA = sorted(glob.glob(os.path.join(LIB_DIR, "spectra", "*.spectrum")))
+
+
+# spectra of electrons. Their sources are run as electron sources that score
+# the energy deposited: the data of the tracklength estimator end at 1.5 MeV,
+# below the 3.54 MeV of Rh-106
+BETA_SPECTRA = {"Rh106_ICRU72_line.spectrum"}
+
+
+@pytest.mark.parametrize("spectrum", params(SPECTRA))
+def test_spectrum_runs(spectrum, sandbox, tmp_path):
+    name = os.path.basename(spectrum)
+    options = {}
+    if name in BETA_SPECTRA:
+        options = dict(charge=-1, ue=4.512, up=4.0,
+                       scoring="score tracklength dose = no\n    score energy deposition = yes")
+    text = point_source_input(PHANTOM_GEOMETRY, at("0 0 0"), geom=relative(SMALL_PHANTOM),
+                              spectrum=name, transport="high_energy_default", **options)
+    run_text(sandbox, text, tmp_path)
+
+
+TRANSPORT_FILES = sorted(
+    f for f in glob.glob(os.path.join(LIB_DIR, "transport", "*")) if os.path.basename(f) != "README"
+)
+
+
+@pytest.mark.parametrize("transport", params(TRANSPORT_FILES))
+def test_transport_file_runs(transport, sandbox, tmp_path):
+    text = point_source_input(PHANTOM_GEOMETRY, at("0 0 0"), geom=relative(SMALL_PHANTOM),
+                              transport=os.path.basename(transport))
+    run_text(sandbox, text, tmp_path)
+
+
+# files of source positions: those of the library, and those of each eye
+# plaque (source_transformation..., with or without an extension)
+NOT_POSITION_FILES = {
+    # positions in the coordinates of a patient's CT, far from the origin:
+    # run by the example ex_PeppaBreastHDR192Ir
+    "PeppaBreastHDR192Ir_MBDCA-WG_srcPosnRotn",
+    # the inputs of one transformation, not a list of transformations: the
+    # first is run by an eye plaque input template
+    "COMS16mm_example_pose",
+    "COMS16mm_phantom_pose",
+}
+
+POSITION_FILES = sorted(
+    f for f in
+    glob.glob(os.path.join(LIB_DIR, "geometry", "transformations", "**", "*"), recursive=True)
+    + glob.glob(os.path.join(LIB_DIR, "geometry", "eye_plaques", "*", "*", "source_tran*"))
+    if os.path.isfile(f) and os.path.basename(f) not in NOT_POSITION_FILES
+)
+
+LARGE_PHANTOM = os.path.join(LIB_DIR, "geometry", "phantoms", "20.1cmx20.1cmx20.1cm_box_xyz_water.geom")
+
+
+@pytest.mark.parametrize("positions", params(POSITION_FILES))
+def test_source_positions_run(positions, sandbox, tmp_path):
+    text = point_source_input(PHANTOM_GEOMETRY, positions_of(positions), geom=relative(LARGE_PHANTOM))
+    out = run_text(sandbox, text, tmp_path)
+    with open(positions, errors="replace") as f:
+        expected = len(re.findall(r"^\s*:start transformation:", f.read(), re.M))
+    found = re.search(r"# of inscribed geometries\s*=\s*(\d+)", out)
+    assert found and int(found.group(1)) == expected, "expected %d sources" % expected
