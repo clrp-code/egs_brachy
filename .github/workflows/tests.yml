@@ -2,6 +2,13 @@
 #
 # Pull requests run the quick tests; pushes to develop and main, the weekly
 # run and manual runs also run the long simulations.
+#
+# Pushes, the weekly run and manual runs also run the whole suite on a build
+# with the address and undefined behaviour sanitizers (job "sanitizers"),
+# which stop a run on errors that do not show in the results: reading or
+# writing past the end of an array, using freed memory, and so on. A pull
+# request gets that job when it has the label "sanitizers" when it is opened
+# or pushed to.
 
 name: Tests
 
@@ -153,4 +160,113 @@ jobs:
           path: |
             ${{ runner.temp }}/failed-tests.tar.gz
             ${{ runner.temp }}/tests.xml
+          if-no-files-found: ignore
+
+  sanitizers:
+    name: sanitizers
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'sanitizers')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout egs_brachy
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install pytest
+        run: python -m pip install pytest pytest-xdist pytest-timeout
+
+      - name: Install compilers
+        run: sudo apt-get update && sudo apt-get install -y gfortran g++ make expect
+
+      - name: Choose the EGSnrc_CLRP branch
+        id: egsnrc
+        env:
+          BASE: ${{ github.base_ref || github.ref_name }}
+        run: |
+          base="$BASE"
+          if [ "$base" = main ]; then
+            echo "branch=egs_brachy" >> "$GITHUB_OUTPUT"
+          else
+            echo "branch=egs_brachy-develop" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Clone EGSnrc_CLRP with this egs_brachy
+        env:
+          EGSNRC_BRANCH: ${{ steps.egsnrc.outputs.branch }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$EGSNRC_BRANCH" \
+            https://github.com/clrp-code/EGSnrc_CLRP.git "$HOME/EGSnrc_CLRP"
+          cd "$HOME/EGSnrc_CLRP"
+          git submodule update --init HEN_HOUSE/user_codes/egs_brachy
+          cd HEN_HOUSE/user_codes/egs_brachy
+          git fetch "$GITHUB_WORKSPACE" HEAD
+          git checkout -B ci-under-test FETCH_HEAD
+          git log --oneline -1
+
+      - name: Build EGSnrc and egs_brachy
+        run: |
+          set -euo pipefail
+          cd "$HOME/EGSnrc_CLRP"
+          ./eb-setup.sh install --non-interactive --yes --install-dir "$HOME/EGSnrc_CLRP"
+
+      # The C++ side (egs++ and egs_brachy) is compiled again with the
+      # sanitizers; the Fortran side stays as it is. The flags of the
+      # configuration are kept, and -O1 after them replaces their -O2.
+      - name: Build egs++ and egs_brachy again with the sanitizers
+        run: |
+          set +e
+          source "$HOME/EGSnrc_CLRP/eb-env.sh"
+          set -eo pipefail
+          config="$(basename "$EGS_CONFIG" .conf)"
+          opt="$(sed -n 's/^opt *= *//p' "$HEN_HOUSE/specs/egspp_$config.conf")"
+          opt="$opt -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=vptr"
+          echo "opt = $opt"
+          for dir in "$HEN_HOUSE/egs++" "${EGS_HOME}egs_brachy"; do
+            make -C "$dir" clean > /dev/null
+            make -C "$dir" -j "$(nproc)" opt="$opt" > "$RUNNER_TEMP/sanitizer-build.log" 2>&1 \
+              || { tail -n 60 "$RUNNER_TEMP/sanitizer-build.log"; exit 1; }
+          done
+
+      # A run stops at the first error that a sanitizer reports, so its test
+      # fails, with the report at the end of its error output. Memory that
+      # is still allocated when a run ends is not reported.
+      - name: Run the tests
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e
+          source "$HOME/EGSnrc_CLRP/eb-env.sh"
+          set -eo pipefail
+          command -v egs_brachy
+          cd "$HOME/EGSnrc_CLRP/HEN_HOUSE/user_codes/egs_brachy/egs_brachy"
+          # runs are several times slower with the sanitizers
+          python -m pytest -n auto -v --timeout=2700 --durations=10 \
+            --basetemp="$RUNNER_TEMP/eb" --junitxml="$RUNNER_TEMP/tests.xml"
+
+      - name: Pack the files of failed tests
+        if: failure()
+        run: |
+          cd "$RUNNER_TEMP"
+          if [ -d eb ]; then tar -czf failed-tests.tar.gz eb; fi
+
+      - name: Upload the files of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-tests-sanitizers
+          path: |
+            ${{ runner.temp }}/failed-tests.tar.gz
+            ${{ runner.temp }}/tests.xml
+            ${{ runner.temp }}/sanitizer-build.log
           if-no-files-found: ignore
