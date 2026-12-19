@@ -521,7 +521,7 @@ def tg43_data(geom):
 
 
 def test_some_source_models_have_tg43_data():
-    assert len(GEOMS_WITH_TG43_DATA) >= 58
+    assert len(GEOMS_WITH_TG43_DATA) >= 66
 
 
 @pytest.mark.parametrize("geom", GEOMS_WITH_TG43_DATA, ids=relative)
