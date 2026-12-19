@@ -42,7 +42,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install pytest
-        run: python -m pip install pytest pytest-xdist
+        run: python -m pip install pytest pytest-xdist pytest-timeout
 
       - name: Install compilers (Linux)
         if: runner.os == 'Linux'
@@ -132,7 +132,9 @@ jobs:
           else
             select=()
           fi
-          python -m pytest -n auto "${select[@]}" --durations=10 \
+          # -v names each test in the log; a test that takes more than 15
+          # minutes is hung, and is stopped so that its files are uploaded
+          python -m pytest -n auto -v --timeout=900 "${select[@]}" --durations=10 \
             --basetemp="$RUNNER_TEMP/eb" --junitxml="$RUNNER_TEMP/tests.xml"
 
       # the temporary EGS_HOME of each failed test: inputs, outputs and logs.
