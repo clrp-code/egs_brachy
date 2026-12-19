@@ -44,7 +44,6 @@
 			:start media input:
 				media = SILASTIC, MODULAY 				
 				set medium = 1 1
-				set medium = 2 2 
 			:stop media input:
 		:stop geometry:
 		
@@ -82,7 +81,6 @@
 			:start media input:
 				media = SILASTIC, MODULAY
 				set medium = 1 1
-				set medium = 2 2
 			:stop media input:
 		:stop geometry:
 		
