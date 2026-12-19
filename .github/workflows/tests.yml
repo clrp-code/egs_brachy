@@ -107,8 +107,11 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          set -eo pipefail
+          # the EGSnrc environment script has commands that are allowed to
+          # fail, so it is read before errors are made to stop the step
           source "$HOME/EGSnrc_CLRP/eb-env.sh"
+          set -eo pipefail
+          command -v egs_brachy
           cd "$HOME/EGSnrc_CLRP/HEN_HOUSE/user_codes/egs_brachy/egs_brachy"
           if [ "$EVENT" = pull_request ]; then
             select=(-m "not slow")
