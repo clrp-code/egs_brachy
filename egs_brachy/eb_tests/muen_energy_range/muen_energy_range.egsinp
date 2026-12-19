@@ -1,0 +1,100 @@
+# A point source of photons of 1.6 to 2 MeV in air, with the tracklength
+# estimator and muen data that end at 1.5 MeV: the simulation must stop before
+# it starts. See test.py.
+
+:start run control:
+    ncase = 2000
+    geometry error limit = 100
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.512
+    AP = 0.001
+    UP = 2.000
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+
+    # a thin shell of air at 10 cm from the source, in vacuum
+    :start geometry:
+        name = phantom
+        library = egs_spheres
+        radii = 9.975 10.025
+        :start media input:
+            media = vacuum, AIR_TG43
+            set medium = 1 1
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        library = egs_glib
+        name = source
+        include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/abs_point/point.geom
+    :stop geometry:
+
+    :start geometry:
+        library = egs_autoenvelope
+        name = phantom_w_source
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = source
+            :start region discovery:
+                density of random points (cm^-3) = 1E6
+                :start shape:
+                    type = sphere
+                    radius = 0.001
+                    midpoint = 0 0 0
+                :stop shape:
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = source
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start source definition:
+    :start source:
+        library = egs_isotropic_source
+        name = point_source
+        charge = 0
+        :start shape:
+            type = sphere
+            position = 0 0 0
+            radius = 0.0000001
+        :stop shape:
+        :start spectrum:
+            type = uniform
+            range = 1.6 2.0
+        :stop spectrum:
+    :stop source:
+    :start transformations:
+        :start transformation:
+            translation = 0, 0, 0
+        :stop transformation:
+    :stop transformations:
+    simulation source = point_source
+:stop source definition:
+
+:start scoring options:
+    output voxel info files = no
+    score tracklength dose = yes
+    score energy deposition = no
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = AIR_TG43
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/high_energy_sk_calc
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 28 29
+:stop rng definition:

@@ -1618,6 +1618,20 @@ void EB_Application::initMuenData(EGS_Input *scoring_options) {
             egsFatal("EB_Application::Failed to get muen interpolator for %s\n", scoring_med.c_str());
         }
 
+        // The muen data are read at every photon step without a check of
+        // their range, so they must reach the highest energy of the source
+        EGS_Float muen_emax = dp.getMaxEnergy(scoring_med);
+        if (source && source->getEmax() > muen_emax) {
+            egsFatal(
+                "EB_Application:: The source has energies up to %g MeV and the muen data of %s end at %g MeV.\n"
+                "The tracklength dose needs muen data up to the highest energy of the source. Either\n"
+                "use a muen file that reaches %g MeV, or score the energy deposited:\n"
+                "    score tracklength dose = no\n"
+                "    score energy deposition = yes\n",
+                source->getEmax(), scoring_med.c_str(), muen_emax, source->getEmax()
+            );
+        }
+
         int med_idx = EGS_BaseGeometry::getMediumIndex(transport_med);
         if (med_idx < 0) {
             egsFatal(
