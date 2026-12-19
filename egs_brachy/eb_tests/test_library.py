@@ -63,9 +63,29 @@ EXAMPLE_NEEDS = {
 }
 
 
+# examples whose volume corrections take minutes whatever the number of
+# histories: left out of quick runs (-m "not slow")
+SLOW_EXAMPLES = {
+    "ex_hdr_source_with_applicator",
+    "ex_hdr_source_with_applicator_create_volume_correction",
+    "ex_PeppaBreastHDR192Ir",
+}
+
+
+def example_name(egsinp):
+    return os.path.basename(egsinp)[:-len(".egsinp")]
+
+
+def example_params():
+    return [
+        pytest.param(e, id=relative(e), marks=[pytest.mark.slow] if example_name(e) in SLOW_EXAMPLES else [])
+        for e in EXAMPLES
+    ]
+
+
 def run_example(sandbox, tmp_path, egsinp):
     """Run an example under its own name, with fewer histories"""
-    name = os.path.basename(egsinp)[:-len(".egsinp")]
+    name = example_name(egsinp)
     with open(egsinp) as f:
         text = f.read()
     text, n = NCASE_RE.subn(r"\g<1>%d" % N_HISTORIES, text)
@@ -76,9 +96,9 @@ def run_example(sandbox, tmp_path, egsinp):
     run_text(sandbox, text, tmp_path, name=name, args=EXAMPLE_ARGS.get(name, ()))
 
 
-@pytest.mark.parametrize("egsinp", [pytest.param(e, id=relative(e)) for e in EXAMPLES])
+@pytest.mark.parametrize("egsinp", example_params())
 def test_example_runs(egsinp, sandbox, tmp_path):
-    needs = EXAMPLE_NEEDS.get(os.path.basename(egsinp)[:-len(".egsinp")])
+    needs = EXAMPLE_NEEDS.get(example_name(egsinp))
     if needs:
         run_example(sandbox, tmp_path, os.path.join(EXAMPLES_DIR, needs + ".egsinp"))
     run_example(sandbox, tmp_path, egsinp)
