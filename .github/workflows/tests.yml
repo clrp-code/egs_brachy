@@ -242,7 +242,9 @@ jobs:
       # is still allocated when a run ends is not reported. Neither is an
       # array freed with delete in place of delete[]: open_file of the IAEA
       # phase space library of EGSnrc (iaea_phsp/utilities.cpp) does that
-      # for a file name, which stops every run that opens a phase space file.
+      # for a file name, which stops every run that opens a phase space file
+      # (corrected by nrc-cnrc/EGSnrc#1537; remove the option once that is in
+      # EGSnrc_CLRP).
       - name: Run the tests
         env:
           ASAN_OPTIONS: detect_leaks=0:alloc_dealloc_mismatch=0
