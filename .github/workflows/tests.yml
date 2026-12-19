@@ -239,10 +239,13 @@ jobs:
 
       # A run stops at the first error that a sanitizer reports, so its test
       # fails, with the report at the end of its error output. Memory that
-      # is still allocated when a run ends is not reported.
+      # is still allocated when a run ends is not reported. Neither is an
+      # array freed with delete in place of delete[]: open_file of the IAEA
+      # phase space library of EGSnrc (iaea_phsp/utilities.cpp) does that
+      # for a file name, which stops every run that opens a phase space file.
       - name: Run the tests
         env:
-          ASAN_OPTIONS: detect_leaks=0
+          ASAN_OPTIONS: detect_leaks=0:alloc_dealloc_mismatch=0
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           set +e
