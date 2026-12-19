@@ -60,6 +60,8 @@ EB_IAEASource::EB_IAEASource(EGS_Input *input, EGS_ObjectFactory *f) :
         egsWarning("EB_IAEASource: no 'header file' input\n");
         return;
     }
+    // the examples give this file as $EGS_HOME/egs_brachy/...
+    phsp_file_name = egsExpandPath(phsp_file_name);
 
     size_t e_sz = iaea_header_ext.size();
     size_t p_sz = phsp_file_name.size();

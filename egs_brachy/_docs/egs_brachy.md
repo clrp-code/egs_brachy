@@ -2099,14 +2099,21 @@ after which you should see output like:
 
 ~/egs/egsnrc/egs_brachy$ python3 -m pytest
 egs_brachy: /home/user/egs/egsnrc/bin/linux/egs_brachy
-collected 45 items
+collected 154 items
 
-eb_tests/test_data_files.py ...                                          [  6%]
+eb_tests/test_data_files.py ...                                          [  1%]
+eb_tests/test_library.py ............................................... [ 32%]
+..............................................................           [ 72%]
 eb_tests/test_simulations.py ..........................................  [100%]
 
-======================== 45 passed in 347.50s (0:05:47) ========================
+======================== 154 passed in 171.29s (0:02:51) =======================
 ~/egs/egsnrc/egs_brachy$
 \endverbatim
+
+Besides the simulation tests, which compare results with references, the
+suite runs every example input of `lib/examples`, every eye plaque template
+and every source model of `lib/geometry/sources` for a few histories, to
+check that they still load and run to the end (`eb_tests/test_library.py`).
 
 Each test runs in a temporary `EGS_HOME` of its own, so the tests write
 nothing in your egs\_brachy directory and can run at the same time. Useful
@@ -2116,6 +2123,7 @@ options:
 python3 -m pytest -n auto            # one test per processor (pytest-xdist)
 python3 -m pytest -m "not slow"      # leave out the long simulations
 python3 -m pytest -k seeds_in_xyz    # the tests with seeds_in_xyz in their name
+python3 -m pytest -k "Ir192_HDR"     # the source models of that directory
 python3 -m pytest -k "spec_"         # spec_absolute, spec_eflu and spec_vox
 python3 -m pytest --durations=10     # also list the ten longest tests
 \endverbatim

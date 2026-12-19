@@ -111,6 +111,8 @@ PHSPControl::PHSPControl(EGS_Input *inp, EGS_AffineTransform *trans, EGS_Advance
         // then not append to it.
         dir = app->getOutputDir();
     } else {
+        // the examples give this directory as $EGS_HOME/egs_brachy/...
+        dir = egsExpandPath(dir);
         user_dir = dir;
     }
 
