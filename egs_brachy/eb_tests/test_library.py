@@ -537,13 +537,26 @@ def test_tg43_data_agrees_with_the_model(geom):
     length = float(data["active length"])
     assert radius > 0 and zmin < zmax and length > 0
 
-    # the box of boundary.shape encloses every model of the directory with a
-    # margin of 10 to 20 um, so the outline of the model is just inside it
-    with open(os.path.join(os.path.dirname(geom), "boundary.shape")) as f:
+    assert length <= zmax - zmin, "the active length is longer than the model"
+    low = os.path.relpath(geom, SOURCES_DIR).split(os.sep)[0].split("_")[0] in ("I125", "Pd103", "Cs131")
+    assert data["energy range"] == ("low" if low else "high")
+
+    # the box of boundary.shape encloses the largest model of the directory
+    # with a margin of 10 um on every side
+    directory = os.path.dirname(geom)
+    with open(os.path.join(directory, "boundary.shape")) as f:
         text = without_comments(f.read())
     size = [float(x) for x in re.search(r"box size\s*=\s*(\S+)\s+(\S+)\s+(\S+)", text).groups()]
     shift = re.search(r"translation\s*=\s*\S+\s+\S+\s+(\S+)", text)
     centre = float(shift.group(1)) if shift else 0.0
-    assert 0 <= size[0] / 2 - radius <= 0.0036
-    assert 0 <= zmin - (centre - size[2] / 2) <= 0.0036
-    assert 0 <= (centre + size[2] / 2) - zmax <= 0.0036
+    margin = 0.001
+    inside = [min(size[0], size[1]) / 2 - margin - radius,
+              zmin - (centre - size[2] / 2 + margin),
+              (centre + size[2] / 2 - margin) - zmax]
+    if len(glob.glob(os.path.join(directory, "*.geom"))) == 1:
+        # the outline is that of the model: an outline that is smaller would
+        # let a parameter be evaluated inside the model
+        assert max(abs(x) for x in inside) <= 0.00002, inside
+    else:
+        # the box is that of another model of the directory, which is larger
+        assert all(-0.000001 <= x <= 0.0026 for x in inside), inside

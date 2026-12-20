@@ -52,8 +52,16 @@ versatile and fast Monte Carlo code for brachytherapy Phys Med Biol 61
   margin of 10 um. Where they do not agree (a typing mistake, the radius of
   the core instead of that of the capsule, the file of another model), the
   outline is that of the model itself, and where the calculations differ in
-  the active length, it is that of the page of the source in the database.
-  The comment above each such block says what was taken from where. Two
+  the active length, it is that of the page of the source in the database,
+  with one exception: the EchoSeed 6733 with the 10 um coating has the
+  0.302 cm of the coating and of the 2019 tables, where the page gives the
+  3.0 mm of the silver rod. The comment above each such block says what was
+  taken from where. The active length of `Co60_HDR/Ralston_type-1` (0.11 cm,
+  for two pellets that are 1 cm apart) is that of the calculation and is an
+  open question.
+  egs_brachy checks the names of the inputs of the block and not their
+  values; `eb_tests/test_library.py` checks the values of the models of the
+  library. Two
   models have no block: `Cs137_LDR/PTR` and the model of
   `Pd103_LDR/OptiSeed_1032P` in water.
 - `<model>.shape`: the distribution of radioactivity, for the `:start source:`

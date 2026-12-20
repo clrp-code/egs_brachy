@@ -40,6 +40,11 @@
 # Data of this source model for the calculation of its TG-43 parameters
 # (lengths in cm), from the 2021 calculation of the CLRP TG-43 database.
 # egs_brachy does not use them.
+# The active length is that of the calculation and of the page of the
+# source in the database. It is not the length of the radioactivity of the
+# model, which is in two pellets, each 0.1 cm long, centred on z = -0.5 and
+# +0.5 cm (1.1 cm from end to end); which length the line-source geometry
+# function of this source should have is an open question.
 :start tg43 data:
     source type = line
     active length = 0.11

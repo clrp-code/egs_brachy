@@ -13,6 +13,8 @@
 # Data of this source model for the calculation of its TG-43 parameters
 # (lengths in cm), from the 2019 calculation of the CLRP TG-43 database.
 # egs_brachy does not use them.
+# The active length is that of the page of the source in the database and
+# of the 2019 calculation; the 2016 calculation had 0.381 cm.
 :start tg43 data:
     source type = line
     active length = 0.382
