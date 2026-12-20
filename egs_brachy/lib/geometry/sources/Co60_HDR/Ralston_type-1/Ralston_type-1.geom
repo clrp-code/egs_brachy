@@ -38,16 +38,20 @@
 :stop source data:
 
 # Data of this source model for the calculation of its TG-43 parameters
-# (lengths in cm), from the 2021 calculation of the CLRP TG-43 database.
-# egs_brachy does not use them.
-# The active length is that of the calculation and of the page of the
-# source in the database. It is not the length of the radioactivity of the
-# model, which is in two pellets, each 0.1 cm long, centred on z = -0.5 and
-# +0.5 cm (1.1 cm from end to end); which length the line-source geometry
-# function of this source should have is an open question.
+# (lengths in cm). egs_brachy does not use them.
+# The active length is the length of the radioactivity of the model from end
+# to end: two pellets, each 0.1 cm long, centred on z = -0.5 and +0.5 cm.
+# The 2021 calculation of the CLRP TG-43 database (v2) and the page of the
+# source used 0.11 cm, which is nearly a point source: with 1.1 cm, g_L(r)
+# is up to twice as high below 0.5 cm and about 8% lower beyond 3 cm, and
+# F(r,theta) is up to 69% lower close to the source axis. The dose-rate
+# constant, the point-source g(r) and the along-away table do not depend on
+# it. The rule of TG-43U1 for sources made of pellets (number of pellets
+# times their spacing) would give 2.0 cm, the ends of which are at the
+# points (1 cm, 0 degrees) and (1 cm, 180 degrees) of the tables.
 :start tg43 data:
     source type = line
-    active length = 0.11
+    active length = 1.1
     source radius = 0.15
     source zmin = -1.65
     source zmax = 0.85
