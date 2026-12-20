@@ -550,7 +550,8 @@ def test_tg43_data_agrees_with_the_model(geom):
     shift = re.search(r"translation\s*=\s*\S+\s+\S+\s+(\S+)", text)
     centre = float(shift.group(1)) if shift else 0.0
     margin = 0.001
-    inside = [min(size[0], size[1]) / 2 - margin - radius,
+    inside = [size[0] / 2 - margin - radius,
+              size[1] / 2 - margin - radius,
               zmin - (centre - size[2] / 2 + margin),
               (centre + size[2] / 2 - margin) - zmax]
     if len(glob.glob(os.path.join(directory, "*.geom"))) == 1:
@@ -558,5 +559,7 @@ def test_tg43_data_agrees_with_the_model(geom):
         # let a parameter be evaluated inside the model
         assert max(abs(x) for x in inside) <= 0.00002, inside
     else:
-        # the box is that of another model of the directory, which is larger
+        # the box is that of another model of the directory, which is larger.
+        # This does not catch an outline that is too small by less than the
+        # difference between the two models
         assert all(-0.000001 <= x <= 0.0026 for x in inside), inside
