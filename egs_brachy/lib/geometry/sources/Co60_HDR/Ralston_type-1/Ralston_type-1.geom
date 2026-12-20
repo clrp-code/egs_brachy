@@ -53,6 +53,7 @@
     source zmax = 0.85
     orientation = positive
     energy range = high
+    electron transport = yes
 :stop tg43 data:
 
 :start geometry definition:

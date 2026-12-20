@@ -541,6 +541,12 @@ def test_tg43_data_agrees_with_the_model(geom):
     low = os.path.relpath(geom, SOURCES_DIR).split(os.sep)[0].split("_")[0] in ("I125", "Pd103", "Cs131")
     assert data["energy range"] == ("low" if low else "high")
 
+    # the database gives Co-60 sources the dose that electrons deposit, and
+    # only them (Safigholi et al., Med. Phys. 50, 1928 (2023))
+    assert data.get("electron transport", "no") in ("yes", "no")
+    cobalt = os.path.relpath(geom, SOURCES_DIR).split(os.sep)[0].split("_")[0] == "Co60"
+    assert data.get("electron transport", "no") == ("yes" if cobalt else "no")
+
     # the box of boundary.shape encloses the largest model of the directory
     # with a margin of 10 um on every side
     directory = os.path.dirname(geom)

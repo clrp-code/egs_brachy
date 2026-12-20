@@ -216,6 +216,7 @@ EB_InputChecker::EB_InputChecker(const vector<shared_ptr<EGS_BlockInput> > &know
     tg43_data->addSingleInput("source zmax", false, "The highest z of the source model, in cm.");
     tg43_data->addSingleInput("orientation", false, "Whether the polar angle of the TG-43 formalism is measured from the positive or from the negative z axis.", {"positive", "negative"});
     tg43_data->addSingleInput("energy range", false, "Whether the TG-43 parameters are calculated with the set-up for low-energy or for high-energy sources.", {"low", "high"});
+    tg43_data->addSingleInput("electron transport", false, "Whether the TG-43 parameters are calculated with electron transport and energy deposition scoring, as for Co-60 sources. Defaults to no.", {"yes", "no"});
     tg43_data->addSingleInput("reference angle", false, "The polar angle of the reference point, in degrees. Defaults to 90.");
     tg43_data->addSingleInput("reference radius", false, "The distance of the reference point, in cm. Defaults to 1.");
 }

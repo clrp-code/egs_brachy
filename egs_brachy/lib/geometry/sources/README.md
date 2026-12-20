@@ -42,8 +42,10 @@ versatile and fast Monte Carlo code for brachytherapy Phys Med Biol 61
   outline of the model (`source radius`, `source zmin`, `source zmax`, all in
   cm), the axis that the polar angle is measured from (`orientation`, positive
   or negative z) and the set-up of the calculation (`energy range`, low or
-  high). `reference angle` and `reference radius` can be added for a model
-  whose reference point is not at 1 cm on the transverse axis. egs_brachy
+  high). `electron transport = yes` is added for the Co-60 models, whose
+  parameters are those of the energy that electrons deposit and not of the
+  collision kerma. `reference angle` and `reference radius` can be added for
+  a model whose reference point is not at 1 cm on the transverse axis. egs_brachy
   accepts the block and does not use it; tg43_tools reads it.
   The values are those of the configuration files of the calculations of the
   CLRP TG-43 database (2016, 2019 for the low-energy update, 2021 for the
