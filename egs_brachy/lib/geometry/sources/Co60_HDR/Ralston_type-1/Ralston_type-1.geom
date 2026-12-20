@@ -46,9 +46,12 @@
 # is up to twice as high below 0.5 cm and about 8% lower beyond 3 cm, and
 # F(r,theta) is up to 69% lower close to the source axis. The dose-rate
 # constant, the point-source g(r) and the along-away table do not depend on
-# it. The rule of TG-43U1 for sources made of pellets (number of pellets
-# times their spacing) would give 2.0 cm, the ends of which are at the
-# points (1 cm, 0 degrees) and (1 cm, 180 degrees) of the tables.
+# it. The rule of TG-43U1 for uniformly spaced pellets (Eq. 5: number of
+# pellets times their centre-to-centre spacing, when that is not longer than
+# the capsule) would give 2.0 cm. It is not followed here: it was written
+# for seeds, and the ends of a 2.0 cm line are at the points (1 cm, 0
+# degrees) and (1 cm, 180 degrees) of the tables, where F(1 cm, theta) then
+# goes from 1.85 to 0.42 within 10 degrees.
 :start tg43 data:
     source type = line
     active length = 1.1

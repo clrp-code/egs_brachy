@@ -13,6 +13,14 @@
 # Data of this source model for the calculation of its TG-43 parameters
 # (lengths in cm), from the 2019 calculation of the CLRP TG-43 database.
 # egs_brachy does not use them.
+# The active length is the length of the radioactivity from end to end. The
+# four pellets are in two pairs and not uniformly spaced, so the rule of
+# TG-43U1 for uniformly spaced pellets (Eq. 5: number of pellets times their
+# centre-to-centre spacing) does not apply as written; with the mean spacing
+# it would give 0.4157 cm. With that length g_L(r) would be up to 11% higher
+# below 1 cm (3% at 0.25 cm, 1% at 0.5 cm) and F(r,theta) up to 40% lower
+# on the source axis at 0.25 cm (6% at 0.5 cm, 1.4% at 1 cm); the dose-rate
+# constant and the along-away table do not depend on it.
 :start tg43 data:
     source type = line
     active length = 0.3618

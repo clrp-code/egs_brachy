@@ -45,7 +45,14 @@ versatile and fast Monte Carlo code for brachytherapy Phys Med Biol 61
   high). `electron transport = yes` is added for the Co-60 models, whose
   parameters are those of the energy that electrons deposit and not of the
   collision kerma. `reference angle` and `reference radius` can be added for
-  a model whose reference point is not at 1 cm on the transverse axis. egs_brachy
+  a model whose reference point is not at 1 cm on the transverse axis.
+  For a model whose radioactivity is in several pellets, the active length
+  follows TG-43U1 (Eq. 5): the number of pellets times their centre-to-centre
+  spacing, or the length of the radioactivity from end to end when that
+  product is longer than the capsule. Three models depart from a strict
+  reading of it, each with a comment in its file that gives the size of the
+  effect: the Ralston type 1 (Co-60), the Advantage IAPd-103A and the
+  PharmaSeed BT-103-3, which all use the end-to-end length. egs_brachy
   accepts the block and does not use it; tg43_tools reads it.
   The values are those of the configuration files of the calculations of the
   CLRP TG-43 database (2016, 2019 for the low-energy update, 2021 for the
