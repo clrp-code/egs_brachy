@@ -44,6 +44,7 @@
 #include <limits>
 #include <algorithm>
 #include <sstream>
+#include <cctype>
 
 // simple string join routine
 string join(const vector<string> &v, string delim) {
@@ -57,6 +58,78 @@ string join(const vector<string> &v, string delim) {
         }
     }
     return s;
+}
+
+
+namespace {
+
+string trimmed(const string &s) {
+    size_t b = s.find_first_not_of(" \t\r");
+    if (b == string::npos) {
+        return "";
+    }
+    return s.substr(b, s.find_last_not_of(" \t\r") - b + 1);
+}
+
+// egs++ compares input keys without spaces and case
+string normalizedKey(const string &key) {
+    string n;
+    for (size_t i=0; i < key.size(); i++) {
+        if (!isspace(static_cast<unsigned char>(key[i]))) {
+            n += toupper(static_cast<unsigned char>(key[i]));
+        }
+    }
+    return n;
+}
+
+// add the names of the egs_glib geometries in a geometry definition, at any
+// depth, e.g. inside a CD geometry or as the base of an envelope
+void findGlibGeometries(EGS_Input *geometry, set<string> &names) {
+    ostringstream text;
+    geometry->print(0, text);
+    istringstream in(text.str());
+
+    struct Block {
+        bool geometry;
+        string name, library;
+    };
+    vector<Block> open;
+    string line;
+    while (getline(in, line)) {
+        line = trimmed(line);
+        // EGS_Input prints ':START key:' and ':STOP key:'
+        string upper = line;
+        for (size_t i=0; i < upper.size(); i++) {
+            upper[i] = toupper(static_cast<unsigned char>(upper[i]));
+        }
+        bool start = upper.compare(0, 7, ":START ") == 0;
+        bool stop = upper.compare(0, 6, ":STOP ") == 0;
+        if ((start || stop) && line[line.size()-1] == ':') {
+            if (start) {
+                string key = line.substr(7, line.size() - 8);
+                open.push_back(Block{normalizedKey(key) == "GEOMETRY", "", ""});
+            } else if (!open.empty()) {
+                const Block &b = open.back();
+                if (b.geometry && b.library == "egs_glib" && !b.name.empty()) {
+                    names.insert(b.name);
+                }
+                open.pop_back();
+            }
+            continue;
+        }
+        size_t eq = line.find('=');
+        if (open.empty() || !open.back().geometry || eq == string::npos) {
+            continue;
+        }
+        string key = normalizedKey(line.substr(0, eq));
+        if (key == "NAME") {
+            open.back().name = trimmed(line.substr(eq + 1));
+        } else if (key == "LIBRARY") {
+            open.back().library = trimmed(line.substr(eq + 1));
+        }
+    }
+}
+
 }
 
 
@@ -99,7 +172,7 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
             return 1;
         }
 
-        input_names.insert(name);
+        findGlibGeometries(ij, glib_names);
 
         // the file of a source model can hold a 'source data' block beside
         // its geometry definition, which lands in the geometry that loads it
@@ -151,10 +224,12 @@ void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
                            static_cast<int>(start), static_cast<int>(start + nreg - 1)};
     const size_t index = ordered_geom_data.size();
     ordered_geom_data.push_back(info);
+    // the geometries of an egs_glib definition are part of the egs_glib
+    // geometry, which egs_brachy numbers as one
+    if (glib_names.count(name)) {
+        return;
+    }
     for (const auto &child : g->getRegionPlacements()) {
-        if (!input_names.count(child.geometry->getName())) {
-            continue;
-        }
         if (child.offset < 0) {
             egsFatal("GeomInfo: negative offset for '%s' in '%s'.\n",
                      child.geometry->getName().c_str(), name.c_str());
@@ -175,6 +250,13 @@ void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
     nreg_total = geom->regions();
     getGeomRegs(geom, 0, nreg_total);
     ngeom = ordered_geom_data.size();
+
+    for (size_t i=0; i < phantom_names.size(); i++) {
+        checkNumbered(phantom_names[i], "phantom");
+    }
+    for (size_t i=0; i < source_names.size(); i++) {
+        checkNumbered(source_names[i], "source");
+    }
 
     for (int rr = 0; rr < nreg_total; rr++) {
         global_ir_to_geom.push_back(NULL); // region number to parent geometry
@@ -221,23 +303,50 @@ GeomRegT GeomInfo::globalToLocal(int ir) {
 
 
 int GeomInfo::localToGlobal(GeomRegT local) {
-    // A spectrum scoring request identifies a geometry by name alone.
-    // Never silently choose one copy when the request is ambiguous.
-    int start = -1;
+    checkNumbered(local.first->getName(), "requested", true);
     for (const auto &info : ordered_geom_data) {
         if (info.geometry == local.first) {
-            if (start >= 0) {
-                egsFatal("GeomInfo: geometry '%s' has multiple placements. "
-                         "Select a uniquely named geometry for spectrum scoring.\n", info.name.c_str());
-            }
-            start = info.start;
+            return info.start + local.second;
         }
     }
-    if (start < 0) {
-        egsFatal("GeomInfo: geometry '%s' has no placement in the simulation.\n",
-                 local.first->getName().c_str());
+    return -1;
+}
+
+
+void GeomInfo::checkNumbered(const string &name, const string &use, bool once) {
+
+    vector<string> ranges;
+    for (const auto &info : ordered_geom_data) {
+        if (info.name != name) {
+            continue;
+        }
+        ostringstream range;
+        range << info.start;
+        if (info.end > info.start) {
+            range << " to " << info.end;
+        }
+        ranges.push_back(range.str());
     }
-    return start + local.second;
+
+    if (ranges.empty()) {
+        egsFatal("\nGeomInfo: the region numbers of the %s geometry '%s' are not known.\n"
+                 "It is not part of the simulation geometry '%s', or it is inside a geometry\n"
+                 "whose children egs_brachy does not number: a dimension of an N-dimensional\n"
+                 "geometry, or a geometry of an egs_glib definition.\n",
+                 use.c_str(), name.c_str(), sim_geom_name.c_str());
+    }
+
+    if (once && ranges.size() > 1) {
+        string all;
+        for (size_t i=0; i < ranges.size(); i++) {
+            all += (i == 0 ? "" : i + 1 == ranges.size() ? " and " : ", ") + ranges[i];
+        }
+        egsFatal("\nGeomInfo: the %s geometry '%s' is placed %d times in\n"
+                 "the simulation geometry, in regions %s.\n"
+                 "Its name does not say which placement is meant. Place it once, e.g. with a\n"
+                 "copy (egs_gtransformed) for each other placement.\n",
+                 use.c_str(), name.c_str(), (int)ranges.size(), all.c_str());
+    }
 }
 
 

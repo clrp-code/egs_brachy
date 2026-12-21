@@ -98,8 +98,9 @@ class GeomInfo {
     /// for a geometry consisting of two objects, the first with 4 regions
     /// and the second with 5 regions
 
-    // Model files loaded through egs_glib are single named geometries here.
-    set<string> input_names;
+    // The egs_glib geometries of the input, at any depth. egs_brachy numbers
+    // each as one geometry, without the geometries of its definition.
+    set<string> glib_names;
 
     void getGeomRegs(EGS_BaseGeometry *geom, long long start, int limit);
 
@@ -162,8 +163,13 @@ public:
         return ir >= 0 && ir < nreg_total ? global_ir_to_local_ir[ir] : -1;
     }
 
-    /* \brief convert an (EGS_BaseGeometry, local_reg_num) to global region number */
+    /* \brief convert an (EGS_BaseGeometry, local_reg_num) to global region
+     * number. The geometry must be placed once in the simulation geometry. */
     int localToGlobal(GeomRegT);
+
+    /*! \brief stop if the geometry \a name, used for \a use, is not placed in
+     * the simulation geometry, or if \a once and it is placed more than once */
+    void checkNumbered(const string &name, const string &use, bool once = false);
 
 
     /* \brief return true if global reg is inside a phantom object */
