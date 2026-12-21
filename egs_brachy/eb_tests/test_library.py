@@ -454,6 +454,28 @@ def test_spectrum_runs(spectrum, sandbox, tmp_path):
     run_text(sandbox, text, tmp_path)
 
 
+# a line of data of a spectrum file: an energy and a probability, as egs++
+# reads them (separated by a comma, spaces or tabs)
+DATA_LINE_RE = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*[,\s]\s*[-+]?(\d+\.?\d*|\.\d+)")
+
+
+@pytest.mark.parametrize("spectrum", params(SPECTRA))
+def test_spectrum_declares_all_its_lines(spectrum):
+    """egs++ reads as many lines as the second line of the file declares, and
+    silently ignores the rest: a line added without raising the count is
+    dropped, as the 497 keV line of Pd-103 was from 2017 to 2026"""
+    with open(spectrum) as f:
+        lines = f.read().splitlines()
+    declared = int(lines[1].split(",")[0])
+    data = 0
+    while 2 + data < len(lines) and DATA_LINE_RE.match(lines[2 + data]):
+        data += 1
+    assert data == declared, "%d lines of data, %d declared" % (data, declared)
+    # nothing that egs++ would ignore looks like data further down
+    later = [line for line in lines[2 + data:] if DATA_LINE_RE.match(line)]
+    assert not later, later
+
+
 TRANSPORT_FILES = sorted(
     f for f in glob.glob(os.path.join(LIB_DIR, "transport", "*")) if os.path.basename(f) != "README"
 )
