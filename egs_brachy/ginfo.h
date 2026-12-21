@@ -101,6 +101,9 @@ class GeomInfo {
     // The egs_glib geometries of the input, at any depth. egs_brachy numbers
     // each as one geometry, without the geometries of its definition.
     set<string> glib_names;
+    // the geometries placed inside an egs_glib geometry, with its name
+    map<string, string> hidden_in_glib;
+    void noteHidden(EGS_BaseGeometry *g, const string &glib);
 
     void getGeomRegs(EGS_BaseGeometry *geom, long long start, int limit);
 
@@ -170,6 +173,12 @@ public:
     /*! \brief stop if the geometry \a name, used for \a use, is not placed in
      * the simulation geometry, or if \a once and it is placed more than once */
     void checkNumbered(const string &name, const string &use, bool once = false);
+
+    /* \brief the geometry that reports the volumes of the regions of a
+     * geometry: the geometry itself or, for a transformed copy
+     * (egs_gtransformed), the geometry it is a copy of, which has the same
+     * regions with the same volumes. */
+    EGS_BaseGeometry *volumeGeometry(EGS_BaseGeometry *g);
 
 
     /* \brief return true if global reg is inside a phantom object */

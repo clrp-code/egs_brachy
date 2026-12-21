@@ -91,6 +91,7 @@ void findGlibGeometries(EGS_Input *geometry, set<string> &names) {
 
     struct Block {
         bool geometry;
+        bool has_name, has_library;
         string name, library;
     };
     vector<Block> open;
@@ -107,10 +108,10 @@ void findGlibGeometries(EGS_Input *geometry, set<string> &names) {
         if ((start || stop) && line[line.size()-1] == ':') {
             if (start) {
                 string key = line.substr(7, line.size() - 8);
-                open.push_back(Block{normalizedKey(key) == "GEOMETRY", "", ""});
+                open.push_back(Block{normalizedKey(key) == "GEOMETRY", false, false, "", ""});
             } else if (!open.empty()) {
                 const Block &b = open.back();
-                if (b.geometry && b.library == "egs_glib" && !b.name.empty()) {
+                if (b.geometry && b.library == "egs_glib" && b.has_name && !b.name.empty()) {
                     names.insert(b.name);
                 }
                 open.pop_back();
@@ -121,11 +122,21 @@ void findGlibGeometries(EGS_Input *geometry, set<string> &names) {
         if (open.empty() || !open.back().geometry || eq == string::npos) {
             continue;
         }
+        // egs++ reads the first input with a key. It loads the library file
+        // with the name as written, which succeeds for another capitalization
+        // only on a file system that ignores case, and then loads the same
+        // library.
         string key = normalizedKey(line.substr(0, eq));
-        if (key == "NAME") {
+        if (key == "NAME" && !open.back().has_name) {
             open.back().name = trimmed(line.substr(eq + 1));
-        } else if (key == "LIBRARY") {
-            open.back().library = trimmed(line.substr(eq + 1));
+            open.back().has_name = true;
+        } else if (key == "LIBRARY" && !open.back().has_library) {
+            string library = trimmed(line.substr(eq + 1));
+            for (size_t i=0; i < library.size(); i++) {
+                library[i] = tolower(static_cast<unsigned char>(library[i]));
+            }
+            open.back().library = library;
+            open.back().has_library = true;
         }
     }
 }
@@ -224,9 +235,11 @@ void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
                            static_cast<int>(start), static_cast<int>(start + nreg - 1)};
     const size_t index = ordered_geom_data.size();
     ordered_geom_data.push_back(info);
-    // the geometries of an egs_glib definition are part of the egs_glib
-    // geometry, which egs_brachy numbers as one
+    // The geometries of an egs_glib definition are part of the egs_glib
+    // geometry, which egs_brachy numbers as one. They are noted, so that a
+    // geometry placed there is not taken to be placed only where it is listed.
     if (glib_names.count(name)) {
+        noteHidden(g, name);
         return;
     }
     for (const auto &child : g->getRegionPlacements()) {
@@ -236,6 +249,31 @@ void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
         }
         ordered_geom_data[index].children.push_back(child.geometry->getName());
         getGeomRegs(child.geometry, start + child.offset, info.end + 1);
+    }
+}
+
+
+// note the geometries placed inside an egs_glib geometry, at any depth
+void GeomInfo::noteHidden(EGS_BaseGeometry *g, const string &glib) {
+    for (const auto &child : g->getRegionPlacements()) {
+        hidden_in_glib.insert(make_pair(child.geometry->getName(), glib));
+        noteHidden(child.geometry, glib);
+    }
+}
+
+
+// A transformed copy (egs_gtransformed) has the regions of the geometry it
+// is a copy of, with the same volumes, but does not report the volumes.
+EGS_BaseGeometry *GeomInfo::volumeGeometry(EGS_BaseGeometry *g) {
+    while (true) {
+        const string &type = g->getType();
+        vector<EGS_BaseGeometry::RegionPlacement> inside = g->getRegionPlacements();
+        if (type.empty() || type[type.size()-1] != 'T' || inside.size() != 1 || inside[0].offset != 0
+                || inside[0].geometry->regions() != g->regions()
+                || inside[0].geometry->getType() + "T" != type) {
+            return g;
+        }
+        g = inside[0].geometry;
     }
 }
 
@@ -315,6 +353,17 @@ int GeomInfo::localToGlobal(GeomRegT local) {
 
 void GeomInfo::checkNumbered(const string &name, const string &use, bool once) {
 
+    // every place of the geometry counts, also one that is not listed: a
+    // place with region numbers does not make up for one without
+    map<string, string>::const_iterator hidden = hidden_in_glib.find(name);
+    if (hidden != hidden_in_glib.end()) {
+        egsFatal("\nGeomInfo: the region numbers of the %s geometry '%s' cannot be determined.\n"
+                 "It is inside the egs_glib geometry '%s': egs_brachy does not number\n"
+                 "the geometries of an egs_glib definition. Define the geometries that hold it\n"
+                 "in the geometry definition of the input instead.\n",
+                 use.c_str(), name.c_str(), hidden->second.c_str());
+    }
+
     vector<string> ranges;
     for (const auto &info : ordered_geom_data) {
         if (info.name != name) {
@@ -330,9 +379,8 @@ void GeomInfo::checkNumbered(const string &name, const string &use, bool once) {
 
     if (ranges.empty()) {
         egsFatal("\nGeomInfo: the region numbers of the %s geometry '%s' are not known.\n"
-                 "It is not part of the simulation geometry '%s', or it is inside a geometry\n"
-                 "whose children egs_brachy does not number: a dimension of an N-dimensional\n"
-                 "geometry, or a geometry of an egs_glib definition.\n",
+                 "It is not part of the simulation geometry '%s', or it is a dimension of an\n"
+                 "N-dimensional geometry, which has no region numbers of its own.\n",
                  use.c_str(), name.c_str(), sim_geom_name.c_str());
     }
 
@@ -343,8 +391,8 @@ void GeomInfo::checkNumbered(const string &name, const string &use, bool once) {
         }
         egsFatal("\nGeomInfo: the %s geometry '%s' is placed %d times in\n"
                  "the simulation geometry, in regions %s.\n"
-                 "Its name does not say which placement is meant. Place it once, e.g. with a\n"
-                 "copy (egs_gtransformed) for each other placement.\n",
+                 "Its name does not say which placement is meant. Define a geometry with its\n"
+                 "own name for each placement.\n",
                  use.c_str(), name.c_str(), (int)ranges.size(), all.c_str());
     }
 }

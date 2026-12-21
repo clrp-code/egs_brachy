@@ -2,10 +2,10 @@
 
 Two geometries that are not part of the simulation geometry: a CD geometry
 with 'new indexing style = 1' around geometries with relative densities, and
-an egs_glib geometry with a union whose 'priorities' egs++ in this version
-applies in the wrong order. Neither changes the transport or the region
-numbers, so the simulation must run, and both voxels of the phantom must score
-both doses.
+an egs_glib geometry with a union whose 'priorities' egs++ applied in the
+wrong order in v2026. Neither changes the transport or the region numbers, so
+the simulation must run, and both voxels of the phantom must score both
+doses.
 
 """
 

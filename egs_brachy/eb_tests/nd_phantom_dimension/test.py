@@ -3,7 +3,9 @@
 A phantom used as a dimension of an N-dimensional geometry in a CD geometry.
 Each region of the N-dimensional geometry combines a region of each dimension,
 so the regions of the phantom have no numbers of their own in the simulation
-geometry. egs_brachy must stop before the simulation and say why.
+geometry. egs++ does not report the dimensions of such a geometry, so
+egs_brachy cannot tell this from a phantom that is not part of the simulation
+geometry: it must stop before the simulation and give both possible reasons.
 
 """
 
@@ -17,7 +19,7 @@ EXPECTS_STOP = True
 EXPECTED = {
     'finished': False,
     'phantom_named': True,
-    'dimension_reported': True,
+    'dimension_given_as_possible_reason': True,
 }
 
 
@@ -26,7 +28,7 @@ def compare_results(egslst, inp_name):
     actual = {
         'finished': "Finished simulation" in egslst,
         'phantom_named': "the region numbers of the phantom geometry 'phantom' are not known" in egslst,
-        'dimension_reported': "a dimension of an N-dimensional\ngeometry" in egslst,
+        'dimension_given_as_possible_reason': "or it is a dimension of an\nN-dimensional geometry" in egslst,
     }
 
     return actual == EXPECTED, actual, EXPECTED

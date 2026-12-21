@@ -1,7 +1,7 @@
 # Two geometries that are not part of the simulation geometry: a CD geometry
 # with new indexing style = 1 around regions with relative densities, and an
-# egs_glib geometry with a union whose priorities egs++ in this version
-# applies in the wrong order. Neither is used, so the simulation must run.
+# egs_glib geometry with a union whose priorities egs++ applied in the wrong
+# order in v2026. Neither is used, so the simulation must run.
 :start run control:
     ncase = 10000
 :stop run control:
@@ -77,7 +77,8 @@
         set geometry = 1 phantom
         new indexing style = 1
     :stop geometry:
-    # not used: a union with priorities that egs++ applies in the wrong order
+    # not used: a union with priorities that egs++ applied in the wrong order
+    # in v2026
     :start geometry:
         name = marker
         library = egs_glib
