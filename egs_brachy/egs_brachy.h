@@ -171,6 +171,7 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
 
     EGS_BaseGeometry *source_envelope_geom;  ///< \brief geometry that the sources are embedded in
     EGS_ASwitchedEnvelope *superpos_geom;  ///< \brief an ASwitchedEnv cast of simulation geometry.
+    int superpos_offset;  ///< \brief the first region of superpos_geom in the simulation geometry
 
     vector<EB_Phantom *> phantom_geoms; ///< pointers to all of the phantom objects
 
@@ -334,6 +335,7 @@ public:
         n_stuck(0),
         n_geom_errors_read(0),
         superpos_geom(0),
+        superpos_offset(0),
         phantom_geoms(),
         do_brem_split(false),
         nbr_split(1),
