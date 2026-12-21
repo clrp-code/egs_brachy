@@ -45,13 +45,6 @@
 #include <algorithm>
 #include <sstream>
 
-typedef pair <string, vector<int> > CDGeomRegType;
-
-// comarison function for sorting CD 'set geometry' region definitions
-bool pairCompare(const CDGeomRegType &firstElem, const CDGeomRegType &secondElem) {
-    return firstElem.second[0] < secondElem.second[0];
-}
-
 // simple string join routine
 string join(const vector<string> &v, string delim) {
 
@@ -67,21 +60,6 @@ string join(const vector<string> &v, string delim) {
 }
 
 
-// build up our geometry tree based from composite geometries
-Node GeomInfo::build_tree(string root, vector<Node> &children) {
-
-    for (size_t i =0; i < gmap[root].children.size(); i++) {
-        string child = gmap[root].children[i];
-        vector<Node> empty;
-        children.push_back(build_tree(child, empty));
-    }
-
-    return Node(root, children);
-}
-
-// parse the input geometry definition and figures out which geometries are inscribed in others
-// and then builds up a tree of nodes that can be used for figuring out the egs++ region
-// numbers assigned to each geometry
 int GeomInfo::initializeFromInput(EGS_Input *input) {
 
     int err = input->getInput("simulation geometry", sim_geom_name);
@@ -121,7 +99,7 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
             return 1;
         }
 
-        gmap[name].children = getChildren(name, ij);
+        input_names.insert(name);
 
         // the file of a source model can hold a 'source data' block beside
         // its geometry definition, which lands in the geometry that loads it
@@ -140,236 +118,12 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
         delete *item;
     }
 
-
-    // we've got all geometries in the input. Now we need build up a tree of geometries with
-    // the simulation geometry as the root node. This allows the setGeometryIndexes method
-    // to figure out the order of geometries and starting/ending regions in egs++
-    // by traversing the tree
-    vector<Node> empty; // need a default empty vector
-    geom_tree = new Node(build_tree(sim_geom_name, empty));
-
     return 0;
-
-}
-
-
-/* counts the number of transformation blocks for an auto envelope geometry
- * and hence counts the number of inscribed geometries in an envelope
- */
-size_t countAutoEnvelopeInscribed(EGS_Input *input) {
-
-    EGS_Input *inscribedInp = input->getInputItem("inscribed geometry");
-    if (!inscribedInp) {
-        return 0;
-    }
-
-    EGS_Input *transformInp = inscribedInp->getInputItem("transformations");
-    if (!transformInp) {
-        return 1;
-    }
-
-    vector<EGS_Input *> items;
-    EGS_Input *ij;
-    size_t count = 0;
-
-    while ((ij = transformInp->takeInputItem("transformation")) != 0) {
-        count++;
-        items.push_back(ij);
-    }
-
-    // now add them back to the geometry input
-    for (vector<EGS_Input *>::iterator item = items.begin(); item != items.end(); item++) {
-        transformInp->addInputItem(**item);
-        delete *item;
-    }
-
-    return count;
-}
-
-
-// return base geometrty name for egs_genvelope or egs_autoenvelope geometry
-string getGeomBaseName(EGS_Input *input) {
-    string base;
-    input->getInput("base geometry", base);
-    return base;
-}
-
-
-// return a vector of all the names of the inscribed geometries in an EGS_AutoEnvelope input
-vector<string> getAutoEnvelopeChildren(EGS_Input *input) {
-
-    vector<string> children;
-    children.push_back(getGeomBaseName(input));
-
-    EGS_Input *inscribed_inp = input->getInputItem("inscribed geometry");
-    if (!inscribed_inp) {
-        return children;
-    }
-
-    string inscribed_name;
-    inscribed_inp->getInput("inscribed geometry name", inscribed_name);
-
-    size_t ninscribed = countAutoEnvelopeInscribed(input);
-    for (size_t i=0; i < ninscribed; i++) {
-        children.push_back(inscribed_name);
-    }
-
-    return children;
-}
-
-
-// return a vector of all the names of the inscribedd geometries in an egs_genvelope input
-vector<string> getGEnvelopeChildren(EGS_Input *input) {
-    vector<string> children;
-    input->getInput("inscribed geometries", children);
-    children.insert(children.begin(), getGeomBaseName(input));
-    return children;
-}
-
-
-// return a vector of all the names of the inscribed geometries in an egs_cdgeometry input
-vector<string> getCDChildren(EGS_Input *input) {
-    vector<string> children;
-    string name;
-    input->getInput("name", name);
-
-    //children.push_back(getGeomBaseName(input));
-
-    vector<EGS_Input *> items;
-    EGS_Input *ij;
-
-    vector<int> start_regs, stop_regs;
-    vector<string> names;
-    vector<CDGeomRegType> regs;
-
-    while ((ij = input->takeInputItem("set geometry")) != 0) {
-        items.push_back(ij);
-
-        vector<string> aux;
-        ij->getInput("set geometry", aux);
-
-        int start_reg, stop_reg;
-        string name;
-
-        if (aux.size() == 2) {
-            start_reg = atoi(aux[0].c_str());
-            stop_reg = start_reg;
-            name = aux[1];
-        } else if (aux.size() == 3) {
-            start_reg = atoi(aux[0].c_str());
-            stop_reg = atoi(aux[1].c_str());
-            name = aux[2];
-        }
-
-        vector<int> start_stop_regs;
-        start_stop_regs.push_back(start_reg);
-        start_stop_regs.push_back(stop_reg);
-        regs.push_back(CDGeomRegType(name, start_stop_regs));
-
-    }
-
-
-    // now add them back to the geometry input
-    for (vector<EGS_Input *>::iterator item = items.begin(); item != items.end(); item++) {
-        input->addInputItem(**item);
-        delete *item;
-    }
-
-    sort(regs.begin(), regs.end(), pairCompare);
-    for (size_t i=0; i< regs.size(); i++) {
-        for (int g = regs[i].second[0]; g <= regs[i].second[1]; g++) {
-            children.push_back(regs[i].first);
-        }
-    }
-
-    return children;
-}
-
-
-// return a vector of all the names of the inscribedd geometries in an egs_genvelope input
-vector<string> getNDChildren(EGS_Input *input) {
-
-    vector<string> children;
-
-    string type;
-    input->getInput("type", type);
-
-    if (type == "EGS_XYZGeometry") {
-        return children;
-    }
-
-    input->getInput("dimensions", children);
-    return children;
-}
-
-
-// return a vector of all the names of the inscribedd geometries in an egs_genvelope input
-vector<string> getUnionChildren(EGS_Input *input) {
-    vector<string> children;
-    input->getInput("geometries", children);
-    return children;
-}
-
-
-// return a vector of all the names of the inscribedd geometries in an egs_genvelope input
-vector<string> getGStackChildren(EGS_Input *input) {
-    vector<string> children;
-    input->getInput("geometries", children);
-    return children;
-}
-
-// return a vector of all the names of the inscribedd geometries in an egs_gtransformed input
-vector<string> getGTransformedChildren(EGS_Input *input) {
-    vector<string> children;
-    input->getInput("my geometry", children);
-    return children;
-}
-
-
-
-/* return a vector of the names of all the direct children for a given geometry input
- * currently works for:
- *      egs_autoenvelope
- *      egs_genvelope
- *      egs_cdgeometry
- *      egs_ndgeometry
- *      egs_gunion
- *      egs_gstack
- *      egs_gtransformed
- *
- * */
-vector<string> GeomInfo::getChildren(string name, EGS_Input *input) {
-
-    string library;
-    int err = input->getInput("library", library);
-
-    vector<string> children;
-    if (err) {
-        return children;
-    }
-
-    if (library == "egs_autoenvelope") {
-        children = getAutoEnvelopeChildren(input);
-    } else if (library == "egs_genvelope") {
-        children = getGEnvelopeChildren(input);
-    } else if (library == "egs_cdgeometry") {
-        children = getCDChildren(input);
-    } else if (library == "egs_ndgeometry") {
-        children = getNDChildren(input);
-    } else if (library == "egs_gunion") {
-        children = getUnionChildren(input);
-    } else if (library == "egs_gstack") {
-        children = getGStackChildren(input);
-    } else if (library == "egs_gtransformed") {
-        children = getGTransformedChildren(input);
-    }
-
-    return children;
 }
 
 
 // return the index of the geometry name in the the given input vector or -1 if not found
-int findGeomInVec(EGS_BaseGeometry *geom, vector<string> geoms) {
+int findGeomInVec(EGS_BaseGeometry *geom, const vector<string> &geoms) {
     for (size_t p=0; p < geoms.size(); p++) {
         if (geoms[p] == geom->getName()) {
             return p;
@@ -380,76 +134,34 @@ int findGeomInVec(EGS_BaseGeometry *geom, vector<string> geoms) {
 }
 
 
-// return the maximum number of regions for the input geometry names
-int maxNRegOfGeoms(vector<string> gnames, int start) {
-    int max = 0;
-    for (size_t i = start; i < gnames.size(); i++) {
-        int nreg = EGS_BaseGeometry::getGeometry(gnames[i])->regions();
-        max =  nreg > max ? nreg : max;
-    }
-    return max;
-}
-
-
-// return the number of regions in the subdivision at index idx of a composite geometry
-int nregForSubDiv(GeomRegionInfo gri, int idx) {
-
-    EGS_BaseGeometry *geom = EGS_BaseGeometry::getGeometry(gri.name);
-
-    if (gri.type == "EGS_AEnvelope" ||
-            gri.type == "EGS_ASwitchedEnvelope" ||
-            gri.type == "EGS_EnvelopeGeometry" ||
-            gri.type == "EGS_FastEnvelope") {
-
-        if (idx == 0) {
-            EGS_BaseGeometry *base = EGS_BaseGeometry::getGeometry(gri.children[idx]);
-            return base->regions();
-        }
-
-        return maxNRegOfGeoms(gri.children, 1);
-
-    } else if (gri.type == "EGS_CDGeometry" || gri.type == "egs_cdgeometry") {
-        // EGSnrc v2026 changed the type string to the library name.
-        return maxNRegOfGeoms(gri.children, 0);
-    } else if (gri.type == "EGS_NDGeometry") {
-        // The children of an N-dimensional geometry are its dimensions. Its
-        // regions are the product of theirs, not one block per dimension, so
-        // every dimension starts at the first region of the geometry.
-        return 0;
-    } else if (gri.type == "EGS_UnionGeometry") {
-        return maxNRegOfGeoms(gri.children, 0);
-    } else if (gri.type == "EGS_StackGeometry") {
-        return maxNRegOfGeoms(gri.children, 0);
-    }
-
-    return geom->regions();
-}
-
-
-// traverse tree and set geometry start/end regions  for a given geometry
-void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long start, int limit) {
-
-    EGS_BaseGeometry *g = EGS_BaseGeometry::getGeometry(root.name);
+// Each placement has its own offset, even when the same geometry occurs
+// more than once. The region numbers are those used by egs++ for transport.
+void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
+    const string &name = g->getName();
     int nreg = g->regions();
     // Check against the parent before indexing the global arrays. A misplaced
     // child can overlap the next geometry even when it fits in the simulation.
     if (start < 0 || nreg < 1 || start + nreg > limit) {
         egsFatal("GeomInfo::getGeomRegs: invalid region range %lld to %lld for geometry '%s' "
                  "(last allowed region %d, %d simulation regions).\n",
-                 start, start + nreg - 1, root.name.c_str(), limit - 1, nreg_total);
-    }
-    gmap[root.name].name = root.name;
-    gmap[root.name].type = g->getType();
-    gmap[root.name].start = start;
-    gmap[root.name].end = start + nreg - 1;
-    gmap[root.name].nreg = nreg;
-
-    ordered.push_back(gmap[root.name]);
-    for (size_t i=0; i < gmap[root.name].children.size(); i++) {
-        getGeomRegs(root.children[i], ordered, start, gmap[root.name].end + 1);
-        start += nregForSubDiv(gmap[root.name], i);
+                 start, start + nreg - 1, name.c_str(), limit - 1, nreg_total);
     }
 
+    GeomRegionInfo info = {g, name, g->getType(), {}, nreg,
+                           static_cast<int>(start), static_cast<int>(start + nreg - 1)};
+    const size_t index = ordered_geom_data.size();
+    ordered_geom_data.push_back(info);
+    for (const auto &child : g->getRegionPlacements()) {
+        if (!input_names.count(child.geometry->getName())) {
+            continue;
+        }
+        if (child.offset < 0) {
+            egsFatal("GeomInfo: negative offset for '%s' in '%s'.\n",
+                     child.geometry->getName().c_str(), name.c_str());
+        }
+        ordered_geom_data[index].children.push_back(child.geometry->getName());
+        getGeomRegs(child.geometry, start + child.offset, info.end + 1);
+    }
 }
 
 
@@ -461,7 +173,7 @@ void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long
 void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
 
     nreg_total = geom->regions();
-    getGeomRegs(*geom_tree, ordered_geom_data, 0, nreg_total);
+    getGeomRegs(geom, 0, nreg_total);
     ngeom = ordered_geom_data.size();
 
     for (int rr = 0; rr < nreg_total; rr++) {
@@ -474,10 +186,8 @@ void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
 
     for (int gg=0; gg < ngeom; gg++) {
 
-        GeomRegionInfo ginfo = ordered_geom_data[gg];
-        EGS_BaseGeometry *geom = EGS_BaseGeometry::getGeometry(ginfo.name);
-
-        geom_to_regioninfo[geom] = ginfo;
+        const GeomRegionInfo &ginfo = ordered_geom_data[gg];
+        EGS_BaseGeometry *geom = ginfo.geometry;
 
         int phant_idx =  findGeomInVec(geom, phantom_names);
         int source_idx =  findGeomInVec(geom, source_names);
@@ -503,7 +213,7 @@ void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
 
 
 GeomRegT GeomInfo::globalToLocal(int ir) {
-    if (ir < 0) {
+    if (ir < 0 || ir >= nreg_total) {
         return GeomRegT(0,0);
     }
     return GeomRegT(global_ir_to_geom[ir], global_ir_to_local_ir[ir]);
@@ -511,8 +221,23 @@ GeomRegT GeomInfo::globalToLocal(int ir) {
 
 
 int GeomInfo::localToGlobal(GeomRegT local) {
-    GeomRegionInfo gri = geom_to_regioninfo[local.first];
-    return gri.start + local.second;
+    // A spectrum scoring request identifies a geometry by name alone.
+    // Never silently choose one copy when the request is ambiguous.
+    int start = -1;
+    for (const auto &info : ordered_geom_data) {
+        if (info.geometry == local.first) {
+            if (start >= 0) {
+                egsFatal("GeomInfo: geometry '%s' has multiple placements. "
+                         "Select a uniquely named geometry for spectrum scoring.\n", info.name.c_str());
+            }
+            start = info.start;
+        }
+    }
+    if (start < 0) {
+        egsFatal("GeomInfo: geometry '%s' has no placement in the simulation.\n",
+                 local.first->getName().c_str());
+    }
+    return start + local.second;
 }
 
 
