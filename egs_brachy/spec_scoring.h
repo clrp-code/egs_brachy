@@ -594,6 +594,7 @@ public:
             local_scoring_region = 0;
         }
 
+        ginfo->checkNumbered(geometry->getName(), "spectrum scoring");
         GeomRegT geomreg(geometry, local_scoring_region);
         scoring_region = ginfo->localToGlobal(geomreg);
 
@@ -700,6 +701,7 @@ public:
             local_scoring_region = 0;
         }
 
+        ginfo->checkNumbered(geometry->getName(), "spectrum scoring");
         GeomRegT geomreg(geometry, local_scoring_region);
         scoring_region = ginfo->localToGlobal(geomreg);
 

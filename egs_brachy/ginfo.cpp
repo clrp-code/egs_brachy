@@ -46,13 +46,6 @@
 #include <set>
 #include <sstream>
 
-typedef pair <string, vector<int> > CDGeomRegType;
-
-// comarison function for sorting CD 'set geometry' region definitions
-bool pairCompare(const CDGeomRegType &firstElem, const CDGeomRegType &secondElem) {
-    return firstElem.second[0] < secondElem.second[0];
-}
-
 // simple string join routine
 string join(const vector<string> &v, string delim) {
 
@@ -105,6 +98,8 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
         egsWarning("GeomInfo::initializeFromInput: missing keyword 'source geometries'\n");
         return 1;
     }
+
+    checkTransport(input);
 
     // keep track of the the items we're taking so we can add them back to the input
     // for the actual geometry creation routinte to use
@@ -180,10 +175,10 @@ size_t countAutoEnvelopeInscribed(EGS_Input *input) {
 
 
 // does a CD geometry or an envelope number the regions of its children
-// consecutively ('new indexing style = 1')?
+// consecutively? egs++ does for any nonzero 'new indexing style'.
 bool usesNewIndexing(EGS_Input *input) {
     int new_indexing = 0;
-    return !input->getInput("new indexing style", new_indexing) && new_indexing == 1;
+    return !input->getInput("new indexing style", new_indexing) && new_indexing != 0;
 }
 
 
@@ -224,7 +219,7 @@ vector<string> getGEnvelopeChildren(EGS_Input *input, string &problem) {
     input->getInput("inscribed geometries", children);
     children.insert(children.begin(), getGeomBaseName(input));
     if (usesNewIndexing(input)) {
-        problem = "uses 'new indexing style = 1'";
+        problem = "uses 'new indexing style'";
     }
     return children;
 }
@@ -233,27 +228,27 @@ vector<string> getGEnvelopeChildren(EGS_Input *input, string &problem) {
 // return a vector of all the names of the inscribed geometries in an egs_cdgeometry input
 vector<string> getCDChildren(EGS_Input *input, string &problem) {
     vector<string> children;
-    string name;
-    input->getInput("name", name);
-
-    //children.push_back(getGeomBaseName(input));
 
     vector<EGS_Input *> items;
     EGS_Input *ij;
 
-    vector<int> start_regs, stop_regs;
-    vector<string> names;
-    vector<CDGeomRegType> regs;
-
-    // The children are numbered below as consecutive blocks, one per base
-    // region in order. That is the egs++ numbering only when each 'set
-    // geometry' input names one base region, no base region is named twice
-    // and base regions 0, 1, 2, ... are used without a gap, with the original
-    // indexing style. Record the first input that breaks this.
+    // The children are numbered as consecutive blocks, one per base region
+    // in order. That is the egs++ numbering only when each 'set geometry'
+    // input names one base region, no base region is named twice and base
+    // regions 0, 1, 2, ... are used without a gap, with the original indexing
+    // style. Record the first input that breaks this: the children are then
+    // not numbered, and the list only says which geometries are inside.
     if (usesNewIndexing(input)) {
-        problem = "uses 'new indexing style = 1'";
+        problem = "uses 'new indexing style'";
     }
-    set<int> base_regions;
+
+    // the geometry in each base region: as in egs++, a later 'set geometry'
+    // input replaces an earlier one, and a negative base region is ignored
+    map<int, string> by_base_region;
+    // the geometries given for a range of base regions, once each: egs++
+    // limits a range to the regions of the base geometry, which are not
+    // known here
+    vector<string> in_ranges;
 
     while ((ij = input->takeInputItem("set geometry")) != 0) {
         items.push_back(ij);
@@ -261,33 +256,25 @@ vector<string> getCDChildren(EGS_Input *input, string &problem) {
         vector<string> aux;
         ij->getInput("set geometry", aux);
 
-        int start_reg, stop_reg;
-        string name;
-
         if (aux.size() == 2) {
-            start_reg = atoi(aux[0].c_str());
-            stop_reg = start_reg;
-            name = aux[1];
-            if (!base_regions.insert(start_reg).second && problem.empty()) {
+            int reg = atoi(aux[0].c_str());
+            if (reg < 0) {
+                continue;
+            }
+            if (by_base_region.count(reg) && problem.empty()) {
                 problem = "places a geometry in base region " + aux[0] + " more than once";
             }
+            by_base_region[reg] = aux[1];
         } else if (aux.size() == 3) {
-            start_reg = atoi(aux[0].c_str());
-            stop_reg = atoi(aux[1].c_str());
-            name = aux[2];
             if (problem.empty()) {
                 problem = "places a geometry in a range of base regions ('set geometry = " +
                           aux[0] + " " + aux[1] + " " + aux[2] + "')";
             }
+            if (find(in_ranges.begin(), in_ranges.end(), aux[2]) == in_ranges.end()) {
+                in_ranges.push_back(aux[2]);
+            }
         }
-
-        vector<int> start_stop_regs;
-        start_stop_regs.push_back(start_reg);
-        start_stop_regs.push_back(stop_reg);
-        regs.push_back(CDGeomRegType(name, start_stop_regs));
-
     }
-
 
     // now add them back to the geometry input
     for (vector<EGS_Input *>::iterator item = items.begin(); item != items.end(); item++) {
@@ -296,18 +283,17 @@ vector<string> getCDChildren(EGS_Input *input, string &problem) {
     }
 
     int next = 0;
-    for (set<int>::iterator reg = base_regions.begin(); reg != base_regions.end() && problem.empty(); ++reg, ++next) {
-        if (*reg != next) {
+    for (map<int, string>::iterator reg = by_base_region.begin(); reg != by_base_region.end(); ++reg, ++next) {
+        if (reg->first != next && problem.empty()) {
             ostringstream gap;
-            gap << "has no geometry in base region " << next << " but has one in base region " << *reg;
+            gap << "has no geometry in base region " << next << " but has one in base region " << reg->first;
             problem = gap.str();
         }
+        children.push_back(reg->second);
     }
-
-    sort(regs.begin(), regs.end(), pairCompare);
-    for (size_t i=0; i< regs.size(); i++) {
-        for (int g = regs[i].second[0]; g <= regs[i].second[1]; g++) {
-            children.push_back(regs[i].first);
+    for (size_t i=0; i < in_ranges.size(); i++) {
+        if (find(children.begin(), children.end(), in_ranges[i]) == children.end()) {
+            children.push_back(in_ranges[i]);
         }
     }
 
@@ -333,19 +319,20 @@ vector<string> getNDChildren(EGS_Input *input) {
 
 
 // return a vector of all the names of the inscribedd geometries in an egs_genvelope input
-vector<string> getUnionChildren(EGS_Input *input, string &problem, string &transport_problem) {
-    vector<string> children;
-    input->getInput("geometries", children);
-
-    // egs++ ignores priorities that do not match the geometries in number
+// return the geometries of a union input by rank: element j is the index in
+// 'geometries' of the geometry of rank j, highest priority first and the
+// earlier geometry first for equal priorities, as in EGS_UnionGeometry.
+// Empty without priorities, or with priorities that egs++ ignores because
+// they do not match the geometries in number.
+vector<int> getUnionRanks(EGS_Input *input) {
+    vector<string> geometries;
+    input->getInput("geometries", geometries);
     vector<int> priorities;
-    if (input->getInput("priorities", priorities) || priorities.size() != children.size()) {
-        return children;
-    }
-    // order[j] is the geometry of rank j: highest priority first, the earlier
-    // geometry first for equal priorities, as in EGS_UnionGeometry
-    size_t n = priorities.size();
     vector<int> order;
+    if (input->getInput("priorities", priorities) || priorities.size() != geometries.size()) {
+        return order;
+    }
+    size_t n = priorities.size();
     vector<bool> used(n, false);
     for (size_t j=0; j < n; j++) {
         int imax = -1;
@@ -357,17 +344,36 @@ vector<string> getUnionChildren(EGS_Input *input, string &problem, string &trans
         order.push_back(imax);
         used[imax] = true;
     }
-    for (size_t j=0; j < n; j++) {
-        // the regions of the children are numbered in the order of
-        // 'geometries' below, but egs++ numbers them by rank
-        if (order[j] != (int)j && problem.empty()) {
-            problem = "has 'priorities' that change the order of its geometries";
-        }
-        // EGS_UnionGeometry in this version stores the geometries in the
-        // inverse order of rank, which is the order of rank only when the
-        // permutation is its own inverse
+    return order;
+}
+
+
+// does EGS_UnionGeometry in this version apply the priorities of this union
+// input in the wrong order? It stores the geometries in the inverse order of
+// rank, which is the order of rank only when the permutation is its own
+// inverse.
+bool unionPrioritiesMisapplied(EGS_Input *input) {
+    vector<int> order = getUnionRanks(input);
+    for (size_t j=0; j < order.size(); j++) {
         if (order[order[j]] != (int)j) {
-            transport_problem = "has 'priorities' that egs++ in this version applies in the wrong order";
+            return true;
+        }
+    }
+    return false;
+}
+
+
+vector<string> getUnionChildren(EGS_Input *input, string &problem) {
+    vector<string> children;
+    input->getInput("geometries", children);
+
+    // the regions of the children are numbered in the order of 'geometries',
+    // but egs++ numbers them by rank
+    vector<int> order = getUnionRanks(input);
+    for (size_t j=0; j < order.size(); j++) {
+        if (order[j] != (int)j) {
+            problem = "has 'priorities' that change the order of its geometries";
+            break;
         }
     }
     return children;
@@ -415,14 +421,12 @@ vector<string> GeomInfo::getChildren(string name, EGS_Input *input) {
         children = getAutoEnvelopeChildren(input);
     } else if (library == "egs_genvelope") {
         children = getGEnvelopeChildren(input, gmap[name].layout_problem);
-        gmap[name].new_indexing = usesNewIndexing(input);
     } else if (library == "egs_cdgeometry") {
         children = getCDChildren(input, gmap[name].layout_problem);
-        gmap[name].new_indexing = usesNewIndexing(input);
     } else if (library == "egs_ndgeometry") {
         children = getNDChildren(input);
     } else if (library == "egs_gunion") {
-        children = getUnionChildren(input, gmap[name].layout_problem, gmap[name].transport_problem);
+        children = getUnionChildren(input, gmap[name].layout_problem);
     } else if (library == "egs_gstack") {
         children = getGStackChildren(input);
     } else if (library == "egs_gtransformed") {
@@ -495,40 +499,13 @@ int nregForSubDiv(GeomRegionInfo gri, int idx) {
 void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long start, int limit,
                            const string &inside) {
 
-    if (!gmap[root.name].transport_problem.empty()) {
-        egsFatal("\nGeomInfo: the union geometry '%s' %s.\n"
-                 "Particles would be transported through the wrong geometry where its geometries\n"
-                 "overlap.\n"
-                 "List the geometries from highest to lowest priority in 'geometries' and remove\n"
-                 "'priorities'.\n",
-                 root.name.c_str(), gmap[root.name].transport_problem.c_str());
-    }
-    bool is_phantom = find(phantom_names.begin(), phantom_names.end(), root.name) != phantom_names.end();
-    bool is_source = find(source_names.begin(), source_names.end(), root.name) != source_names.end();
-    if (!inside.empty() && (is_phantom || is_source)) {
-        egsFatal("\nGeomInfo: the region numbers of the %s geometry '%s' cannot be determined.\n"
-                 "It is inside the geometry '%s', which %s.\n"
-                 "This version of egs_brachy can number the regions of a phantom or source inside\n"
-                 "  - a CD geometry only if each 'set geometry' input names one base region and\n"
-                 "    base regions 0, 1, 2, ... have a geometry without a gap,\n"
-                 "  - a CD geometry or an envelope only without 'new indexing style = 1',\n"
-                 "  - a union only if 'priorities' keep the order of 'geometries' (list the\n"
-                 "    geometries from highest to lowest priority and remove 'priorities').\n",
-                 is_phantom ? "phantom" : "source", root.name.c_str(), inside.c_str(),
-                 gmap[inside].layout_problem.c_str());
-    }
-
     EGS_BaseGeometry *g = EGS_BaseGeometry::getGeometry(root.name);
-    if (gmap[root.name].new_indexing && g->hasRhoScaling()) {
-        egsFatal("\nGeomInfo: the geometry '%s' uses 'new indexing style = 1' and relative\n"
-                 "densities. With this indexing style, egs++ in this version can apply the relative\n"
-                 "density of another region. Remove 'new indexing style'.\n",
-                 root.name.c_str());
-    }
     int nreg = g->regions();
     // Check against the parent before indexing the global arrays. A misplaced
     // child can overlap the next geometry even when it fits in the simulation.
-    if (start < 0 || nreg < 1 || start + nreg > limit) {
+    // A geometry inside one whose children cannot be numbered is not checked:
+    // its start and end are not region numbers, and are not used.
+    if (inside.empty() && (start < 0 || nreg < 1 || start + nreg > limit)) {
         egsFatal("GeomInfo::getGeomRegs: invalid region range %lld to %lld for geometry '%s' "
                  "(last allowed region %d, %d simulation regions).\n",
                  start, start + nreg - 1, root.name.c_str(), limit - 1, nreg_total);
@@ -538,6 +515,7 @@ void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long
     gmap[root.name].start = start;
     gmap[root.name].end = start + nreg - 1;
     gmap[root.name].nreg = nreg;
+    gmap[root.name].unnumbered_inside = inside;
 
     ordered.push_back(gmap[root.name]);
     // a geometry inside one whose children cannot be numbered cannot be
@@ -566,9 +544,31 @@ void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long
 // region number phantom index etc
 void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
 
+    for (size_t i=0; i < new_indexing_geometries.size(); i++) {
+        EGS_BaseGeometry *g = EGS_BaseGeometry::getGeometry(new_indexing_geometries[i]);
+        if (g && g->hasRhoScaling()) {
+            egsFatal("\nGeomInfo: the geometry '%s' uses 'new indexing style' and relative\n"
+                     "densities. With this indexing style, egs++ in this version can apply the\n"
+                     "relative density of another region. Remove 'new indexing style'.\n",
+                     new_indexing_geometries[i].c_str());
+        }
+    }
+
     nreg_total = geom->regions();
     getGeomRegs(*geom_tree, ordered_geom_data, 0, nreg_total);
     ngeom = ordered_geom_data.size();
+
+    // A phantom or source that is not in the simulation geometry stops later,
+    // when its regions are looked for
+    for (int gg=0; gg < ngeom; gg++) {
+        const GeomRegionInfo &gri = ordered_geom_data[gg];
+        if (find(phantom_names.begin(), phantom_names.end(), gri.name) != phantom_names.end()) {
+            checkNumbered(gri.name, "phantom");
+        }
+        if (find(source_names.begin(), source_names.end(), gri.name) != source_names.end()) {
+            checkNumbered(gri.name, "source");
+        }
+    }
 
     for (int rr = 0; rr < nreg_total; rr++) {
         global_ir_to_geom.push_back(NULL); // region number to parent geometry
@@ -582,6 +582,12 @@ void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
 
         GeomRegionInfo ginfo = ordered_geom_data[gg];
         EGS_BaseGeometry *geom = EGS_BaseGeometry::getGeometry(ginfo.name);
+
+        // the regions of a geometry that cannot be numbered stay those of the
+        // enclosing geometry
+        if (!ginfo.unnumbered_inside.empty()) {
+            continue;
+        }
 
         geom_to_regioninfo[geom] = ginfo;
 
@@ -622,8 +628,96 @@ int GeomInfo::globalToLocalReg(int ir) {
 
 
 int GeomInfo::localToGlobal(GeomRegT local) {
-    GeomRegionInfo gri = geom_to_regioninfo[local.first];
-    return gri.start + local.second;
+    map<EGS_BaseGeometry *, GeomRegionInfo>::iterator gri = geom_to_regioninfo.find(local.first);
+    if (gri == geom_to_regioninfo.end()) {
+        egsFatal("\nGeomInfo::localToGlobal: the region numbers of the geometry '%s' are not known.\n",
+                 local.first ? local.first->getName().c_str() : "");
+    }
+    return gri->second.start + local.second;
+}
+
+
+void GeomInfo::checkNumbered(const string &name, const string &use) {
+
+    bool placed = false;
+    for (int gg=0; gg < ngeom; gg++) {
+        const GeomRegionInfo &gri = ordered_geom_data[gg];
+        if (gri.name != name) {
+            continue;
+        }
+        placed = true;
+        if (gri.unnumbered_inside.empty()) {
+            continue;
+        }
+        const string &inside = gri.unnumbered_inside;
+        egsFatal("\nGeomInfo: the region numbers of the %s geometry '%s' cannot be determined.\n"
+                 "It is inside the geometry '%s', which %s.\n"
+                 "This version of egs_brachy can number the regions of a geometry inside\n"
+                 "  - a CD geometry only if base regions 0, 1, 2, ... have a geometry without a\n"
+                 "    gap, each 'set geometry' input names one base region and no base region is\n"
+                 "    named twice,\n"
+                 "  - a CD geometry, or an envelope other than as its base geometry, only without\n"
+                 "    'new indexing style',\n"
+                 "  - a union only if 'priorities' keep the order of 'geometries' (list the\n"
+                 "    geometries from highest to lowest priority and remove 'priorities').\n",
+                 use.c_str(), name.c_str(), inside.c_str(), gmap[inside].layout_problem.c_str());
+    }
+
+    if (!placed) {
+        egsFatal("\nGeomInfo: the region numbers of the %s geometry '%s' are not known.\n"
+                 "It is not part of the simulation geometry '%s', or it is inside a geometry\n"
+                 "whose children egs_brachy does not number, such as an egs_glib geometry.\n",
+                 use.c_str(), name.c_str(), sim_geom_name.c_str());
+    }
+}
+
+
+void GeomInfo::checkTransport(EGS_Input *definition, const string &glib) {
+
+    vector<EGS_Input *> items;
+    EGS_Input *ij;
+    while ((ij = definition->takeInputItem("geometry")) != 0) {
+        items.push_back(ij);
+
+        string name, library;
+        ij->getInput("name", name);
+        ij->getInput("library", library);
+
+        // Every geometry in the definition is checked, whether or not the
+        // simulation geometry contains it: the geometries egs_brachy numbers
+        // do not include, e.g., the base geometry of a CD geometry.
+        if (library == "egs_gunion" && unionPrioritiesMisapplied(ij)) {
+            string where = glib.empty() ? "" : " in the egs_glib geometry '" + glib + "'";
+            egsFatal("\nGeomInfo: the union geometry '%s'%s\n"
+                     "has 'priorities' that egs++ in this version applies in the wrong order. Where\n"
+                     "its geometries overlap, particles would be transported through the wrong one.\n"
+                     "List the geometries from highest to lowest priority in 'geometries' and remove\n"
+                     "'priorities'.\n",
+                     name.c_str(), where.c_str());
+        }
+        if ((library == "egs_cdgeometry" || library == "egs_genvelope") && usesNewIndexing(ij)) {
+            new_indexing_geometries.push_back(name);
+        }
+        if (library == "egs_glib") {
+            EGS_Input *nested = ij->takeInputItem("geometry definition");
+            if (nested) {
+                checkTransport(nested, name);
+                // egs_glib gives its own name to the simulation geometry of
+                // the definition
+                string nested_sim;
+                nested->getInput("simulation geometry", nested_sim);
+                replace(new_indexing_geometries.begin(), new_indexing_geometries.end(), nested_sim, name);
+                ij->addInputItem(*nested);
+                delete nested;
+            }
+        }
+    }
+
+    // now add them back to the geometry definition
+    for (vector<EGS_Input *>::iterator item = items.begin(); item != items.end(); item++) {
+        definition->addInputItem(**item);
+        delete *item;
+    }
 }
 
 
@@ -653,9 +747,19 @@ void GeomInfo::printInfo() {
 
     egsInformation("\nName                           | First Reg Idx |  Last Reg Idx | Nreg \n%s\n",string(80,
                    '-').c_str());
+    bool unnumbered = false;
     for (int gg=0; gg < ngeom; gg++) {
         GeomRegionInfo gr = ordered_geom_data[gg];
-        egsInformation("%-30s | %13d | %13d | %12d \n", gr.name.c_str(), gr.start, gr.end, gr.nreg);
+        if (gr.unnumbered_inside.empty()) {
+            egsInformation("%-30s | %13d | %13d | %12d \n", gr.name.c_str(), gr.start, gr.end, gr.nreg);
+        } else {
+            egsInformation("%-30s | %13s | %13s | %12d \n", gr.name.c_str(), "-", "-", gr.nreg);
+            unnumbered = true;
+        }
     }
     egsInformation("%s\n",string(80, '-').c_str());
+    if (unnumbered) {
+        egsInformation("Geometries without region numbers (-) are inside a geometry whose children\n"
+                       "egs_brachy cannot number. Their regions are counted as regions of that geometry.\n");
+    }
 }

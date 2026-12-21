@@ -24,7 +24,7 @@ def compare_results(egslst, inp_name):
 
     actual = {
         'finished': "Finished simulation" in egslst,
-        'geometry_named': "the geometry 'lower' uses 'new indexing style = 1' and relative\ndensities" in egslst,
+        'geometry_named': "the geometry 'lower' uses 'new indexing style' and relative\ndensities" in egslst,
         'fix_given': "Remove 'new indexing style'" in egslst,
     }
 

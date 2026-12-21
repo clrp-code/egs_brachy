@@ -25,7 +25,7 @@ def compare_results(egslst, inp_name):
 
     actual = {
         'finished': "Finished simulation" in egslst,
-        'union_named': "the union geometry 'marker' has 'priorities' that egs++ in this version applies in the wrong order" in egslst,
+        'union_named': "the union geometry 'marker'\nhas 'priorities' that egs++ in this version applies in the wrong order" in egslst,
         'fix_given': "List the geometries from highest to lowest priority in 'geometries' and remove\n'priorities'" in egslst,
     }
 

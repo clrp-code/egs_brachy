@@ -89,8 +89,9 @@ struct GeomRegionInfo {
     int start; /*!< global start region number */
     int end; /*!< global end region number */
     string layout_problem; /*!< why the regions of the children cannot be numbered, if they cannot */
-    string transport_problem; /*!< why egs++ does not transport this geometry correctly, if it does not */
-    bool new_indexing = false; /*!< a CD geometry or envelope with 'new indexing style = 1' */
+    string unnumbered_inside; /*!< the nearest enclosing geometry whose children cannot be
+                                   numbered, if any: start and end are then not region numbers
+                                   of this geometry */
 
 };
 
@@ -127,6 +128,15 @@ class GeomInfo {
     GeomRegionInfoMapT gmap;
 
     vector<string> getChildren(string name, EGS_Input *inp);
+
+    // CD geometries and envelopes with a nonzero 'new indexing style', in the
+    // geometry definition or in that of an egs_glib geometry
+    vector<string> new_indexing_geometries;
+
+    // stop if a geometry in this geometry definition, or in that of an
+    // egs_glib geometry in it, is one that egs++ in this version transports
+    // incorrectly; glib is the egs_glib geometry holding the definition, if any
+    void checkTransport(EGS_Input *definition, const string &glib = "");
 
     // inside: the nearest enclosing geometry whose children cannot be
     // numbered, or empty
@@ -198,8 +208,15 @@ public:
     /*! \brief convert global region number to local_reg_num */
     int globalToLocalReg(int ir);
 
-    /* \brief convert an (EGS_BaseGeometry, local_reg_num) to global region number */
+    /* \brief convert an (EGS_BaseGeometry, local_reg_num) to global region
+     * number. The geometry must have been checked with checkNumbered. */
     int localToGlobal(GeomRegT);
+
+    /* \brief stop if the region numbers of the named geometry are not known:
+     * it is not in the simulation geometry, or it is inside a geometry whose
+     * children cannot be numbered. use says what the region numbers are
+     * needed for, e.g. "phantom". */
+    void checkNumbered(const string &name, const string &use);
 
 
     /* \brief return true if global reg is inside a phantom object */
