@@ -213,10 +213,6 @@ void EB_Application::describeSimulation() {
             );
         }
 
-	if (type == "EGS_XYZGeometryT") {
-            egsWarning("\n***WARNING***\nPhantom of type transformed XYZ geometry used. The number of voxels in each direction and their bounds in the egslog, 3ddose, and egsphant files will be incorrect due to current limitations of the egs++ geometry library.\n***WARNING***\n");
-        }
-
     }
 
     egsInformation("\n\negs_brachy Volume correction details\n%s\n", string(80, '-').c_str());
@@ -724,6 +720,20 @@ int EB_Application::createPhantoms() {
             return 1;
         }
 
+        // A transformed copy does not report the volumes or the bounds of
+        // its voxels: egs++ answers 1 cm^3 for any region, and the volume
+        // corrections would test points against the voxels before the
+        // transformation.
+        if (phant_geom->getType() == "EGS_XYZGeometryT") {
+            egsFatal(
+                "\nEB_Application::createPhantoms: the phantom geometry '%s' is a transformed\n"
+                "copy (egs_gtransformed) of an XYZ geometry. egs_brachy does not know the\n"
+                "volumes or the positions of the voxels of a transformed copy, so its doses\n"
+                "would be wrong. Use the XYZ geometry itself as the phantom, and define it\n"
+                "at the position where it is needed.\n",
+                name.c_str()
+            );
+        }
 
         set<int> global_regions;
 
