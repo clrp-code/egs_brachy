@@ -511,6 +511,11 @@ public:
  * Note: this currently only works if there are no other geometries overlapping
  * the scoring region. If there is, you will get incorrect results!
  *
+ * The spectrum is per volume, so the geometry must be one whose region
+ * volumes egs_brachy knows: an XYZ geometry (egs_ndgeometry), egs_rz or
+ * egs_spheres. It must be placed once in the simulation geometry, and the
+ * scoring region must be one of its regions.
+ *
  * Sample input: \verbatim
 
  :start spectrum scoring:
@@ -589,12 +594,27 @@ public:
             local_scoring_region = 0;
         }
 
-        if (scoring_region < 0 || local_scoring_region > geometry->regions()) {
-            egsWarning("FluenceSpectrumInVoxel: invalid region `scoring region` defined. Assuming region 0\n");
-            local_scoring_region = 0;
+        if (local_scoring_region < 0 || local_scoring_region >= geometry->regions()) {
+            egsFatal("\nFluenceSpectrumInVoxel: the geometry '%s' has no region %d\n"
+                     "('scoring region'). Its regions are 0 to %d.\n",
+                     geometry->getName().c_str(), local_scoring_region, geometry->regions() - 1);
+        }
+        if (!geometry->isRealRegion(local_scoring_region)) {
+            egsFatal("\nFluenceSpectrumInVoxel: region %d of the geometry '%s' is a region\n"
+                     "number that egs++ leaves unused ('scoring region').\n",
+                     local_scoring_region, geometry->getName().c_str());
         }
 
-        ginfo->checkNumbered(geometry->getName(), "spectrum scoring");
+        // the fluence is per volume
+        if (EB_Phantom::needsUserVolumes(geometry->getType())) {
+            egsFatal("\nFluenceSpectrumInVoxel: egs_brachy does not know the volumes of the\n"
+                     "regions of the geometry '%s' (type %s).\n"
+                     "Give the geometry that holds the region instead: an XYZ geometry\n"
+                     "(egs_ndgeometry), egs_rz or egs_spheres.\n",
+                     geometry->getName().c_str(), geometry->getType().c_str());
+        }
+
+        ginfo->checkNumbered(geometry->getName(), "spectrum scoring", true);
         GeomRegT geomreg(geometry, local_scoring_region);
         scoring_region = ginfo->localToGlobal(geomreg);
 
@@ -617,6 +637,11 @@ public:
  *
  * Note: this currently only works if there are no other geometries overlapping
  * the scoring region. If there is, you will get incorrect results!
+ *
+ * The spectrum is per volume, so the geometry must be one whose region
+ * volumes egs_brachy knows: an XYZ geometry (egs_ndgeometry), egs_rz or
+ * egs_spheres. It must be placed once in the simulation geometry, and the
+ * scoring region must be one of its regions.
  *
  * Sample input: \verbatim
 
@@ -696,12 +721,27 @@ public:
             local_scoring_region = 0;
         }
 
-        if (scoring_region < 0 || local_scoring_region > geometry->regions()) {
-            egsWarning("EnergyFluenceSpectrumInVoxel: invalid region `scoring region` defined. Assuming region 0\n");
-            local_scoring_region = 0;
+        if (local_scoring_region < 0 || local_scoring_region >= geometry->regions()) {
+            egsFatal("\nEnergyFluenceSpectrumInVoxel: the geometry '%s' has no region %d\n"
+                     "('scoring region'). Its regions are 0 to %d.\n",
+                     geometry->getName().c_str(), local_scoring_region, geometry->regions() - 1);
+        }
+        if (!geometry->isRealRegion(local_scoring_region)) {
+            egsFatal("\nEnergyFluenceSpectrumInVoxel: region %d of the geometry '%s' is a region\n"
+                     "number that egs++ leaves unused ('scoring region').\n",
+                     local_scoring_region, geometry->getName().c_str());
         }
 
-        ginfo->checkNumbered(geometry->getName(), "spectrum scoring");
+        // the fluence is per volume
+        if (EB_Phantom::needsUserVolumes(geometry->getType())) {
+            egsFatal("\nEnergyFluenceSpectrumInVoxel: egs_brachy does not know the volumes of the\n"
+                     "regions of the geometry '%s' (type %s).\n"
+                     "Give the geometry that holds the region instead: an XYZ geometry\n"
+                     "(egs_ndgeometry), egs_rz or egs_spheres.\n",
+                     geometry->getName().c_str(), geometry->getType().c_str());
+        }
+
+        ginfo->checkNumbered(geometry->getName(), "spectrum scoring", true);
         GeomRegT geomreg(geometry, local_scoring_region);
         scoring_region = ginfo->localToGlobal(geomreg);
 
