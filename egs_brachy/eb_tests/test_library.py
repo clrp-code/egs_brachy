@@ -535,7 +535,14 @@ def test_tg43_data_agrees_with_the_model(geom):
 
     radius, zmin, zmax = (float(data[key]) for key in ("source radius", "source zmin", "source zmax"))
     length = float(data["active length"])
-    assert radius > 0 and zmin < zmax and length > 0
+    assert radius > 0 and zmin < zmax
+    # a point source, such as the CivaDot disk, may have no active length
+    assert length > 0 or (data["source type"] == "point" and length == 0)
+
+    # a reference point off the transverse axis is on the z axis, where the
+    # air kerma is scored (lib/geometry/phantoms/sk_10cm_*_z*.geom)
+    assert float(data.get("reference angle", 90)) in (0, 90, 180)
+    assert float(data.get("reference radius", 1)) > 0
 
     assert length <= zmax - zmin, "the active length is longer than the model"
     low = os.path.relpath(geom, SOURCES_DIR).split(os.sep)[0].split("_")[0] in ("I125", "Pd103", "Cs131")
