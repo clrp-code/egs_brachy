@@ -100,7 +100,7 @@
             thickness    = 0.0001
 
 			top radii    = 0.025 0.02995 0.03895
-			top radii    = 0.025 0.02995 0.03895
+			bottom radii = 0.025 0.02995 0.03895
             media        = AgClAgI AIR_TG43 Ti
         :stop layer:
 
