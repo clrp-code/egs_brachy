@@ -496,3 +496,76 @@ def test_source_positions_run(positions, sandbox, tmp_path):
         expected = len(re.findall(r"^\s*:start transformation:", f.read(), re.M))
     found = re.search(r"# of inscribed geometries\s*=\s*(\d+)", out)
     assert found and int(found.group(1)) == expected, "expected %d sources" % expected
+
+
+# ---------------------------------------------------------------------------
+# The 'tg43 data' block of the source models: egs_brachy only accepts it (the
+# test of each model above fails on a key that is not known), so its contents
+# are checked here against the model itself.
+
+TG43_BLOCK_RE = re.compile(r":start tg43 data:(.*?):stop tg43 data:", re.S)
+TG43_KEYS = ["source type", "active length", "source radius", "source zmin", "source zmax", "orientation",
+             "energy range"]
+GEOMS_WITH_TG43_DATA = [g for g in SOURCE_GEOMS if ":start tg43 data:" in open(g, errors="replace").read()]
+
+
+def without_comments(text):
+    return re.sub(r"#.*", "", text)
+
+
+def tg43_data(geom):
+    with open(geom, errors="replace") as f:
+        block = TG43_BLOCK_RE.search(without_comments(f.read())).group(1)
+    return dict((key.strip(), value.strip()) for key, value in
+                (line.split("=", 1) for line in block.splitlines() if "=" in line))
+
+
+def test_some_source_models_have_tg43_data():
+    assert len(GEOMS_WITH_TG43_DATA) >= 75
+
+
+@pytest.mark.parametrize("geom", GEOMS_WITH_TG43_DATA, ids=relative)
+def test_tg43_data_agrees_with_the_model(geom):
+    data = tg43_data(geom)
+    for key in TG43_KEYS:
+        assert key in data, "no '%s'" % key
+    assert data["source type"] in ("line", "point")
+    assert data["orientation"] in ("positive", "negative")
+    assert data["energy range"] in ("low", "high")
+
+    radius, zmin, zmax = (float(data[key]) for key in ("source radius", "source zmin", "source zmax"))
+    length = float(data["active length"])
+    assert radius > 0 and zmin < zmax and length > 0
+
+    assert length <= zmax - zmin, "the active length is longer than the model"
+    low = os.path.relpath(geom, SOURCES_DIR).split(os.sep)[0].split("_")[0] in ("I125", "Pd103", "Cs131")
+    assert data["energy range"] == ("low" if low else "high")
+
+    # the database gives Co-60 sources the dose that electrons deposit, and
+    # only them (Safigholi et al., Med. Phys. 50, 1928 (2023))
+    assert data.get("electron transport", "no") in ("yes", "no")
+    cobalt = os.path.relpath(geom, SOURCES_DIR).split(os.sep)[0].split("_")[0] == "Co60"
+    assert data.get("electron transport", "no") == ("yes" if cobalt else "no")
+
+    # the box of boundary.shape encloses the largest model of the directory
+    # with a margin of 10 um on every side
+    directory = os.path.dirname(geom)
+    with open(os.path.join(directory, "boundary.shape")) as f:
+        text = without_comments(f.read())
+    size = [float(x) for x in re.search(r"box size\s*=\s*(\S+)\s+(\S+)\s+(\S+)", text).groups()]
+    shift = re.search(r"translation\s*=\s*\S+\s+\S+\s+(\S+)", text)
+    centre = float(shift.group(1)) if shift else 0.0
+    margin = 0.001
+    inside = [size[0] / 2 - margin - radius,
+              size[1] / 2 - margin - radius,
+              zmin - (centre - size[2] / 2 + margin),
+              (centre + size[2] / 2 - margin) - zmax]
+    if len(glob.glob(os.path.join(directory, "*.geom"))) == 1:
+        # the outline is that of the model: an outline that is smaller would
+        # let a parameter be evaluated inside the model
+        assert max(abs(x) for x in inside) <= 0.00002, inside
+    else:
+        # the box is that of another model of the directory, which is larger.
+        # This does not catch an outline that is too small by less than the
+        # difference between the two models
+        assert all(-0.000001 <= x <= 0.0026 for x in inside), inside

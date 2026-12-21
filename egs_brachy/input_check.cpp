@@ -205,6 +205,20 @@ EB_InputChecker::EB_InputChecker(const vector<shared_ptr<EGS_BlockInput> > &know
     source_data->addSingleInput("nuclide", false, "The radionuclide of the source model, e.g. Ir-192.");
     source_data->addSingleInput("air kerma per history", false, "The air-kerma strength per history of the source model, in Gy cm^2.");
     source_data->addSingleInput("air kerma spectrum", false, "The spectrum file that the air kerma per history was calculated with.");
+
+    // egs_brachy does not use these: they are kept with the model for the
+    // tools that calculate its TG-43 parameters
+    tg43_data = make_shared<EGS_BlockInput>("tg43 data");
+    tg43_data->addSingleInput("source type", false, "The geometry function of the TG-43 formalism for the source model.", {"line", "point"});
+    tg43_data->addSingleInput("active length", false, "The active length of the source model, in cm, for the line-source geometry function.");
+    tg43_data->addSingleInput("source radius", false, "The outer radius of the source model, in cm.");
+    tg43_data->addSingleInput("source zmin", false, "The lowest z of the source model, in cm.");
+    tg43_data->addSingleInput("source zmax", false, "The highest z of the source model, in cm.");
+    tg43_data->addSingleInput("orientation", false, "Whether the polar angle of the TG-43 formalism is measured from the positive or from the negative z axis.", {"positive", "negative"});
+    tg43_data->addSingleInput("energy range", false, "Whether the TG-43 parameters are calculated with the set-up for low-energy or for high-energy sources.", {"low", "high"});
+    tg43_data->addSingleInput("electron transport", false, "Whether the TG-43 parameters are calculated with electron transport and energy deposition scoring, as for Co-60 sources. Defaults to no.", {"yes", "no"});
+    tg43_data->addSingleInput("reference angle", false, "The polar angle of the reference point, in degrees. Defaults to 90.");
+    tg43_data->addSingleInput("reference radius", false, "The distance of the reference point, in cm. Defaults to 1.");
 }
 
 vector<EB_UnknownInput> EB_InputChecker::check(const EGS_Input *input) {
@@ -277,6 +291,10 @@ bool EB_InputChecker::findBlock(const EGS_Input *block, const EGS_Input *parent,
     // of any geometry, which is where an included .geom file ends up
     if (found.empty() && same(title, "source data") && same(trim(parent->name()), "geometry")) {
         found.push_back(source_data);
+        return true;
+    }
+    if (found.empty() && same(title, "tg43 data") && same(trim(parent->name()), "geometry")) {
+        found.push_back(tg43_data);
         return true;
     }
 

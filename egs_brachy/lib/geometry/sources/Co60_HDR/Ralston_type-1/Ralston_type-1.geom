@@ -37,6 +37,32 @@
     air kerma spectrum = bareco60_line.spectrum
 :stop source data:
 
+# Data of this source model for the calculation of its TG-43 parameters
+# (lengths in cm). egs_brachy does not use them.
+# The active length is the length of the radioactivity of the model from end
+# to end: two pellets, each 0.1 cm long, centred on z = -0.5 and +0.5 cm.
+# The 2021 calculation of the CLRP TG-43 database (v2) and the page of the
+# source used 0.11 cm, which is nearly a point source: with 1.1 cm, g_L(r)
+# is up to twice as high below 0.5 cm and about 8% lower beyond 3 cm, and
+# F(r,theta) is up to 69% lower close to the source axis. The dose-rate
+# constant, the point-source g(r) and the along-away table do not depend on
+# it. The rule of TG-43U1 for uniformly spaced pellets (Eq. 5: number of
+# pellets times their centre-to-centre spacing, when that is not longer than
+# the capsule) would give 2.0 cm. It is not followed here: it was written
+# for seeds, and the ends of a 2.0 cm line are at the points (1 cm, 0
+# degrees) and (1 cm, 180 degrees) of the tables, where F(1 cm, theta) then
+# goes from 1.85 to 0.42 within 10 degrees.
+:start tg43 data:
+    source type = line
+    active length = 1.1
+    source radius = 0.15
+    source zmin = -1.65
+    source zmax = 0.85
+    orientation = positive
+    energy range = high
+    electron transport = yes
+:stop tg43 data:
+
 :start geometry definition:
 
     :start geometry:

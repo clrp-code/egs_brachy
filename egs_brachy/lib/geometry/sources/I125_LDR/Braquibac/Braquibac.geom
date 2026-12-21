@@ -37,6 +37,21 @@
     air kerma spectrum = I125_NCRP_line.spectrum
 :stop source data:
 
+# Data of this source model for the calculation of its TG-43 parameters
+# (lengths in cm), from the 2019 calculation of the CLRP TG-43 database.
+# egs_brachy does not use them.
+# The radius is that of the end spheres of the model; the calculation had
+# the 0.03895 cm of the tube between them.
+:start tg43 data:
+    source type = line
+    active length = 0.307
+    source radius = 0.039
+    source zmin = -0.234
+    source zmax = 0.234
+    orientation = positive
+    energy range = low
+:stop tg43 data:
+
 :start geometry definition:
     :start geometry:
         name = sph_end_cap_1

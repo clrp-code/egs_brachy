@@ -37,6 +37,23 @@
     air kerma spectrum = bareco60_line.spectrum
 :stop source data:
 
+# Data of this source model for the calculation of its TG-43 parameters
+# (lengths in cm), from the 2021 calculation of the CLRP TG-43 database.
+# egs_brachy does not use them.
+# The outline is that of the model: the end cap is a sphere of radius
+# 0.050227 cm that reaches z = 0.251 cm. The calculation had a radius of
+# 0.05 cm and z from -0.7495 to 0.2505 cm.
+:start tg43 data:
+    source type = line
+    active length = 0.35
+    source radius = 0.05023
+    source zmin = -0.749
+    source zmax = 0.251
+    orientation = positive
+    energy range = high
+    electron transport = yes
+:stop tg43 data:
+
 :start geometry definition:
 
     :start geometry:

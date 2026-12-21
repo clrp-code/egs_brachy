@@ -10,6 +10,21 @@
     air kerma spectrum = I125_NCRP_line.spectrum
 :stop source data:
 
+# Data of this source model for the calculation of its TG-43 parameters
+# (lengths in cm), from the 2019 calculation of the CLRP TG-43 database.
+# egs_brachy does not use them.
+# The active length is that of the 10 um coating, ends included; the page of
+# the database gives the 3.0 mm of the silver rod.
+:start tg43 data:
+    source type = line
+    active length = 0.302
+    source radius = 0.04
+    source zmin = -0.225
+    source zmax = 0.225
+    orientation = positive
+    energy range = low
+:stop tg43 data:
+
 #  Copyright (C) 2020, Rowan M Thomson and D.W.O. Rogers
 #
 # This file is part of the egs_brachy package to be used with EGSnrc

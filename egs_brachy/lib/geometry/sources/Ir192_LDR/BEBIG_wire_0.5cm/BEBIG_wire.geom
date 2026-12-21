@@ -37,6 +37,21 @@
     air kerma spectrum = Ir192_NNDC_2.6_line.spectrum
 :stop source data:
 
+# Data of this source model for the calculation of its TG-43 parameters
+# (lengths in cm). egs_brachy does not use them.
+# The active length and the outline (source radius, zmin and zmax) are those
+# of this model: the configuration of the calculation of the CLRP TG-43
+# database was not found for the 0.5 cm wire, only that of the 1 cm wire.
+:start tg43 data:
+    source type = line
+    active length = 0.5
+    source radius = 0.015
+    source zmin = -0.25
+    source zmax = 0.25
+    orientation = positive
+    energy range = high
+:stop tg43 data:
+
 :start geometry definition:
 
     :start geometry:
