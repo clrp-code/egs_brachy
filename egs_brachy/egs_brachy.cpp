@@ -2634,6 +2634,12 @@ int EB_Application::simulateSingleShower() {
 
         // set up stack with particles if recyling and phsp source
         if (recycle_opts) {
+            // The particle from the file is at the first source location.
+            // Its copies go to the active source: that source must be the
+            // one present while they are placed and transported.
+            if (run_mode == RM_SUPERPOSITION) {
+                superpos_geom->setActiveByIndex(active_source);
+            }
             addRecycledParticlesToStack(&p, true);
         }
     } else if (!ginfo.isSource(p.ir)) {
