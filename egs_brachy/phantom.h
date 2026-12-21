@@ -95,6 +95,9 @@ private:
     Publisher *publisher;
 
     std::map<int, double> corrected_volumes; ///< Corrected volume in a given region
+    std::map<int, std::vector<std::pair<int, double> > > source_volumes; ///< volume that each source
+    /// location takes up in a region (source location, volume), from the source volume correction
+    bool source_volumes_known; ///< whether the source volume correction was run
     std::map<int, double> volume_uncertainty;
     int n_regions; ///< Number of regions of the phantom geometry
 
@@ -244,6 +247,31 @@ public:
 
     /*! \brief Allow user to tell phantom what the actual volume of a region is */
     void setCorrectedVolume(int ir, double fraction, double unc=0);
+
+    /*! \brief record the volume of a region that the source at one source
+     * location takes up, as found by the source volume correction. Calling
+     * sourceVolumesKnown() says that the correction was run, also when no
+     * source is inside the phantom. */
+    void setSourceVolume(int ir, int source, double volume);
+    void sourceVolumesKnown() {
+        source_volumes_known = true;
+    }
+
+    /*! \brief the volume of a region for a history of a superposition run,
+     * in which the source at location active_source is the only one present.
+     *
+     * The corrected volume of a region has the volume of every source taken
+     * off. With the volumes from the source volume correction, the volume of
+     * the sources at the other locations is not taken off. Without them
+     * (the correction was not run), inactive_candidate says whether the
+     * source envelope lists a source at another location for the region: the
+     * uncorrected volume is then used, as in earlier versions. A phantom
+     * whose volumes the input gives has no other volume, and uses it. */
+    EGS_Float getSuperpositionVolume(int ireg, int active_source, bool inactive_candidate);
+
+    /*! \brief the mass of a region for a history of a superposition run: see
+     * getSuperpositionVolume */
+    EGS_Float getSuperpositionMass(int ireg, int active_source, bool inactive_candidate);
 
     /*! \brief enableTLenScoring must be called before simulation
      * begins if you want to score dose with tracklength estimator in

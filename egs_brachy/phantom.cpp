@@ -126,6 +126,7 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
         in_phantom[*r - global_reg_start] = 1;
     }
     needs_user_geoms = needsUserVolumes(geom->getType());
+    source_volumes_known = false;
     can_write_3ddose = canWrite3ddose(geom->getType());
 
     publisher->subscribe(this, NEW_HISTORY);
@@ -342,6 +343,57 @@ EGS_Float EB_Phantom::getUncorrectedVolume(int ireg) {
     }
     EGS_Float volume = geometry->getVolume(ireg);
     return volume;
+}
+
+void EB_Phantom::setSourceVolume(int ir, int source, double volume) {
+    if (volume > 0) {
+        source_volumes[ir].push_back(std::pair<int, double>(source, volume));
+    }
+}
+
+EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool inactive_candidate) {
+
+    EGS_Float corrected = getCorrectedVolume(ireg);
+    if (needs_user_geoms) {
+        return corrected;
+    }
+
+    if (!source_volumes_known) {
+        return inactive_candidate ? getUncorrectedVolume(ireg) : corrected;
+    }
+
+    std::map<int, std::vector<std::pair<int, double> > >::const_iterator sv = source_volumes.find(ireg);
+    if (sv == source_volumes.end()) {
+        // no source is in the region
+        return corrected;
+    }
+    EGS_Float active = 0, others = 0;
+    for (size_t i = 0; i < sv->second.size(); i++) {
+        if (sv->second[i].first == active_source) {
+            active += sv->second[i].second;
+        }
+        else {
+            others += sv->second[i].second;
+        }
+    }
+    if (others <= 0) {
+        // only the active source is in the region
+        return corrected;
+    }
+    if (active > 0 && corrected > 0) {
+        // the active source shares the region with sources at other
+        // locations: only its own volume is taken off
+        return corrected + others;
+    }
+    // Only sources at other locations are in the region, or the region has
+    // no corrected volume to start from (a covered region, or the zero dose
+    // mode).
+    return getUncorrectedVolume(ireg);
+}
+
+EGS_Float EB_Phantom::getSuperpositionMass(int ireg, int active_source, bool inactive_candidate) {
+    EGS_Float volume = getSuperpositionVolume(ireg, active_source, inactive_candidate);
+    return volume > 0 ? volume*getRealRho(ireg) : -1;
 }
 
 bool EB_Phantom::hasVolCor(int ireg){
