@@ -88,6 +88,9 @@ struct GeomRegionInfo {
     int nreg; /*!< total number of regions in this geometry */
     int start; /*!< global start region number */
     int end; /*!< global end region number */
+    string layout_problem; /*!< why the regions of the children cannot be numbered, if they cannot */
+    string transport_problem; /*!< why egs++ does not transport this geometry correctly, if it does not */
+    bool new_indexing = false; /*!< a CD geometry or envelope with 'new indexing style = 1' */
 
 };
 
@@ -119,7 +122,10 @@ class GeomInfo {
 
     vector<string> getChildren(string name, EGS_Input *inp);
 
-    void getGeomRegs(Node, vector<GeomRegionInfo> &, long long start, int limit);
+    // inside: the nearest enclosing geometry whose children cannot be
+    // numbered, or empty
+    void getGeomRegs(Node, vector<GeomRegionInfo> &, long long start, int limit,
+                     const string &inside = "");
     void setGeomMap();
 
     Node build_tree(string root, vector<Node> &children);

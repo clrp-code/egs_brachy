@@ -43,6 +43,7 @@
 #include "ginfo.h"
 #include <limits>
 #include <algorithm>
+#include <set>
 #include <sstream>
 
 typedef pair <string, vector<int> > CDGeomRegType;
@@ -178,6 +179,14 @@ size_t countAutoEnvelopeInscribed(EGS_Input *input) {
 }
 
 
+// does a CD geometry or an envelope number the regions of its children
+// consecutively ('new indexing style = 1')?
+bool usesNewIndexing(EGS_Input *input) {
+    int new_indexing = 0;
+    return !input->getInput("new indexing style", new_indexing) && new_indexing == 1;
+}
+
+
 // return base geometrty name for egs_genvelope or egs_autoenvelope geometry
 string getGeomBaseName(EGS_Input *input) {
     string base;
@@ -210,16 +219,19 @@ vector<string> getAutoEnvelopeChildren(EGS_Input *input) {
 
 
 // return a vector of all the names of the inscribedd geometries in an egs_genvelope input
-vector<string> getGEnvelopeChildren(EGS_Input *input) {
+vector<string> getGEnvelopeChildren(EGS_Input *input, string &problem) {
     vector<string> children;
     input->getInput("inscribed geometries", children);
     children.insert(children.begin(), getGeomBaseName(input));
+    if (usesNewIndexing(input)) {
+        problem = "uses 'new indexing style = 1'";
+    }
     return children;
 }
 
 
 // return a vector of all the names of the inscribed geometries in an egs_cdgeometry input
-vector<string> getCDChildren(EGS_Input *input) {
+vector<string> getCDChildren(EGS_Input *input, string &problem) {
     vector<string> children;
     string name;
     input->getInput("name", name);
@@ -232,6 +244,16 @@ vector<string> getCDChildren(EGS_Input *input) {
     vector<int> start_regs, stop_regs;
     vector<string> names;
     vector<CDGeomRegType> regs;
+
+    // The children are numbered below as consecutive blocks, one per base
+    // region in order. That is the egs++ numbering only when each 'set
+    // geometry' input names one base region, no base region is named twice
+    // and base regions 0, 1, 2, ... are used without a gap, with the original
+    // indexing style. Record the first input that breaks this.
+    if (usesNewIndexing(input)) {
+        problem = "uses 'new indexing style = 1'";
+    }
+    set<int> base_regions;
 
     while ((ij = input->takeInputItem("set geometry")) != 0) {
         items.push_back(ij);
@@ -246,10 +268,17 @@ vector<string> getCDChildren(EGS_Input *input) {
             start_reg = atoi(aux[0].c_str());
             stop_reg = start_reg;
             name = aux[1];
+            if (!base_regions.insert(start_reg).second && problem.empty()) {
+                problem = "places a geometry in base region " + aux[0] + " more than once";
+            }
         } else if (aux.size() == 3) {
             start_reg = atoi(aux[0].c_str());
             stop_reg = atoi(aux[1].c_str());
             name = aux[2];
+            if (problem.empty()) {
+                problem = "places a geometry in a range of base regions ('set geometry = " +
+                          aux[0] + " " + aux[1] + " " + aux[2] + "')";
+            }
         }
 
         vector<int> start_stop_regs;
@@ -264,6 +293,15 @@ vector<string> getCDChildren(EGS_Input *input) {
     for (vector<EGS_Input *>::iterator item = items.begin(); item != items.end(); item++) {
         input->addInputItem(**item);
         delete *item;
+    }
+
+    int next = 0;
+    for (set<int>::iterator reg = base_regions.begin(); reg != base_regions.end() && problem.empty(); ++reg, ++next) {
+        if (*reg != next) {
+            ostringstream gap;
+            gap << "has no geometry in base region " << next << " but has one in base region " << *reg;
+            problem = gap.str();
+        }
     }
 
     sort(regs.begin(), regs.end(), pairCompare);
@@ -295,9 +333,43 @@ vector<string> getNDChildren(EGS_Input *input) {
 
 
 // return a vector of all the names of the inscribedd geometries in an egs_genvelope input
-vector<string> getUnionChildren(EGS_Input *input) {
+vector<string> getUnionChildren(EGS_Input *input, string &problem, string &transport_problem) {
     vector<string> children;
     input->getInput("geometries", children);
+
+    // egs++ ignores priorities that do not match the geometries in number
+    vector<int> priorities;
+    if (input->getInput("priorities", priorities) || priorities.size() != children.size()) {
+        return children;
+    }
+    // order[j] is the geometry of rank j: highest priority first, the earlier
+    // geometry first for equal priorities, as in EGS_UnionGeometry
+    size_t n = priorities.size();
+    vector<int> order;
+    vector<bool> used(n, false);
+    for (size_t j=0; j < n; j++) {
+        int imax = -1;
+        for (size_t i=0; i < n; i++) {
+            if (!used[i] && (imax < 0 || priorities[i] > priorities[imax])) {
+                imax = i;
+            }
+        }
+        order.push_back(imax);
+        used[imax] = true;
+    }
+    for (size_t j=0; j < n; j++) {
+        // the regions of the children are numbered in the order of
+        // 'geometries' below, but egs++ numbers them by rank
+        if (order[j] != (int)j && problem.empty()) {
+            problem = "has 'priorities' that change the order of its geometries";
+        }
+        // EGS_UnionGeometry in this version stores the geometries in the
+        // inverse order of rank, which is the order of rank only when the
+        // permutation is its own inverse
+        if (order[order[j]] != (int)j) {
+            transport_problem = "has 'priorities' that egs++ in this version applies in the wrong order";
+        }
+    }
     return children;
 }
 
@@ -342,13 +414,15 @@ vector<string> GeomInfo::getChildren(string name, EGS_Input *input) {
     if (library == "egs_autoenvelope") {
         children = getAutoEnvelopeChildren(input);
     } else if (library == "egs_genvelope") {
-        children = getGEnvelopeChildren(input);
+        children = getGEnvelopeChildren(input, gmap[name].layout_problem);
+        gmap[name].new_indexing = usesNewIndexing(input);
     } else if (library == "egs_cdgeometry") {
-        children = getCDChildren(input);
+        children = getCDChildren(input, gmap[name].layout_problem);
+        gmap[name].new_indexing = usesNewIndexing(input);
     } else if (library == "egs_ndgeometry") {
         children = getNDChildren(input);
     } else if (library == "egs_gunion") {
-        children = getUnionChildren(input);
+        children = getUnionChildren(input, gmap[name].layout_problem, gmap[name].transport_problem);
     } else if (library == "egs_gstack") {
         children = getGStackChildren(input);
     } else if (library == "egs_gtransformed") {
@@ -418,9 +492,39 @@ int nregForSubDiv(GeomRegionInfo gri, int idx) {
 
 
 // traverse tree and set geometry start/end regions  for a given geometry
-void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long start, int limit) {
+void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long start, int limit,
+                           const string &inside) {
+
+    if (!gmap[root.name].transport_problem.empty()) {
+        egsFatal("\nGeomInfo: the union geometry '%s' %s.\n"
+                 "Particles would be transported through the wrong geometry where its geometries\n"
+                 "overlap.\n"
+                 "List the geometries from highest to lowest priority in 'geometries' and remove\n"
+                 "'priorities'.\n",
+                 root.name.c_str(), gmap[root.name].transport_problem.c_str());
+    }
+    bool is_phantom = find(phantom_names.begin(), phantom_names.end(), root.name) != phantom_names.end();
+    bool is_source = find(source_names.begin(), source_names.end(), root.name) != source_names.end();
+    if (!inside.empty() && (is_phantom || is_source)) {
+        egsFatal("\nGeomInfo: the region numbers of the %s geometry '%s' cannot be determined.\n"
+                 "It is inside the geometry '%s', which %s.\n"
+                 "This version of egs_brachy can number the regions of a phantom or source inside\n"
+                 "  - a CD geometry only if each 'set geometry' input names one base region and\n"
+                 "    base regions 0, 1, 2, ... have a geometry without a gap,\n"
+                 "  - a CD geometry or an envelope only without 'new indexing style = 1',\n"
+                 "  - a union only if 'priorities' keep the order of 'geometries' (list the\n"
+                 "    geometries from highest to lowest priority and remove 'priorities').\n",
+                 is_phantom ? "phantom" : "source", root.name.c_str(), inside.c_str(),
+                 gmap[inside].layout_problem.c_str());
+    }
 
     EGS_BaseGeometry *g = EGS_BaseGeometry::getGeometry(root.name);
+    if (gmap[root.name].new_indexing && g->hasRhoScaling()) {
+        egsFatal("\nGeomInfo: the geometry '%s' uses 'new indexing style = 1' and relative\n"
+                 "densities. With this indexing style, egs++ in this version can apply the relative\n"
+                 "density of another region. Remove 'new indexing style'.\n",
+                 root.name.c_str());
+    }
     int nreg = g->regions();
     // Check against the parent before indexing the global arrays. A misplaced
     // child can overlap the next geometry even when it fits in the simulation.
@@ -436,8 +540,19 @@ void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long
     gmap[root.name].nreg = nreg;
 
     ordered.push_back(gmap[root.name]);
+    // a geometry inside one whose children cannot be numbered cannot be
+    // numbered either
+    string children_inside = inside;
+    if (children_inside.empty() && !gmap[root.name].layout_problem.empty()) {
+        children_inside = root.name;
+    }
+    // the base geometry of an envelope, its first child, starts at region 0
+    // with either indexing style
+    bool is_envelope = gmap[root.name].type == "EGS_EnvelopeGeometry" ||
+                       gmap[root.name].type == "EGS_FastEnvelope";
     for (size_t i=0; i < gmap[root.name].children.size(); i++) {
-        getGeomRegs(root.children[i], ordered, start, gmap[root.name].end + 1);
+        getGeomRegs(root.children[i], ordered, start, gmap[root.name].end + 1,
+                    is_envelope && i == 0 ? inside : children_inside);
         start += nregForSubDiv(gmap[root.name], i);
     }
 
