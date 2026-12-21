@@ -605,8 +605,12 @@ public:
                      local_scoring_region, geometry->getName().c_str());
         }
 
-        // the fluence is per volume
-        if (EB_Phantom::needsUserVolumes(geometry->getType())) {
+        // The fluence is per volume. A transformed copy (egs_gtransformed)
+        // has the region volumes of the geometry it is a copy of, but does
+        // not report them itself.
+        EGS_BaseGeometry *volume_geometry = ginfo->volumeGeometry(geometry);
+        if (EB_Phantom::needsUserVolumes(volume_geometry->getType())
+                || volume_geometry->getType() == "EGS_XYZGeometryT") {
             egsFatal("\nFluenceSpectrumInVoxel: egs_brachy does not know the volumes of the\n"
                      "regions of the geometry '%s' (type %s).\n"
                      "Give the geometry that holds the region instead: an XYZ geometry\n"
@@ -618,7 +622,7 @@ public:
         GeomRegT geomreg(geometry, local_scoring_region);
         scoring_region = ginfo->localToGlobal(geomreg);
 
-        region_volume = geometry->getVolume(local_scoring_region);
+        region_volume = volume_geometry->getVolume(local_scoring_region);
 
         publisher->subscribe(this, PARTICLE_TAKING_STEP);
 
@@ -732,8 +736,12 @@ public:
                      local_scoring_region, geometry->getName().c_str());
         }
 
-        // the fluence is per volume
-        if (EB_Phantom::needsUserVolumes(geometry->getType())) {
+        // The fluence is per volume. A transformed copy (egs_gtransformed)
+        // has the region volumes of the geometry it is a copy of, but does
+        // not report them itself.
+        EGS_BaseGeometry *volume_geometry = ginfo->volumeGeometry(geometry);
+        if (EB_Phantom::needsUserVolumes(volume_geometry->getType())
+                || volume_geometry->getType() == "EGS_XYZGeometryT") {
             egsFatal("\nEnergyFluenceSpectrumInVoxel: egs_brachy does not know the volumes of the\n"
                      "regions of the geometry '%s' (type %s).\n"
                      "Give the geometry that holds the region instead: an XYZ geometry\n"
@@ -745,7 +753,7 @@ public:
         GeomRegT geomreg(geometry, local_scoring_region);
         scoring_region = ginfo->localToGlobal(geomreg);
 
-        region_volume = geometry->getVolume(local_scoring_region);
+        region_volume = volume_geometry->getVolume(local_scoring_region);
 
         publisher->subscribe(this, PARTICLE_TAKING_STEP);
 
