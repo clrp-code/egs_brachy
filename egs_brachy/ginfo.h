@@ -48,6 +48,8 @@
 #include <set>
 #include <cstdlib>
 #include <algorithm>
+#include <string>
+#include <vector>
 
 #include "egs_functions.h"
 #include "egs_input.h"
@@ -85,6 +87,8 @@ struct GeomRegionInfo {
     string name; /*!< the name given to the geometry by the user */
     string type; /*!< egs++ geometry type */
     vector<string> children; /*!< list of children contained by this geometry (if any) */
+    vector<int> child_offsets; /*!< the first region of each child, relative to the first
+                                    region of this geometry */
     int nreg; /*!< total number of regions in this geometry */
     int start; /*!< global start region number */
     int end; /*!< global end region number */
@@ -93,6 +97,44 @@ struct GeomRegionInfo {
                                    numbered, if any: start and end are then not region numbers
                                    of this geometry */
 
+};
+
+
+/*! \brief an item or a block of an input, as EGS_Input prints it */
+struct InputItem {
+    string key;    /*!< the key as in the input */
+    string nkey;   /*!< the key without spaces, in upper case, as egs++ compares keys */
+    string value;  /*!< the value of an item */
+    bool block;    /*!< whether this is a block (:start key: ... :stop key:) */
+    vector<InputItem> items; /*!< the items and blocks of a block, in input order */
+
+    InputItem() : block(false) {};
+
+    /*! \brief the first item or block of this block with the key, or 0 */
+    const InputItem *get(const string &key) const;
+
+    /*! \brief the value of the first item with the key: false if there is none */
+    bool getValue(const string &key, string &value) const;
+
+    /*! \brief the values of the first item with the key, split as egs++ splits
+     * them; empty if there is none */
+    vector<string> getValues(const string &key) const;
+};
+
+
+/*! \brief a geometry block of the geometry definition, or of the definition
+ * of an egs_glib geometry, at any depth */
+struct GeomBlock {
+    string name;      /*!< the name in the input, or a description for a block without one */
+    bool named;       /*!< whether the block has a name */
+    string library;
+    const InputItem *item;
+    string glib;      /*!< the egs_glib geometry whose definition holds the block, if any */
+    string parent;    /*!< the geometry block that holds this one, if any */
+    string glib_sim;  /*!< for an egs_glib geometry, the simulation geometry of its definition */
+    vector<string> inline_blocks; /*!< the geometry blocks inside this one, not inside
+                                       another geometry block, in input order */
+    GeomBlock() : named(false), item(0) {};
 };
 
 /*! \brief a mapping from geometry name to information about that geometry */
@@ -127,22 +169,26 @@ class GeomInfo {
     //
     GeomRegionInfoMapT gmap;
 
-    vector<string> getChildren(string name, EGS_Input *inp);
+    // the geometry definition as egs++ reads it, and its geometry blocks by
+    // name, at any depth
+    InputItem definition;
+    map<string, GeomBlock> blocks;
+    // the blocks of the geometries that the simulation geometry can contain
+    set<string> reachable;
 
-    // CD geometries and envelopes with a nonzero 'new indexing style', in the
-    // geometry definition or in that of an egs_glib geometry
-    vector<string> new_indexing_geometries;
+    void collectBlocks(const InputItem &container, const string &glib, const string &parent);
+    void markReachable(const string &name);
+    // the name of the geometry block that is the item, or empty
+    string blockName(const InputItem *item) const;
 
-    // stop if a geometry in this geometry definition, or in that of an
-    // egs_glib geometry in it, is one that egs++ in this version transports
-    // incorrectly; glib is the egs_glib geometry holding the definition, if any
-    void checkTransport(EGS_Input *definition, const string &glib = "");
+    // set the children of a geometry, the first region of each and, if they
+    // cannot be numbered, why
+    void setChildren(GeomRegionInfo &gri);
 
     // inside: the nearest enclosing geometry whose children cannot be
     // numbered, or empty
     void getGeomRegs(Node, vector<GeomRegionInfo> &, long long start, int limit,
                      const string &inside = "");
-    void setGeomMap();
 
     Node build_tree(string root, vector<Node> &children);
 
@@ -161,7 +207,7 @@ public:
     int nreg_total; ///<  total number of regions in the simulation geometry
 
 
-    GeomInfo() {};
+    GeomInfo() : geom_tree(0), ngeom(0), nreg_total(0) {};
     ~GeomInfo() {
         if (geom_tree) {
             delete geom_tree;
@@ -214,9 +260,16 @@ public:
 
     /* \brief stop if the region numbers of the named geometry are not known:
      * it is not in the simulation geometry, or it is inside a geometry whose
-     * children cannot be numbered. use says what the region numbers are
-     * needed for, e.g. "phantom". */
-    void checkNumbered(const string &name, const string &use);
+     * children cannot be numbered. With once, also stop if it is placed more
+     * than once. use says what the region numbers are needed for, e.g.
+     * "phantom". */
+    void checkNumbered(const string &name, const string &use, bool once = false);
+
+    /* \brief stop if egs++ in this version gives a region of the simulation
+     * geometry the relative density or field scaling of another region. Call
+     * after the cross sections are initialized: the densities of a phantom
+     * read from a file are only set then. */
+    void checkProperties();
 
 
     /* \brief return true if global reg is inside a phantom object */

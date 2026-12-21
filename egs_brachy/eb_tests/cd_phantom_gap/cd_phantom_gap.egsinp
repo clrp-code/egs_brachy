@@ -1,5 +1,5 @@
 # The phantom is in base region 2 of the CD geometry and base region 1
-# has no geometry. egs_brachy must stop before the simulation.
+# has no geometry, which egs++ still gives a block of regions.
 :start run control:
     ncase = 10000
 :stop run control:

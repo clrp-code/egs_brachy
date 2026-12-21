@@ -1,7 +1,7 @@
-# The geometry below the phantom is a CD geometry with new indexing
-# style = 1 and a relative density. egs++ in this version can apply the
-# relative density of another region with that indexing style, so
-# egs_brachy must stop before the simulation.
+# A phantom with densities from a .egsphant file in a CD geometry with new
+# indexing style = 1. egs++ in this version applies the relative density of
+# another region to its first voxel, so egs_brachy must stop before the
+# simulation.
 :start run control:
     ncase = 10000
 :stop run control:
@@ -19,6 +19,7 @@
 :stop run mode:
 
 :start geometry definition:
+
     :start geometry:
         name = slabs
         library = egs_planes
@@ -27,14 +28,7 @@
     :stop geometry:
 
     :start geometry:
-        name = lower_slabs
-        library = egs_planes
-        type = EGS_Zplanes
-        positions = -2 -1 0 0.5
-    :stop geometry:
-
-    :start geometry:
-        name = lower_box
+        name = lower
         library = egs_ndgeometry
         type = EGS_XYZGeometry
         x-planes = -2 2
@@ -42,34 +36,28 @@
         z-planes = -2 0.5
         :start media input:
             media = WATER_0.998
-            set relative density = 0 1.1
         :stop media input:
     :stop geometry:
 
-    :start geometry:
-        name = lower
-        library = egs_cdgeometry
-        base geometry = lower_slabs
-        new indexing style = 1
-        set geometry = 0 lower_box
-    :stop geometry:
-
+    # two voxels with the densities 1.2475 and 1.497 g/cm^3, i.e. 1.25 and
+    # 1.5 times that of WATER_0.998, which egs++ applies only after the
+    # geometry is defined
     :start geometry:
         name = phantom
         library = egs_ndgeometry
         type = EGS_XYZGeometry
-        x-planes = -2 2
-        y-planes = -2 2
-        z-planes = 0.5 1.5 2.5
-        :start media input:
-            media = WATER_0.998
-        :stop media input:
+        egsphant file = eb_tests/compact_density/compact_density.egsphant
+        use egsphant densities = yes
     :stop geometry:
 
+    # compact indexing: 'lower' is region 0 and 'phantom' regions 1 and 2,
+    # but egs++ looks up the relative density of region 1 as that of region 1
+    # of 'lower', i.e. 1
     :start geometry:
         name = partition
         library = egs_cdgeometry
         base geometry = slabs
+        new indexing style = 1
         set geometry = 0 lower
         set geometry = 1 phantom
     :stop geometry:

@@ -891,6 +891,9 @@ int EB_Application::initCrossSections() {
 
     int ret = EGS_AdvancedApplication::initCrossSections();
 
+    // the densities of a phantom read from a file are only set now
+    ginfo.checkProperties();
+
     global_ecut = the_bounds->ecut;
     global_pcut = the_bounds->pcut;
 

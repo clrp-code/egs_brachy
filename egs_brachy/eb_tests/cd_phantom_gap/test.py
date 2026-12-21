@@ -1,32 +1,33 @@
 """
 
-A phantom in a CD geometry after a base region without a geometry. egs_brachy
-numbers the children of a CD geometry as consecutive blocks, so it would give
-the phantom the regions of base region 1. It must stop before the simulation
-and say why.
+A phantom in a CD geometry after a base region without a geometry. egs++
+gives each base region the same number of regions, the number of regions of
+the largest geometry, also when the base region holds no geometry, so the
+phantom starts at region 4, not at region 3. Both voxels of the phantom must
+score both doses.
 
 """
 
+import re
+
+from eb_tests.utils import extract_all_doses
+
 EGSINP = "cd_phantom_gap.egsinp"
-TIME_LIMIT_S_PER_MHZ = 2/2993. # s / MHz
-
-# The simulation is expected to stop with an error: the test suite passes the
-# error output to compare_results along with the standard output.
-EXPECTS_STOP = True
-
-EXPECTED = {
-    'finished': False,
-    'phantom_named': True,
-    'gap_reported': True,
-}
+TIME_LIMIT_S_PER_MHZ = 2/2993.
 
 
 def compare_results(egslst, inp_name):
-
-    actual = {
-        'finished': "Finished simulation" in egslst,
-        'phantom_named': "the region numbers of the phantom geometry 'phantom' cannot be determined" in egslst,
-        'gap_reported': 'which has no geometry in base region 1 but has one in base region 2' in egslst,
+    expected = {
+        "finished": True,
+        "phantom": (4, 5),
+        "seed": (6, 7),
+        "regions with both doses": [0, 1],
     }
-
-    return actual == EXPECTED, actual, EXPECTED
+    actual = {"finished": "Finished simulation" in egslst}
+    for name, first, last in re.findall(r"^(phantom|seed) +\| *(\d+) *\| *(\d+) *\|", egslst, re.M):
+        actual[name] = (int(first), int(last))
+    actual["regions with both doses"] = [
+        int(region) for region, tlen, _, edep, _ in extract_all_doses(egslst)
+        if float(tlen) > 0 and float(edep) > 0
+    ]
+    return actual == expected, actual, expected

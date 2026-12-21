@@ -2,10 +2,9 @@
 
 A CD geometry below the phantom whose children are given by a range of base
 regions and by a repeated base region, with no phantom or source inside it.
-egs_brachy cannot number its children, but it does not need to, so the
-simulation must run as with one 'set geometry' input per base region: the
-phantom must get the egs++ region numbers 3 and 4, and both voxels must score
-both doses.
+egs_brachy must number its children as egs++ does, so the simulation must run
+as with one 'set geometry' input per base region: the phantom must get the
+egs++ region numbers 3 and 4, and both voxels must score both doses.
 
 """
 

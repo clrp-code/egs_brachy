@@ -1,27 +1,32 @@
 """
 
-A phantom in a CD geometry with new indexing style = 2 and a base region
-without a geometry after it. egs++ uses its new indexing style for any nonzero
-value, so egs_brachy cannot number the phantom and must stop before the
-simulation.
+A phantom in a CD geometry with 'new indexing style = 2'. Any nonzero value
+gives the compact indexing style, which gives each base region the regions of
+its geometry, or one region if it has none. The phantom must get the regions
+1 and 2 and both of its voxels must score both doses.
 
 """
 
-EGSINP = "cd_phantom_indexing_two.egsinp"
-TIME_LIMIT_S_PER_MHZ = 2/2993. # s / MHz
-EXPECTS_STOP = True
+import re
 
-EXPECTED = {
-    'finished': False,
-    'phantom_named': True,
-    'indexing_reported': True,
-}
+from eb_tests.utils import extract_all_doses
+
+EGSINP = "cd_phantom_indexing_two.egsinp"
+TIME_LIMIT_S_PER_MHZ = 2/2993.
 
 
 def compare_results(egslst, inp_name):
-    actual = {
-        'finished': "Finished simulation" in egslst,
-        'phantom_named': "the region numbers of the phantom geometry 'phantom' cannot be determined" in egslst,
-        'indexing_reported': "It is inside the geometry 'partition', which uses 'new indexing style'." in egslst,
+    expected = {
+        "finished": True,
+        "phantom": (1, 2),
+        "seed": (4, 5),
+        "regions with both doses": [0, 1],
     }
-    return actual == EXPECTED, actual, EXPECTED
+    actual = {"finished": "Finished simulation" in egslst}
+    for name, first, last in re.findall(r"^(phantom|seed) +\| *(\d+) *\| *(\d+) *\|", egslst, re.M):
+        actual[name] = (int(first), int(last))
+    actual["regions with both doses"] = [
+        int(region) for region, tlen, _, edep, _ in extract_all_doses(egslst)
+        if float(tlen) > 0 and float(edep) > 0
+    ]
+    return actual == expected, actual, expected

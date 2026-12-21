@@ -1,5 +1,5 @@
 # The phantom is the second geometry of a union whose priorities put it
-# first. egs_brachy must stop before the simulation.
+# first, so egs++ numbers it first.
 :start run control:
     ncase = 10000
 :stop run control:
