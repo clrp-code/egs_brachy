@@ -293,16 +293,8 @@ public:
 
     /*! \brief check whether a global region falls within this phantom */
     bool globalRegIsInPhant(int global_reg) {
-        return (global_reg_start <= global_reg) && (global_reg <= global_reg_stop);
-    }
-
-    /*! \brief convert global region to local phantom region */
-    int globalToLocal(int global_reg) {
-        if ((global_reg_start <= global_reg) && (global_reg <= global_reg_stop)) {
-            return global_reg - global_reg_start;
-        }
-
-        return -1;
+        return (global_reg_start <= global_reg) && (global_reg <= global_reg_stop) &&
+               in_phantom[global_reg - global_reg_start];
     }
 
 
@@ -338,6 +330,7 @@ public:
 
     int global_reg_start; ///< starting global region index for this phantom
     int global_reg_stop; ///< ending global region index for this phantom
+    vector<char> in_phantom; ///< whether each region from global_reg_start to global_reg_stop is in this phantom
 
     bool needs_user_geoms; ///< this phantom requires user specified geometries
     bool can_write_3ddose; ///< this phantom can output 3ddose files

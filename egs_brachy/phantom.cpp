@@ -119,6 +119,12 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
 
     global_reg_start = *global_regions.begin();
     global_reg_stop = *global_regions.rbegin();
+    // a phantom placed more than once has regions of other geometries
+    // between its first and last region
+    in_phantom.assign(global_reg_stop - global_reg_start + 1, 0);
+    for (set<int>::const_iterator r = global_regions.begin(); r != global_regions.end(); ++r) {
+        in_phantom[*r - global_reg_start] = 1;
+    }
     needs_user_geoms = needsUserVolumes(geom->getType());
     can_write_3ddose = canWrite3ddose(geom->getType());
 
