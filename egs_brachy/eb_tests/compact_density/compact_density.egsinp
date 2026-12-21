@@ -1,0 +1,132 @@
+# The geometry below the phantom is a CD geometry with new indexing
+# style = 1 and a relative density. egs++ in this version can apply the
+# relative density of another region with that indexing style, so
+# egs_brachy must stop before the simulation.
+:start run control:
+    ncase = 10000
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+    :start geometry:
+        name = slabs
+        library = egs_planes
+        type = EGS_Zplanes
+        positions = -2 0.5 2.5
+    :stop geometry:
+
+    :start geometry:
+        name = lower_slabs
+        library = egs_planes
+        type = EGS_Zplanes
+        positions = -2 -1 0 0.5
+    :stop geometry:
+
+    :start geometry:
+        name = lower_box
+        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-planes = -2 2
+        y-planes = -2 2
+        z-planes = -2 0.5
+        :start media input:
+            media = WATER_0.998
+            set relative density = 0 1.1
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = lower
+        library = egs_cdgeometry
+        base geometry = lower_slabs
+        new indexing style = 1
+        set geometry = 0 lower_box
+    :stop geometry:
+
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-planes = -2 2
+        y-planes = -2 2
+        z-planes = 0.5 1.5 2.5
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = partition
+        library = egs_cdgeometry
+        base geometry = slabs
+        set geometry = 0 lower
+        set geometry = 1 phantom
+    :stop geometry:
+
+    :start geometry:
+        name = seed
+        library = egs_spheres
+        radii = 0.035 0.04
+        :start media input:
+            media = AIR_TG43
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = final
+        library = egs_genvelope
+        base geometry = partition
+        inscribed geometries = seed
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+    simulation geometry = final
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = none
+    :stop source volume correction:
+:stop volume correction:
+
+:start source definition:
+    :start source:
+        name = photons
+        library = egs_isotropic_source
+        charge = 0
+        :start shape:
+            type = sphere
+            radius = 0.001
+        :stop shape:
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.05
+        :stop spectrum:
+    :stop source:
+    :start transformations:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+    :stop transformations:
+    simulation source = photons
+:stop source definition:
+
+:start scoring options:
+    score energy deposition = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
