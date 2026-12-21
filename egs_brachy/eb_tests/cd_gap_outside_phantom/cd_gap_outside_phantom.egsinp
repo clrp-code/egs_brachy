@@ -1,7 +1,7 @@
 # The geometry below the phantom is a CD geometry with no geometry in
-# base region 1. Its regions are numbered incorrectly, but no phantom or
-# source is inside it, so the simulation must run and score dose in the
-# phantom. egs++ numbers the phantom 3-4.
+# base region 1, for which egs++ leaves region numbers unused. No phantom or
+# source is inside it. The simulation must run and score dose in the
+# phantom, which egs++ numbers 3-4.
 :start run control:
     ncase = 10000
 :stop run control:

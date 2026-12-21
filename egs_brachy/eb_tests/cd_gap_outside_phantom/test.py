@@ -1,9 +1,9 @@
 """
 
 A CD geometry with a base region without a geometry, below the phantom, with
-no phantom or source inside it. Its own children are numbered incorrectly, but
-that changes no scoring, so the simulation must run. The phantom must get the
-egs++ region numbers 3 and 4 and both voxels must score both doses.
+no phantom or source inside it. egs++ leaves region numbers unused for that
+base region. The simulation must run, the phantom must get the egs++ region
+numbers 3 and 4, and both voxels must score both doses.
 
 """
 
