@@ -119,7 +119,7 @@ class GeomInfo {
 
     vector<string> getChildren(string name, EGS_Input *inp);
 
-    void getGeomRegs(Node, vector<GeomRegionInfo> &, int);
+    void getGeomRegs(Node, vector<GeomRegionInfo> &, long long start, int limit);
     void setGeomMap();
 
     Node build_tree(string root, vector<Node> &children);
