@@ -354,6 +354,10 @@ int EB_Application::initGeometry() {
             egsFatal("You must use an %s source envelope geometry type for superposition mode\n", "EGS_ASwitchedEnvelope");
         }
         superpos_geom = static_cast<EGS_ASwitchedEnvelope *>(source_envelope_geom);
+        // its regions in the simulation geometry, for hasInactiveGeom, which
+        // takes its own region numbers
+        ginfo.checkNumbered(ginfo.source_envelope_name, "source envelope", true);
+        superpos_offset = ginfo.localToGlobal(GeomRegT(source_envelope_geom, 0));
     }else{
         for (int gg=0; gg < ginfo.ngeom; gg++) {
             GeomRegionInfo gr = ginfo.ordered_geom_data[gg];
@@ -1928,7 +1932,7 @@ int EB_Application::ausgab(int iarg) {
 
     EB_Phantom *phant = phantom_geoms[phant_idx];
 
-    bool needs_vol_cor = run_mode == RM_SUPERPOSITION && superpos_geom->hasInactiveGeom(global_ir);
+    bool needs_vol_cor = run_mode == RM_SUPERPOSITION && superpos_geom->hasInactiveGeom(global_ir - superpos_offset);
 
 
     if (score_tracklength) {
