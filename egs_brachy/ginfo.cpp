@@ -408,7 +408,8 @@ int nregForSubDiv(GeomRegionInfo gri, int idx) {
 
         return maxNRegOfGeoms(gri.children, 1);
 
-    } else if (gri.type == "EGS_CDGeometry") {
+    } else if (gri.type == "EGS_CDGeometry" || gri.type == "egs_cdgeometry") {
+        // EGSnrc v2026 changed the type string to the library name.
         return maxNRegOfGeoms(gri.children, 0);
     } else if (gri.type == "EGS_NDGeometry") {
         // The children of an N-dimensional geometry are its dimensions. Its
@@ -426,10 +427,17 @@ int nregForSubDiv(GeomRegionInfo gri, int idx) {
 
 
 // traverse tree and set geometry start/end regions  for a given geometry
-void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, int start) {
+void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, long long start, int limit) {
 
     EGS_BaseGeometry *g = EGS_BaseGeometry::getGeometry(root.name);
     int nreg = g->regions();
+    // Check against the parent before indexing the global arrays. A misplaced
+    // child can overlap the next geometry even when it fits in the simulation.
+    if (start < 0 || nreg < 1 || start + nreg > limit) {
+        egsFatal("GeomInfo::getGeomRegs: invalid region range %lld to %lld for geometry '%s' "
+                 "(last allowed region %d, %d simulation regions).\n",
+                 start, start + nreg - 1, root.name.c_str(), limit - 1, nreg_total);
+    }
     gmap[root.name].name = root.name;
     gmap[root.name].type = g->getType();
     gmap[root.name].start = start;
@@ -438,7 +446,7 @@ void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, int start
 
     ordered.push_back(gmap[root.name]);
     for (size_t i=0; i < gmap[root.name].children.size(); i++) {
-        getGeomRegs(root.children[i], ordered, start);
+        getGeomRegs(root.children[i], ordered, start, gmap[root.name].end + 1);
         start += nregForSubDiv(gmap[root.name], i);
     }
 
@@ -452,9 +460,8 @@ void GeomInfo::getGeomRegs(Node root, vector<GeomRegionInfo> &ordered, int start
 // region number phantom index etc
 void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
 
-    getGeomRegs(*geom_tree, ordered_geom_data, 0);
-
-    nreg_total = EGS_BaseGeometry::getGeometry(sim_geom_name)->regions();
+    nreg_total = geom->regions();
+    getGeomRegs(*geom_tree, ordered_geom_data, 0, nreg_total);
     ngeom = ordered_geom_data.size();
 
     for (int rr = 0; rr < nreg_total; rr++) {
