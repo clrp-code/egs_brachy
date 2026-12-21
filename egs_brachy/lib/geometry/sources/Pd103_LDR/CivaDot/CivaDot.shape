@@ -1,0 +1,24 @@
+# Active region of the CivaDot models of this directory: the two steps of the
+# Pd well, sampled uniformly in volume (the probabilities are the volumes of
+# the steps, in cm^3; 2.40E-05 cm^3 in all, as in Rivard 2017).
+:start shape:
+    library = egs_shape_collection
+
+    # lower step: r = 0.030 cm, z from 0.0025 to 0.0082 cm
+    :start shape:
+        type = cylinder
+        radius = 0.030
+        height = 0.0057
+        midpoint = 0 0 0.00535
+    :stop shape:
+
+    # upper step: r = 0.020 cm, z from 0.0082 to 0.0145 cm
+    :start shape:
+        type = cylinder
+        radius = 0.020
+        height = 0.0063
+        midpoint = 0 0 0.01135
+    :stop shape:
+
+    probabilities = 1.61164E-05 7.91681E-06
+:stop shape:
