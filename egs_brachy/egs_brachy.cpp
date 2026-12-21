@@ -1932,7 +1932,10 @@ int EB_Application::ausgab(int iarg) {
 
     EB_Phantom *phant = phantom_geoms[phant_idx];
 
-    bool needs_vol_cor = run_mode == RM_SUPERPOSITION && superpos_geom->hasInactiveGeom(global_ir - superpos_offset);
+    // In a superposition run only the active source is present: the volume
+    // of the region depends on which sources are in it.
+    bool superposition = run_mode == RM_SUPERPOSITION;
+    bool inactive_candidate = superposition && superpos_geom->hasInactiveGeom(global_ir - superpos_offset);
 
 
     if (score_tracklength) {
@@ -1944,8 +1947,8 @@ int EB_Application::ausgab(int iarg) {
         EGS_Float vol;
 
         if (in_phantom){
-            if (needs_vol_cor) {
-                vol = phant->getUncorrectedVolume(phant_ir);
+            if (superposition) {
+                vol = phant->getSuperpositionVolume(phant_ir, active_source, inactive_candidate);
             } else {
                 vol = phant->getCorrectedVolume(phant_ir);
             }
@@ -1969,8 +1972,8 @@ int EB_Application::ausgab(int iarg) {
 
         if (in_phantom){
 
-            if(needs_vol_cor) {
-                mass = phant->getUncorrectedMass(phant_ir);
+            if (superposition) {
+                mass = phant->getSuperpositionMass(phant_ir, active_source, inactive_candidate);
             } else {
                 mass = phant->getRealMass(phant_ir);
             }

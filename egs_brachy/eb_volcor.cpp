@@ -950,6 +950,9 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
     HitCounterT sq_counter;
     vector<PhantRegT> point_regs;
     EGS_I64 n_in_source = 0;
+    // the points in each region by source location, for superposition runs,
+    // in which one source is present at a time
+    map<pair<PhantRegT, int>, EGS_I64> source_hits;
 
     for (EGS_I64 i=0; i < source_opts->npoints; i++) {
 
@@ -977,6 +980,7 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
 
                 if (in_phant) {
                     point_regs.push_back(PhantRegT(phant, reg));
+                    source_hits[make_pair(PhantRegT(phant, reg), (int)sidx)] += 1;
                 }
 
             }
@@ -1000,6 +1004,14 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
     }
 
     applyVolumeCorrections(source_opts, hit_counter, sq_counter);
+
+    for (size_t phant = 0; phant < phantoms.size(); phant++) {
+        phantoms[phant]->sourceVolumesKnown();
+    }
+    for (map<pair<PhantRegT, int>, EGS_I64>::const_iterator sh = source_hits.begin(); sh != source_hits.end(); ++sh) {
+        double volume = source_opts->bounds_volume*double(sh->second)/source_opts->npoints;
+        phantoms[sh->first.first.first]->setSourceVolume(sh->first.first.second, sh->first.second, volume);
+    }
 
     return source_opts->bounds_volume*(double)n_in_source/source_opts->npoints;
 
