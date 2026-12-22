@@ -1324,17 +1324,22 @@ and `global range rejection` inputs, respectively.
 Range rejection within a source also discards the bremsstrahlung and
 fluorescence that the discarded electrons would make in it. On the other hand, in a
 simulation with electron transport, following these electrons can take most of
-the computing time. `source range rejection = yes` makes such simulations
-faster, several times for some Ir-192 simulations with a small phantom. Whether
-it can be used depends on the source:
+the computing time: some Ir-192 simulations with a small phantom are several
+times faster with `source range rejection = yes`. The setting to use depends on
+the source:
 
-- For a source of photons, such as Ir-192 or Co-60, most of the dose does not
-  depend on the electrons that stop in the source, and the effect on the dose is
-  small. Compare the two settings for your source model before you use it.
+- For a source that emits photons, such as Ir-192 or Co-60, turn it on. Only the
+  electrons that cannot leave their region are discarded, and the photons that
+  they would make add little to the dose: about 0.1% for an Ir-192 HDR source.
 - For x-ray sources, whose photons are made by electrons in the target, keep it
   off.
-- For beta sources, keep it off if the dose from bremsstrahlung matters, for
-  example beyond the range of the electrons.
+- For sources that emit electrons, such as beta eye plaques, keep it off. The
+  dose within the range of the electrons is the same with it on, but part of the
+  bremsstrahlung dose beyond is lost.
+
+It makes no difference for simulations that do not follow electrons in the
+source, such as those with the `low_energy_default` and `high_energy_default`
+files of `lib/transport`.
 
 The `source range rejection max energy` and `global range rejection max
 energy` inputs are used to set the maximum energy of electrons (in MeV,
