@@ -1,0 +1,17 @@
+# One source in each voxel of the phantom. The first source is the one in
+# which every particle is transported when a single generator is used.
+
+# in WATER_0.998
+:start transformation:
+    translation = -1.01, 0.02, 0.01
+:stop transformation:
+
+# in LUNG_BLOODFILLED_WW86
+:start transformation:
+    translation = 0.03, -0.02, 0.02
+:stop transformation:
+
+# in CORTICAL_BONE_WW86
+:start transformation:
+    translation = 0.98, 0.01, -0.03
+:stop transformation:

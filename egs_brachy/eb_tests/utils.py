@@ -83,6 +83,36 @@ def read3ddose(fname):
     }
 
 
+def differences_3ddose_files(f1, f2, n_sigma):
+    """Compare two 3ddose files voxel by voxel, against their uncertainties.
+
+    Returns a list with one line of text for each voxel in which the doses
+    differ by more than n_sigma standard deviations (the uncertainties of the
+    two doses added in quadrature), or which only one of the files has. The
+    list is empty when the files agree."""
+
+    d1 = read3ddose(f1)
+    d2 = read3ddose(f2)
+
+    for k in ('xbounds', 'ybounds', 'zbounds'):
+        if len(d1[k]) != len(d2[k]) or not all(values_close(b1, b2) for b1, b2 in zip(d1[k], d2[k])):
+            return ["%s are different" % k]
+
+    if len(d1['doses']) != len(d2['doses']):
+        return ["Number of voxels differ: %d vs %d" % (len(d1['doses']), len(d2['doses']))]
+
+    different = []
+    for voxel, (a, a_unc, b, b_unc) in enumerate(zip(d1['doses'], d1['uncs'], d2['doses'], d2['uncs'])):
+        sigma = ((a*a_unc)**2 + (b*b_unc)**2)**0.5
+        if abs(a - b) > n_sigma*sigma:
+            ratio = "%+.2f%%" % (100*(b/a - 1)) if a != 0 else "n/a"
+            nsig = "%.1f" % (abs(a - b)/sigma) if sigma > 0 else "inf"
+            different.append("voxel %d: %.5G +/- %.2f%% vs %.5G +/- %.2f%% (%s, %s standard deviations)" % (
+                voxel, a, 100*a_unc, b, 100*b_unc, ratio, nsig))
+
+    return different
+
+
 def compare_3ddose_files(f1, f2, max_percent_diff=None):
 
     d1 =  read3ddose(f1)
