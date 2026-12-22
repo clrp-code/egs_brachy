@@ -1576,7 +1576,8 @@ for such a geometry. An object that is inscribed in the source envelope
 together with the source, such as a sleeve, is only there while its source is;
 the `extra volume correction` must reach it at every source location, unless it
 is listed in `source geometries` and enclosed by the shape of the `source volume
-correction`. The volumes that egs\_brachy prints, and writes to volume
+correction`. List it there if the source locations are closer together than the
+object is long. The volumes that egs\_brachy prints, and writes to volume
 correction files, have the volume of every source taken off.
 
 Volumes read from a file are taken to be volumes of that kind. If the source
