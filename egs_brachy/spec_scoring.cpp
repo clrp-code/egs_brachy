@@ -41,7 +41,6 @@
  */
 
 #include "spec_scoring.h"
-#include <cstdlib>
 #include <fstream>
 #include <stdarg.h>  // For va_start, etc.
 
@@ -53,20 +52,19 @@ int getScoringRegion(EGS_Input *input, EGS_BaseGeometry *geometry, const string 
         return 0;
     }
 
-    char *end = 0;
-    const long region = strtol(values[0].c_str(), &end, 10);
-    if (values.size() > 1 || end == values[0].c_str() || *end != '\0') {
+    int region = 0;
+    if (values.size() > 1 || !toRegionNumber(values[0], region)) {
         string value;
         input->getInput("scoring region", value);
         egsFatal("\n%s: the 'scoring region' is '%s'.\nIt must be the number of one region of the geometry '%s'.\n",
                  scorer.c_str(), value.c_str(), geometry->getName().c_str());
     }
     if (region < 0 || region >= geometry->regions()) {
-        egsFatal("\n%s: the geometry '%s' has no region %ld\n('scoring region'). Its regions are 0 to %d.\n",
+        egsFatal("\n%s: the geometry '%s' has no region %d\n('scoring region'). Its regions are 0 to %d.\n",
                  scorer.c_str(), geometry->getName().c_str(), region, geometry->regions() - 1);
     }
     if (!geometry->isRealRegion(region)) {
-        egsFatal("\n%s: region %ld of the geometry '%s' is a region\nnumber that egs++ leaves unused ('scoring region').\n",
+        egsFatal("\n%s: region %d of the geometry '%s' is a region\nnumber that egs++ leaves unused ('scoring region').\n",
                  scorer.c_str(), region, geometry->getName().c_str());
     }
     return region;

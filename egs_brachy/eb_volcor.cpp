@@ -1449,6 +1449,10 @@ void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_coun
         HitCounterT::const_iterator sq = sq_counter.find(hi->first);
         double sq_hits = sq != sq_counter.end() ? double(sq->second) : double(hits);
         double reg_vol = phantoms[phant_idx]->getUncorrectedVolume(phant_reg);
+        if (reg_vol < 0) {
+            // not known: the input must give the volume, which is used as given
+            continue;
+        }
         double corrected_vol = reg_vol - bounds_vol*double(hits)/npoints;
         double vol_left = corrected_vol;
         double unc;
@@ -1552,6 +1556,15 @@ map<string, int> VolumeCorrector::loadFileVolumeCorrections() {
             for (size_t rv=0; rv < volumes.size(); rv++) {
                 RegVolume reg_vol = volumes[rv];
                 phantoms[phant_idx]->checkVolumeRegion(reg_vol.ir, seen, "the file '" + fname + "'");
+                if (!(reg_vol.vol >= 0)) {
+                    if (phantoms[phant_idx]->needs_user_geoms) {
+                        // egs_brachy wrote these for a region without a volume
+                        continue;
+                    }
+                    egsFatal("\nThe volume of region %d of the phantom '%s' in the file\n'%s' is %g cm^3. "
+                             "A volume must be 0 or more.\n",
+                             reg_vol.ir, phant_name.c_str(), fname.c_str(), reg_vol.vol);
+                }
                 phantoms[phant_idx]->setCorrectedVolume(reg_vol.ir, reg_vol.vol, reg_vol.unc);
                 if (reg_vol.vol <= 0) {
                     // covered with every source taken off: sources at several

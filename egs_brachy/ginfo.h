@@ -59,6 +59,9 @@
 typedef pair<EGS_BaseGeometry *, int> GeomRegT;
 
 
+/*! \brief Read a region number. Returns false if the text is not one integer. */
+bool toRegionNumber(const string &text, int &ir);
+
 /*! \brief a struct to contain elementary information aboud a geometry */
 struct GeomRegionInfo {
 

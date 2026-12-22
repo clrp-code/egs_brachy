@@ -667,7 +667,10 @@ public:
 
 }
 
-void EB_Application::checkPhantomPositions(const map<string, set<int> > &given) {
+// Stop if copies of a phantom are at several positions, unless the input gives
+// the volume of each of its regions.
+void EB_Application::checkPhantomPositions(const vector<GivenVolume> &given) {
+
     for (size_t p=0; p < phantom_geoms.size(); p++) {
         EGS_BaseGeometry *phantom = phantom_geoms[p]->geometry;
         const string name = phantom->getName();
@@ -675,8 +678,17 @@ void EB_Application::checkPhantomPositions(const map<string, set<int> > &given) 
         if (repeater.empty()) {
             continue;
         }
-        map<string, set<int> >::const_iterator volumes = given.find(name);
-        if (volumes == given.end() || (int)volumes->second.size() < phantom->regions()) {
+
+        // readGivenVolumes makes sure that these are different regions
+        int n_given = 0, n_real = 0;
+        for (size_t v=0; v < given.size(); v++) {
+            n_given += given[v].phantom == phantom_geoms[p];
+        }
+        for (int ir=0; ir < phantom->regions(); ir++) {
+            n_real += phantom->isRealRegion(ir);
+        }
+
+        if (n_given < n_real) {
             egsFatal(
                 "\nEB_Application: copies of the phantom geometry '%s' are at several positions\n"
                 "in the geometry '%s'. egs_brachy has one dose for each voxel of a phantom,\n"
@@ -698,105 +710,121 @@ void EB_Application::checkPhantomPositions(const map<string, set<int> > &given) 
 }
 
 
-int EB_Application::correctVolumes() {
+// the volumes given in the `phantom region volumes` blocks
+void EB_Application::readGivenVolumes(EGS_Input *vol_cor_inp, vector<GivenVolume> &given) {
 
-
-    timing_blocks.addTimer("egs_brachy::correctVolumes");
-    EGS_Input *vol_cor_inp = input->takeInputItem("volume correction");
-    if (!vol_cor_inp) {
-        egsWarning("Input item `volume correction` was not found\n");
-        checkPhantomPositions(map<string, set<int> >());
-        return 1;
-    }
-
-    EnvelopeSources envelope_sources(superpos_geom, nsources, superpos_offset);
-    bool superposition = run_mode == RM_SUPERPOSITION;
-    if (superposition) {
-        envelope_sources.presentAll();
-    }
-    ebvolcor::VolumeCorrector vc(vol_cor_inp, phantom_geoms, geometry, &ginfo, source_transforms,
-                                 superposition ? &envelope_sources : 0);
-
-    source_vc_results = vc.runSourceCorrection(timing_blocks);
-
-    gen_vc_results = vc.runGeneralCorrection(timing_blocks);
-    if (superposition) {
-        envelope_sources.presentAll();
-    }
-
-    file_vc_results = vc.runFileCorrection(timing_blocks);
-
-
-    // automatic volumes now done, now get any manually specified volumes
+    map<string, set<int> > seen; // region numbers, by phantom
     EGS_Input *ij;
-    vector<string> user_vols;
-    map<string, set<int> > user_regions;
-
     while ((ij = vol_cor_inp->takeInputItem("phantom region volumes")) != 0) {
 
         string phant_name;
         ij->getInput("phantom name", phant_name);
         EB_Phantom *phant = getPhantomByName(phant_name);
         if (!phant) {
-            egsFatal("`phanton region volume` specified for phantom `%s` which does not exist.", phant_name.c_str());
-        }else{
-            user_vols.push_back(phant_name);
+            egsFatal("`phantom region volumes` specified for phantom `%s` which does not exist.", phant_name.c_str());
         }
 
-        vector<int> phantom_regs;
-        ij->getInput("region numbers", phantom_regs);
+        vector<string> regions;
+        ij->getInput("region numbers", regions);
 
-        vector<EGS_Float> phantom_vols;
-        ij->getInput("region volumes", phantom_vols);
+        vector<EGS_Float> volumes;
+        ij->getInput("region volumes", volumes);
 
-        if (phantom_regs.size() != phantom_vols.size()){
+        if (regions.size() != volumes.size()){
             egsFatal(
                 "Mismatched number of inputs for `region numbers` and `region volumes` for phantom `%s`",
                 phant_name.c_str()
             );
-        }else if (phantom_regs.size() == 0){
+        }else if (regions.size() == 0){
             egsFatal(
                 "Missing `region numbers` or `region volumes` input for `phantom region volumes` block for phantom `%s`",
                 phant_name.c_str()
             );
         }
 
-        for (size_t r = 0; r < phantom_regs.size(); r++){
-            phant->checkVolumeRegion(phantom_regs[r], user_regions[phant_name], "a 'phantom region volumes' block");
-            if (!(phantom_vols[r] >= 0)) {
+        for (size_t r = 0; r < regions.size(); r++){
+            int ir;
+            if (!toRegionNumber(regions[r], ir)) {
+                egsFatal("\nThe volumes of the phantom '%s' in a 'phantom region volumes' block:\n"
+                         "'%s' in 'region numbers' is not an integer.\n", phant_name.c_str(), regions[r].c_str());
+            }
+            phant->checkVolumeRegion(ir, seen[phant_name], "a 'phantom region volumes' block");
+            if (!(volumes[r] >= 0)) {
                 egsFatal("\nThe volume of region %d of the phantom '%s' in a 'phantom region volumes'\n"
                          "block is %g cm^3. A volume must be 0 or more.\n",
-                         phantom_regs[r], phant_name.c_str(), phantom_vols[r]);
+                         ir, phant_name.c_str(), volumes[r]);
             }
-            phant->setGivenVolume(phantom_regs[r], phantom_vols[r]);
+            GivenVolume volume = {phant, ir, volumes[r]};
+            given.push_back(volume);
         }
-
 
         delete ij;
     }
+}
 
-    /* now we check to ensure that user has specified volumes for any phantoms
-     * which require it */
-    for (size_t p=0; p < phantom_geoms.size(); p++){
-        EB_Phantom *phant = phantom_geoms[p];
-        string name = phant->geometry->getName();
-        string type = phant->geometry->getType();
-        if (phant->needs_user_geoms && find(user_vols.begin(), user_vols.end(), name) == user_vols.end()){
-            egsFatal(
-                "Missing `phantom region volume` block for phantom `%s`."
-                "Phantoms of type `%s` can not calculate volumes automatically.",
-                name.c_str(),
-                type.c_str()
-            );
+
+int EB_Application::correctVolumes() {
+
+
+    timing_blocks.addTimer("egs_brachy::correctVolumes");
+    EGS_Input *vol_cor_inp = input->takeInputItem("volume correction");
+
+    const bool has_block = vol_cor_inp != 0;
+    if (has_block) {
+
+        // read these before the corrections, which can take a while, to stop
+        // early if there is a mistake in them
+        vector<GivenVolume> given;
+        readGivenVolumes(vol_cor_inp, given);
+        checkPhantomPositions(given);
+
+        EnvelopeSources envelope_sources(superpos_geom, nsources, superpos_offset);
+        bool superposition = run_mode == RM_SUPERPOSITION;
+        if (superposition) {
+            envelope_sources.presentAll();
         }
-        if (phant->needs_user_geoms) {
-            warnRegionsWithoutVolume(phant);
+        ebvolcor::VolumeCorrector vc(vol_cor_inp, phantom_geoms, geometry, &ginfo, source_transforms,
+                                     superposition ? &envelope_sources : 0);
+
+        source_vc_results = vc.runSourceCorrection(timing_blocks);
+
+        gen_vc_results = vc.runGeneralCorrection(timing_blocks);
+        if (superposition) {
+            envelope_sources.presentAll();
         }
+
+        file_vc_results = vc.runFileCorrection(timing_blocks);
+
+        // these replace the volumes found above
+        for (size_t v=0; v < given.size(); v++) {
+            given[v].phantom->setGivenVolume(given[v].region, given[v].volume);
+        }
+
+        delete vol_cor_inp;
+
+    } else {
+        egsWarning("Input item `volume correction` was not found\n");
+        checkPhantomPositions(vector<GivenVolume>());
     }
 
-    checkPhantomPositions(user_regions);
-
-    delete vol_cor_inp;
+    /* now we check to ensure that user has specified volumes for any phantoms
+     * which require it. Without a volume correction block the simulation goes
+     * on, with a warning: it can be for a spectrum or a phase space only. */
+    for (size_t p=0; p < phantom_geoms.size(); p++){
+        EB_Phantom *phant = phantom_geoms[p];
+        if (!phant->needs_user_geoms) {
+            continue;
+        }
+        if (has_block && phant->getRegionsWithCorrections().empty()) {
+            egsFatal(
+                "\nThe volumes of the regions of the phantom '%s' are missing. egs_brachy cannot\n"
+                "calculate the volumes of a phantom of type %s: give them in a\n"
+                "'phantom region volumes' block, or in a volume correction file.\n",
+                phant->geometry->getName().c_str(), phant->geometry->getType().c_str()
+            );
+        }
+        warnRegionsWithoutVolume(phant);
+    }
 
     timing_blocks.stopTimer();
 
@@ -833,7 +861,7 @@ void EB_Application::warnRegionsWithoutVolume(EB_Phantom *phant) {
         listed += ", ...";
     }
     egsWarning("\nThe phantom '%s' has %d region(s) without a volume: %s\n"
-               "No dose is scored in them. Volumes are given in a 'phantom region volumes' block.\n",
+               "No dose is scored in them. Volumes are given in a 'phantom region volumes' block, or\nin a volume correction file.\n",
                phant->geometry->getName().c_str(), (int)missing.size(), listed.c_str());
 }
 

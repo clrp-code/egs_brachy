@@ -61,6 +61,13 @@ string join(const vector<string> &v, string delim) {
 }
 
 
+bool toRegionNumber(const string &text, int &ir) {
+    istringstream in(text);
+    in >> ir;
+    return !in.fail() && in.peek() == istringstream::traits_type::eof();
+}
+
+
 namespace {
 
 string trimmed(const string &s) {
