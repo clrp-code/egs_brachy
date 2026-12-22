@@ -402,6 +402,11 @@ int GeomInfo::defineGeometry(const InputItem &item, const string &glib) {
                         ncopies++;
                     }
                 }
+                if (ncopies == 0) {
+                    // egs++ places one copy, not moved, when the list of
+                    // transformations is empty
+                    ncopies = 1;
+                }
             }
             for (size_t j=0; j < ncopies; j++) {
                 o.refs.push_back(lookup(child));
