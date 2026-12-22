@@ -1727,6 +1727,23 @@ void EB_Application::copyParticleToSourceLoc(EGS_Particle *p, int source, bool k
     the_stack->np += 1;
     the_stack->npold = cur_np;
 
+    // When this function is called from ausgab, the last copy put on the
+    // stack is the particle that EGSnrc goes on with, at the point where it
+    // was with the original particle: after a step, in PHOTON or ELECTR. The
+    // region change of that step is done by then (medium = medium_new and so
+    // on) and egsStartParticle() is not called for this copy. So set here
+    // what egsStartParticle() sets, for the region the copy is in: the
+    // medium, the relative density, the magnetic field scaling and the
+    // cut-off energies. Without this, the copy takes its first step with
+    // those of the region that the original particle entered when it left
+    // its source. Any other copy is started with egsStartParticle() when its
+    // turn comes, which sets them again.
+    if (new_reg >= 0) {
+        the_useful->medium = new_med+1;
+        startNewParticle();
+    }
+
+    // enterNewRegion() sets the range rejection of the region the copy is in
     the_epcont->irnew = new_reg+2;
     the_useful->medium_new = new_med+1;
 
