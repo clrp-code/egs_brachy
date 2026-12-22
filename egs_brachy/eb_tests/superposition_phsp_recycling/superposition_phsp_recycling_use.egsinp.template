@@ -135,6 +135,7 @@
             translation = 0 0 -1
         :stop transformation:
     :stop transformations:
+    source weights = WEIGHTS
     simulation source = photons
 :stop source definition:
 

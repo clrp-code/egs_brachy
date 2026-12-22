@@ -45,6 +45,7 @@
 #include <fstream>
 #include <string>
 #include <iomanip>
+#include <numeric>
 #include <assert.h>
 #include <sys/stat.h>
 #include "gzstream.h"
@@ -921,6 +922,7 @@ int EB_Application::initSource() {
     for (; it != source_weights.end(); ++it) {
         *it /= max_wt;
     }
+    mean_source_weight = accumulate(source_weights.begin(), source_weights.end(), EGS_Float(0))/source_weights.size();
 
     int err = EGS_AdvancedApplication::initSource();
     if (err) {
@@ -2006,19 +2008,32 @@ void EB_Application::discardTopParticle(int idisc) {
 
 }
 
+EGS_Float EB_Application::historyWeight() {
+
+    if (recycle_opts && run_mode != RM_SUPERPOSITION) {
+        return mean_source_weight;
+    }
+
+    return source_weights[active_source];
+}
+
 void EB_Application::addRecycledParticlesToStack(EGS_Particle *p, bool new_hist) {
 
     if (!recycle_opts) {
         return;
     }
 
-    EGS_Float wt = p->wt/source_weights[active_source];
+    // In a superposition run the copies stay with the active source, whose
+    // weight the particle has already. Otherwise take off the weight that the
+    // history was started with; each copy gets that of the source it goes to.
+    const bool superposition = run_mode == RM_SUPERPOSITION;
+    const EGS_Float wt = superposition ? p->wt : p->wt/historyWeight();
 
     for (int recycle_idx=0; recycle_idx < recycle_opts->nrecycle; recycle_idx++) {
 
         int start_loc, stop_loc;
 
-        if (run_mode == RM_SUPERPOSITION) {
+        if (superposition) {
             start_loc = active_source;
             stop_loc = start_loc + 1;
         } else {
@@ -2030,7 +2045,7 @@ void EB_Application::addRecycledParticlesToStack(EGS_Particle *p, bool new_hist)
             // we only want to kill the original particle if this is not
             // new history from phsp
             bool kill =  source_loc == start_loc && recycle_idx == 0 && !new_hist;
-            EGS_Float new_wt = wt*source_weights[source_loc];
+            EGS_Float new_wt = superposition ? wt : wt*source_weights[source_loc];
             copyParticleToSourceLoc(p, source_loc, kill, recycle_opts->rotate, new_wt);
         }
     }
@@ -2716,7 +2731,7 @@ int EB_Application::simulateSingleShower() {
         initial_source = 0;
     }
 
-    p.wt *= source_weights[active_source];
+    p.wt *= historyWeight();
 
     if (run_mode == RM_SUPERPOSITION) {
         superpos_geom->setActiveByIndex(initial_source);
@@ -2738,14 +2753,13 @@ int EB_Application::simulateSingleShower() {
         // we assume phase space particles are outside the source
 
         // The source gives the kinetic energy. Subscribers to this message
-        // expect the total energy of a charged particle, which is what they
-        // get when the message is sent from ausgab.
+        // and the particle stack, which the recycled copies are put on,
+        // expect the total energy of a charged particle.
         const EGS_Float kinetic_energy = p.E;
         if (p.q != 0) {
             p.E += getRM();
         }
         pevent_pub.notify(PARTICLE_ESCAPED_SOURCE, &p);
-        p.E = kinetic_energy;
 
         // set up stack with particles if recyling and phsp source
         if (recycle_opts) {
@@ -2757,6 +2771,7 @@ int EB_Application::simulateSingleShower() {
             }
             addRecycledParticlesToStack(&p, true);
         }
+        p.E = kinetic_energy;
     } else if (!ginfo.isSource(p.ir)) {
 
         GeomRegT r = ginfo.globalToLocal(p.ir);

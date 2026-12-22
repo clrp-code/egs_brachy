@@ -1,5 +1,5 @@
 # Template for a run using the phase space scored by the round trip test as its
-# source. HEADER_FILE and NCASE are filled in by the test.
+# source. The words in capitals are filled in by the test.
 
 :start run control:
     ncase = NCASE
@@ -74,3 +74,5 @@
     muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
     muen for media = WATER_0.998
 :stop scoring options:
+
+RECYCLING

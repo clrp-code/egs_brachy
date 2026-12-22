@@ -14,6 +14,11 @@ electrons, and the second run must give the same dose as the first. If the
 total energy is written instead, the file holds 1.011 MeV electrons and the
 dose of the second run is twice that of the first.
 
+A third run recycles each electron of the phase space once, at the only source
+location and without rotation, so it must give the same dose too.
+egs_brachy put these electrons on the particle stack without their rest energy,
+which gave a dose near zero.
+
 """
 
 import glob
@@ -33,9 +38,18 @@ SOURCE_ENERGY = 0.5 # MeV, kinetic
 MAX_ENERGY_DIFF = 0.001 # MeV
 MAX_DOSE_DIFF = 0.01 # relative
 
+RECYCLING = """:start variance reduction:
+    :start particle recycling:
+        times to reuse recycled particles = 1
+        rotate recycled particles = no
+    :stop particle recycling:
+:stop variance reduction:
+"""
+
 EXPECTED = {
     'max_energy': SOURCE_ENERGY,
     'doses_agree': True,
+    'recycled_doses_agree': True,
 }
 
 
@@ -47,12 +61,13 @@ def cleanup():
             pass
 
 
-def run_from_phsp(header, n_particles):
+def run_from_phsp(header, n_particles, recycle=False):
     """Run a dose calculation using all the particles of the phase space
     scored by the test input as the source and return its doses"""
 
     with open(USE_TEMPLATE) as f:
         inp = f.read().replace("HEADER_FILE", header).replace("NCASE", "%d" % n_particles)
+    inp = inp.replace("RECYCLING", RECYCLING if recycle else "")
 
     with open(USE_INP+".egsinp", "w") as f:
         f.write(inp)
@@ -99,6 +114,8 @@ def compare_results(egslst, inp_name):
     try:
         cleanup()
         used = run_from_phsp(header, n_particles)
+        cleanup()
+        recycled = run_from_phsp(header, n_particles, recycle=True)
     finally:
         cleanup()
 
@@ -111,12 +128,17 @@ def compare_results(egslst, inp_name):
         max_dose_diff = max(abs(d2/d1 - 1) for d1, d2 in zip(scored['doses'], used['doses']))
         doses_agree = max_dose_diff < MAX_DOSE_DIFF
 
+    recycled_doses_agree = (len(recycled['doses']) == len(used['doses']) and len(used['doses']) > 0 and
+                            all(abs(d2/d1 - 1) < MAX_DOSE_DIFF for d1, d2 in zip(used['doses'], recycled['doses'])))
+
     actual = {
         'max_energy': max_energy,
         'doses_agree': doses_agree,
         'max_dose_diff': max_dose_diff,
+        'recycled_doses_agree': recycled_doses_agree,
+        'recycled_doses': recycled['doses'],
     }
 
-    passed = energy_correct and doses_agree
+    passed = energy_correct and doses_agree and recycled_doses_agree
 
     return passed, actual, EXPECTED
