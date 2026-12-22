@@ -1944,8 +1944,8 @@ void EB_Application::copyParticleToSourceLoc(EGS_Particle *p, int source, bool k
     // region change of that step is done by then (medium = medium_new and so
     // on) and egsStartParticle() is not called for this copy. So set here
     // what egsStartParticle() sets, for the region the copy is in: the
-    // medium, the relative density, the magnetic field scaling and the
-    // cut-off energies. Without this, the copy takes its first step with
+    // medium, the relative density, the magnetic field scaling, the
+    // cut-off energies and the range rejection. Without this, the copy takes its first step with
     // those of the region that the original particle entered when it left
     // its source. Any other copy is started with egsStartParticle() when its
     // turn comes, which sets them again.
@@ -1954,7 +1954,6 @@ void EB_Application::copyParticleToSourceLoc(EGS_Particle *p, int source, bool k
         startNewParticle();
     }
 
-    // enterNewRegion() sets the range rejection of the region the copy is in
     the_epcont->irnew = new_reg+2;
     the_useful->medium_new = new_med+1;
 
@@ -1963,6 +1962,17 @@ void EB_Application::copyParticleToSourceLoc(EGS_Particle *p, int source, bool k
     if (kill_orig) {
         the_stack->wt[np_idx-1] = 0;
         p->wt = 0;
+    }
+}
+
+void EB_Application::setRangeRejection(int ireg) {
+
+    if (ginfo.isSource(ireg)) {
+        the_egsvr->i_do_rr = source_i_do_rr;
+        the_egsvr->e_max_rr = source_e_max_rr;
+    } else {
+        the_egsvr->i_do_rr = global_i_do_rr;
+        the_egsvr->e_max_rr = global_e_max_rr;
     }
 }
 
@@ -1979,6 +1989,9 @@ void EB_Application::startNewParticle() {
         the_bounds->pcut = global_pcut;
     }
 
+    // the last particle can have ended in a region with another setting
+    setRangeRejection(ireg);
+
 }
 
 void EB_Application::enterNewRegion() {
@@ -1989,14 +2002,12 @@ void EB_Application::enterNewRegion() {
     if (ginfo.isSource(ireg)) {
         the_bounds->ecut_new = source_ecut;
         the_bounds->pcut_new = source_pcut;
-        the_egsvr->i_do_rr = source_i_do_rr;
-        the_egsvr->e_max_rr = source_e_max_rr;
     } else {
         the_bounds->ecut_new = global_ecut;
         the_bounds->pcut_new = global_pcut;
-        the_egsvr->i_do_rr = global_i_do_rr;
-        the_egsvr->e_max_rr = global_e_max_rr;
     }
+
+    setRangeRejection(ireg);
 
 }
 

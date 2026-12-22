@@ -1,0 +1,100 @@
+# Electrons that start and stop in the core of a small x-ray source. See test.py.
+
+:start run control:
+    ncase = 300000
+:stop run control:
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 44 22
+:stop rng definition:
+
+:start media definition:
+    AE = 0.521
+    UE = 2.511
+    AP = 0.001
+    UP = 2.000
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-planes = -1 1
+        y-planes = -1 1
+        z-planes = -1 1
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = seed
+        library = egs_spheres
+        radii = 0.002 0.05
+        :start media input:
+            media = Ag Al
+            set medium = 1 1
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = phantom_w_source
+        library = egs_genvelope
+        base geometry = phantom
+        inscribed geometries = seed
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start source definition:
+    :start source:
+        name = electrons
+        library = egs_point_source
+        position = 0 0 0
+        charge = -1
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.05
+        :stop spectrum:
+    :stop source:
+
+    :start transformations:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = electrons
+:stop source definition:
+
+:start scoring options:
+    score tracklength dose = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:
+
+:start MC transport parameter:
+    Global ECUT = 1.512
+    Global PCUT = 0.001
+    Source ECUT = 0.521
+    Source PCUT = 0.001
+    Fluorescent Photon Cutoff = 0.001
+    Electron Impact Ionization = On
+:stop MC transport parameter:
+
+:start variance reduction:
+    global range rejection = yes
+    split brem photons = 50
+:stop variance reduction:
