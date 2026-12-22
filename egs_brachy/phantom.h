@@ -98,6 +98,8 @@ private:
     std::map<int, std::vector<std::pair<int, double> > > source_volumes; ///< volume that each source
     /// location takes up in a region (source location, volume), from the source volume correction
     bool source_volumes_known; ///< whether the source volume correction was run
+    double min_volume_fraction; ///< a region with a smaller fraction of its volume left is covered
+    std::map<int, double> volumes_left; ///< corrected volume before the coverage threshold, where it differs
     std::map<int, double> volume_uncertainty;
     int n_regions; ///< Number of regions of the phantom geometry
 
@@ -248,32 +250,41 @@ public:
     /*! \brief Allow user to tell phantom what the actual volume of a region is */
     void setCorrectedVolume(int ir, double fraction, double unc=0);
 
-    /*! \brief set the volume of a region to a value from the input (a volume
-     * correction file or a `phantom region volumes` block). The volume is
-     * used as given in every history of a superposition run: the volumes of
-     * sources that the source volume correction found in the region are
-     * forgotten. */
+    /*! \brief set the volume of a region that is used as it is in every
+     * history of a superposition run (a volume from a `phantom region volumes`
+     * block, or 0 from the zero dose mode of a correction). The volumes of
+     * sources found in the region are forgotten. */
     void setGivenVolume(int ir, double volume, double unc=0);
 
+    /*! \brief the corrected volume of a region before the coverage threshold
+     * set it to 0. It can be negative: sources at several locations, which are
+     * not present together in a superposition run, can take up more than the
+     * region. */
+    void setVolumeLeft(int ir, double volume);
+    double getVolumeLeft(int ir);
+
     /*! \brief record the volume of a region that the source at one source
-     * location takes up, as found by the source volume correction. Calling
-     * sourceVolumesKnown() says that the correction was run, also when no
-     * source is inside the phantom. */
+     * location takes from the phantom in a superposition run, as found by the
+     * source volume correction. sourceVolumesKnown() says that the correction
+     * was run, also when no source is inside the phantom, and the fraction of
+     * a region that must be left to score dose in it. */
     void setSourceVolume(int ir, int source, double volume);
-    void sourceVolumesKnown() {
+    void sourceVolumesKnown(double min_fraction) {
         source_volumes_known = true;
+        min_volume_fraction = min_fraction;
     }
 
     /*! \brief the volume of a region for a history of a superposition run,
      * in which the source at location active_source is the only one present.
      *
      * The corrected volume of a region has the volume of every source taken
-     * off. With the volumes from the source volume correction, the volume of
-     * the sources at the other locations is not taken off. Without them
-     * (the correction was not run), inactive_candidate says whether the
-     * source envelope lists a source at another location for the region: the
-     * uncorrected volume is then used, as in earlier versions. A phantom
-     * whose volumes the input gives has no other volume, and uses it. */
+     * off. With the volumes from the source volume correction, the volume
+     * that the sources at the other locations take from the phantom is added
+     * again. Without them (the correction was not run), inactive_candidate
+     * says whether the source envelope lists a source at another location for
+     * the region: the uncorrected volume is then used, as in earlier versions.
+     * A phantom whose volumes the input gives has no other volume, and uses
+     * it. The result is 0 or less for a region that is not scored. */
     EGS_Float getSuperpositionVolume(int ireg, int active_source, bool inactive_candidate);
 
     /*! \brief the mass of a region for a history of a superposition run: see

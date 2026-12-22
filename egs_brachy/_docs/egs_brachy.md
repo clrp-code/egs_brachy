@@ -1664,6 +1664,25 @@ for example the following file:
 would set regions 5, 13 and 1000 to volumes 0.5 cm^3, 1 cm^3, 2.5 cm^3 of
 whichever phantom it was assigned to.
 
+\subsubsection supervc Volume corrections in superposition runs
+
+In a superposition run only one source is present in each history. Dose is
+scored with the volume that the voxel has in that history: its volume, less the
+part taken up by other objects (found by the `extra volume correction`), less
+the part that the present source takes from the phantom (found by the `source
+volume correction`). A source inside another object, such as an HDR source in
+the lumen of a needle, takes nothing from the phantom: include both corrections
+for such a geometry. The volumes that egs\_brachy prints, and writes to volume
+correction files, have the volume of every source taken off.
+
+Volumes read from a file are taken to be volumes of that kind. If the source
+volume correction is run as well, the volume of the absent sources is added to
+them for each history. With a file alone, egs\_brachy does not know how much of
+a voxel the present source takes up; the doses of voxels that hold parts of
+several sources are then not exact, so run the source volume correction as well
+for these. A volume given in a `phantom region volumes` block is used as given
+in every history.
+
 \subsubsection rngvc Random Number Generator for volume corrections
 
 If a `box` shape is used as the volume correction shape,
