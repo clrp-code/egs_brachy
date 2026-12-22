@@ -463,19 +463,26 @@ void VolumeCorrector::setupOptions() {
 
     if (file_cor_inp) {
         EGS_Input *ij;
-        int input_num =1;
         while ((ij = file_cor_inp->takeInputItem("phantom file"))) {
 
-            string phantom, filename;
             vector<string> phant_file;
             ij->getInput("phantom file", phant_file);
             if (phant_file.size() != 2) {
-                egsWarning("VolumeCorrector::setupOptions ignoring 'phantom file' input number %d\n", input_num);
-            } else {
-                phantom_files[phant_file[0]] = phant_file[1];
+                egsFatal("\nA 'phantom file' input has %d value(s). It needs two: the name of a phantom\n"
+                         "and the path to a file with its volumes, which cannot contain spaces.\n",
+                         (int)phant_file.size());
             }
+            bool is_phantom = false;
+            for (size_t p=0; p < phantoms.size(); p++) {
+                is_phantom = is_phantom || phantoms[p]->geometry->getName() == phant_file[0];
+            }
+            if (!is_phantom) {
+                egsFatal("\nThe 'phantom file' input for '%s': there is no phantom with that name.\n"
+                         "The phantoms are the geometries listed in 'phantom geometries'.\n",
+                         phant_file[0].c_str());
+            }
+            phantom_files[phant_file[0]] = egsExpandPath(phant_file[1]);
 
-            input_num += 1;
             delete ij;
 
         }
@@ -1541,8 +1548,10 @@ map<string, int> VolumeCorrector::loadFileVolumeCorrections() {
 
             nreg_read_for_phant[phant_name] = volumes.size();
 
+            set<int> seen;
             for (size_t rv=0; rv < volumes.size(); rv++) {
                 RegVolume reg_vol = volumes[rv];
+                phantoms[phant_idx]->checkVolumeRegion(reg_vol.ir, seen, "the file '" + fname + "'");
                 phantoms[phant_idx]->setCorrectedVolume(reg_vol.ir, reg_vol.vol, reg_vol.unc);
                 if (reg_vol.vol <= 0) {
                     // covered with every source taken off: sources at several

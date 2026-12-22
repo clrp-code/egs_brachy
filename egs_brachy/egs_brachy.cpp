@@ -730,7 +730,7 @@ int EB_Application::correctVolumes() {
     // automatic volumes now done, now get any manually specified volumes
     EGS_Input *ij;
     vector<string> user_vols;
-    map<string, set<int> > given_volumes;
+    map<string, set<int> > user_regions;
 
     while ((ij = vol_cor_inp->takeInputItem("phantom region volumes")) != 0) {
 
@@ -762,8 +762,13 @@ int EB_Application::correctVolumes() {
         }
 
         for (size_t r = 0; r < phantom_regs.size(); r++){
+            phant->checkVolumeRegion(phantom_regs[r], user_regions[phant_name], "a 'phantom region volumes' block");
+            if (!(phantom_vols[r] >= 0)) {
+                egsFatal("\nThe volume of region %d of the phantom '%s' in a 'phantom region volumes'\n"
+                         "block is %g cm^3. A volume must be 0 or more.\n",
+                         phantom_regs[r], phant_name.c_str(), phantom_vols[r]);
+            }
             phant->setGivenVolume(phantom_regs[r], phantom_vols[r]);
-            given_volumes[phant_name].insert(phantom_regs[r]);
         }
 
 
@@ -784,9 +789,12 @@ int EB_Application::correctVolumes() {
                 type.c_str()
             );
         }
+        if (phant->needs_user_geoms) {
+            warnRegionsWithoutVolume(phant);
+        }
     }
 
-    checkPhantomPositions(given_volumes);
+    checkPhantomPositions(user_regions);
 
     delete vol_cor_inp;
 
@@ -796,6 +804,38 @@ int EB_Application::correctVolumes() {
 
 }
 
+
+// No dose is scored in a region without a volume. That is as intended for a
+// region that is not of interest, but it can also be an oversight.
+void EB_Application::warnRegionsWithoutVolume(EB_Phantom *phant) {
+
+    const size_t max_listed = 20;
+
+    set<int> missing;
+    for (set<int>::const_iterator r = phant->global_regions.begin(); r != phant->global_regions.end(); ++r) {
+        int ir = ginfo.phantomRegFromRegion(*r);
+        // no dose is scored in a source or in vacuum
+        if (phant->geometry->isRealRegion(ir) && !phant->hasVolCor(ir) && !ginfo.isSource(*r) &&
+                geometry->medium(*r) >= 0) {
+            missing.insert(ir);
+        }
+    }
+    if (missing.empty()) {
+        return;
+    }
+
+    string listed;
+    size_t n = 0;
+    for (set<int>::const_iterator r = missing.begin(); r != missing.end() && n < max_listed; ++r, ++n) {
+        listed += (n ? ", " : "") + to_string(*r);
+    }
+    if (missing.size() > max_listed) {
+        listed += ", ...";
+    }
+    egsWarning("\nThe phantom '%s' has %d region(s) without a volume: %s\n"
+               "No dose is scored in them. Volumes are given in a 'phantom region volumes' block.\n",
+               phant->geometry->getName().c_str(), (int)missing.size(), listed.c_str());
+}
 
 // set up Phantom objects for any geometries that user has requested scoring for
 int EB_Application::createPhantoms() {

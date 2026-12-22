@@ -208,6 +208,24 @@ bool EB_Phantom::canWrite3ddose(const string &geom_type) {
     return false;
 }
 
+void EB_Phantom::checkVolumeRegion(int ir, set<int> &seen, const string &where) {
+
+    string problem;
+    if (ir < 0 || ir >= n_regions) {
+        problem = "is not in the phantom, whose regions are 0 to " + to_string(n_regions - 1);
+    } else if (!geometry->isRealRegion(ir)) {
+        problem = "is a number that egs++ leaves unused in this phantom";
+    } else if (!seen.insert(ir).second) {
+        problem = "is given more than once";
+    }
+    if (!problem.empty()) {
+        egsFatal("\nThe volumes of the phantom '%s' in %s:\nregion %d %s.\n"
+                 "The region numbers are those of the regions in the phantom, not in the\n"
+                 "simulation geometry.\n",
+                 geometry->getName().c_str(), where.c_str(), ir, problem.c_str());
+    }
+}
+
 vector<int> EB_Phantom::getRegionsWithCorrections() {
     vector<int> regs;
     for (std::map<int, double>::iterator it=corrected_volumes.begin(); it != corrected_volumes.end();  ++it) {

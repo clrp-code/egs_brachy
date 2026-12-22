@@ -51,6 +51,12 @@
 #include "pubsub.h"
 
 
+/*! \brief read the `scoring region` of a spectrum scoring input
+ *
+ * It must be one region of the geometry. Without the input it is region 0,
+ * with a warning. \param scorer the name of the scorer for the messages */
+int getScoringRegion(EGS_Input *input, EGS_BaseGeometry *geometry, const string &scorer);
+
 /*! \brief a class to use for scoring information about total energy initialzed,
  * escaping sources etc
  * */
@@ -588,22 +594,7 @@ public:
             return;
         }
 
-        err = input->getInput("scoring region", local_scoring_region);
-        if (err) {
-            egsWarning("FluenceSpectrumInVoxel: no `scoring region` defined. Assuming region 0\n");
-            local_scoring_region = 0;
-        }
-
-        if (local_scoring_region < 0 || local_scoring_region >= geometry->regions()) {
-            egsFatal("\nFluenceSpectrumInVoxel: the geometry '%s' has no region %d\n"
-                     "('scoring region'). Its regions are 0 to %d.\n",
-                     geometry->getName().c_str(), local_scoring_region, geometry->regions() - 1);
-        }
-        if (!geometry->isRealRegion(local_scoring_region)) {
-            egsFatal("\nFluenceSpectrumInVoxel: region %d of the geometry '%s' is a region\n"
-                     "number that egs++ leaves unused ('scoring region').\n",
-                     local_scoring_region, geometry->getName().c_str());
-        }
+        local_scoring_region = getScoringRegion(input, geometry, "FluenceSpectrumInVoxel");
 
         // The fluence is per volume. A transformed copy (egs_gtransformed)
         // has the region volumes of the geometry it is a copy of, but does
@@ -719,22 +710,7 @@ public:
             return;
         }
 
-        err = input->getInput("scoring region", local_scoring_region);
-        if (err) {
-            egsWarning("EnergyFluenceSpectrumInVoxel: no `scoring region` defined. Assuming region 0\n");
-            local_scoring_region = 0;
-        }
-
-        if (local_scoring_region < 0 || local_scoring_region >= geometry->regions()) {
-            egsFatal("\nEnergyFluenceSpectrumInVoxel: the geometry '%s' has no region %d\n"
-                     "('scoring region'). Its regions are 0 to %d.\n",
-                     geometry->getName().c_str(), local_scoring_region, geometry->regions() - 1);
-        }
-        if (!geometry->isRealRegion(local_scoring_region)) {
-            egsFatal("\nEnergyFluenceSpectrumInVoxel: region %d of the geometry '%s' is a region\n"
-                     "number that egs++ leaves unused ('scoring region').\n",
-                     local_scoring_region, geometry->getName().c_str());
-        }
+        local_scoring_region = getScoringRegion(input, geometry, "EnergyFluenceSpectrumInVoxel");
 
         // The fluence is per volume. A transformed copy (egs_gtransformed)
         // has the region volumes of the geometry it is a copy of, but does

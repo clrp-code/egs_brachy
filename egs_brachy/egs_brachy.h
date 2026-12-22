@@ -253,6 +253,10 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
      * regions for each phantom. */
     void checkPhantomPositions(const map<string, set<int> > &given);
 
+    /*! \brief warn about the regions of a phantom that need a volume from the
+     * input and have none, except those in which no dose is scored anyway */
+    void warnRegionsWithoutVolume(EB_Phantom *phant);
+
     /*! \brief run the volume correction routines */
     int correctVolumes();
 

@@ -244,6 +244,13 @@ public:
     EGS_Float getUncorrectedVolume(int ireg);
 
 
+    /*! \brief stop unless ir is a region of the phantom that is not in seen
+     *
+     * For the region numbers of an input or a file that gives volumes, which
+     * are the numbers of the regions in the phantom. The region is added to
+     * seen. \param where describes the input or the file in the message */
+    void checkVolumeRegion(int ir, set<int> &seen, const string &where);
+
     /*! \brief return a vector of all regions which were corrected */
     vector<int> getRegionsWithCorrections();
 
