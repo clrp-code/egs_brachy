@@ -1097,10 +1097,12 @@ egs_brachy uses these weights to assign the initial statistical weight of the
 particles originating in a source.  With particle recycling (see \ref
 recycling), every history is used at all the sources: it is started with the
 mean weight of the sources, and each copy of a particle gets the weight of the
-source that it is placed at.  If the `source weights` input is missing
-all sources are given equal weighting.  If the number of inputs for source
-weights is less than the number of sources, the missing inputs will be assumed
-to be 1.  See
+source that it is placed at.  The `superposition` run mode is different: the
+copies stay at the active source and have its weight.  If the `source weights`
+input is missing all sources are given equal weighting.  If the number of inputs
+for source weights is less than the number of sources, the missing inputs will be
+assumed to be 1.  If there are more weights than sources, the surplus weights are
+not used and egs_brachy prints a warning.  See
 [eb_tests/variable_activity/variable.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/variable_activity/variable.egsinp)
 for an example.
 
@@ -1318,6 +1320,21 @@ default range rejection is applied to electrons in the phantom with
 kinetic energy lower than 2 MeV.  To enable or disable range rejection
 within sources, or outside of sources, use the `source range rejection`
 and `global range rejection` inputs, respectively.
+
+Range rejection within a source also discards the bremsstrahlung and
+fluorescence that the discarded electrons would make in it. On the other hand, in a
+simulation with electron transport, following these electrons can take most of
+the computing time. `source range rejection = yes` makes such simulations
+faster, several times for some Ir-192 simulations with a small phantom. Whether
+it can be used depends on the source:
+
+- For a source of photons, such as Ir-192 or Co-60, most of the dose does not
+  depend on the electrons that stop in the source, and the effect on the dose is
+  small. Compare the two settings for your source model before you use it.
+- For x-ray sources, whose photons are made by electrons in the target, keep it
+  off.
+- For beta sources, keep it off if the dose from bremsstrahlung matters, for
+  example beyond the range of the electrons.
 
 The `source range rejection max energy` and `global range rejection max
 energy` inputs are used to set the maximum energy of electrons (in MeV,

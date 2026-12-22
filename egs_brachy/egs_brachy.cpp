@@ -911,10 +911,13 @@ int EB_Application::initSource() {
 
     findRunSpectrum(source_inp);
 
-    // fill up source_weights so it always has length==nsources
-    while ((int)source_weights.size() < nsources) {
-        source_weights.push_back(1);
+    // make sure that source_weights always has length==nsources
+    if ((int)source_weights.size() > nsources) {
+        egsWarning("\nThe 'source weights' input has %d values and there %s %d source location%s.\n"
+                   "Only the first %d %s used.\n", (int)source_weights.size(), nsources == 1 ? "is" : "are",
+                   nsources, nsources == 1 ? "" : "s", nsources, nsources == 1 ? "is" : "are");
     }
+    source_weights.resize(nsources, 1);
 
     // normalize weights
     double max_wt = *max_element(source_weights.begin(), source_weights.end());
@@ -922,7 +925,7 @@ int EB_Application::initSource() {
     for (; it != source_weights.end(); ++it) {
         *it /= max_wt;
     }
-    mean_source_weight = accumulate(source_weights.begin(), source_weights.begin() + nsources, EGS_Float(0))/nsources;
+    mean_source_weight = accumulate(source_weights.begin(), source_weights.end(), EGS_Float(0))/nsources;
 
     int err = EGS_AdvancedApplication::initSource();
     if (err) {
@@ -1945,10 +1948,10 @@ void EB_Application::copyParticleToSourceLoc(EGS_Particle *p, int source, bool k
     // on) and egsStartParticle() is not called for this copy. So set here
     // what egsStartParticle() sets, for the region the copy is in: the
     // medium, the relative density, the magnetic field scaling, the
-    // cut-off energies and the range rejection. Without this, the copy takes its first step with
-    // those of the region that the original particle entered when it left
-    // its source. Any other copy is started with egsStartParticle() when its
-    // turn comes, which sets them again.
+    // cut-off energies and the range rejection. Without this, the copy takes
+    // its first step with those of the region that the original particle
+    // entered when it left its source. Any other copy is started with
+    // egsStartParticle() when its turn comes, which sets them again.
     if (new_reg >= 0) {
         the_useful->medium = new_med+1;
         startNewParticle();
@@ -2311,9 +2314,16 @@ int EB_Application::ausgab(int iarg) {
 
 void EB_Application::doPhotonSplitting(int iarg) {
 
-    // a fat particle has the weight that its history was started with
-    const EGS_Float fat_wt = historyWeight();
-    const bool is_phat = fabs(top_p.wt - fat_wt) < EB_EPSILON*fat_wt;
+    // A fat particle has the weight that its history was started with. Not
+    // split are the fluorescent photons of recycled copies when the source
+    // weights differ, since a copy has the weight of its own source, and those
+    // of phase space particles with a weight other than 1. Their scores are
+    // right, with a larger uncertainty.
+    bool is_phat = false;
+    if (iarg == FluorescentEvent) {
+        const EGS_Float fat_wt = historyWeight();
+        is_phat = fabs(top_p.wt - fat_wt) < EB_EPSILON*fat_wt;
+    }
 
     if (do_bcse) {
 

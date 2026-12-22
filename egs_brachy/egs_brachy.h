@@ -127,7 +127,7 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool is_phsp_source;
 
     vector<EGS_Float> source_weights;
-    EGS_Float mean_source_weight; ///< mean of source_weights
+    EGS_Float mean_source_weight; ///< mean of source_weights over the source locations
     vector<EGS_Float> source_weights_input; ///< the source weights as given in the input; empty if there are none
     EB_RunSpectrum run_spectrum;  ///< the spectrum of the simulation source, as found in the input
 
