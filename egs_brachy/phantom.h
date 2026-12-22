@@ -228,6 +228,7 @@ public:
      * was run, also when no source is inside the phantom, and the fraction of
      * a region that must be left to score dose in it. */
     void setSourceVolume(int ir, int source, double volume);
+    double getVolumeOfSources(int ir); ///< sum of the volumes recorded for a region
     void sourceVolumesKnown(double min_fraction) {
         source_volumes_known = true;
         min_volume_fraction = min_fraction;

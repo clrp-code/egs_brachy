@@ -400,6 +400,10 @@ public:
     virtual void presentOnly(int source) = 0; ///< only the source at this location
     virtual void presentNone() = 0;           ///< no source
     virtual void presentAll() = 0;            ///< the sources at all locations
+
+    /*! the source location that a region of the simulation geometry belongs
+     * to, -1 if it is not a region of the geometry inscribed there */
+    virtual int locationOf(int global_reg) = 0;
 };
 
 
@@ -430,6 +434,7 @@ class VolumeCorrector {
     double correctPhantomVolumesForSources();
     double correctGeneralVolumes();
     double correctGeneralVolumesVoxelRays();
+    double correctGeneralVolumesSuperposition();
     bool phantomsAreXYZ();
     void applyVolumeCorrections(Options *options, HitCounterT hit_counter, const HitCounterT &sq_counter, bool add_to_existing=false);
     map<string, int> loadFileVolumeCorrections();
@@ -517,11 +522,6 @@ public:
         }
 
         clock_t start_time = clock();
-        if (source_switch && sources_corrected) {
-            // what the sources take up is known by source location: find what
-            // the other objects take up, also where a source can be
-            source_switch->presentNone();
-        }
         if (gen_opts->voxel_rays) {
             if (!phantomsAreXYZ()) {
                 results.success = -1;
@@ -536,7 +536,8 @@ public:
             results.other_volume = correctGeneralVolumesVoxelRays();
             results.npoints = gen_opts->npoints;
         } else {
-            results.other_volume = correctGeneralVolumes();
+            results.other_volume = source_switch && sources_corrected ?
+                                   correctGeneralVolumesSuperposition() : correctGeneralVolumes();
         }
         clock_t end_time = clock();
 

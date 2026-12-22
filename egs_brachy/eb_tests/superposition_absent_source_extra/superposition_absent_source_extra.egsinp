@@ -1,7 +1,7 @@
 # Superposition with a voxel (1) that holds a permanent insert and one of the
 # two source positions.
 :start run control:
-    ncase = 10000
+    ncase = 200000
 :stop run control:
 
 :start media definition:

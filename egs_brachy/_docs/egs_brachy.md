@@ -1572,15 +1572,20 @@ part taken up by other objects (found by the `extra volume correction`), less
 the part that the present source takes from the phantom (found by the `source
 volume correction`). A source inside another object, such as an HDR source in
 the lumen of a needle, takes nothing from the phantom: include both corrections
-for such a geometry. The volumes that egs\_brachy prints, and writes to volume
+for such a geometry. An object that is inscribed in the source envelope
+together with the source, such as a sleeve, is only there while its source is;
+the `extra volume correction` must reach it at every source location, unless it
+is listed in `source geometries` and enclosed by the shape of the `source volume
+correction`. The volumes that egs\_brachy prints, and writes to volume
 correction files, have the volume of every source taken off.
 
 Volumes read from a file are taken to be volumes of that kind. If the source
 volume correction is run as well, the volume of the absent sources is added to
 them for each history. With a file alone, egs\_brachy does not know how much of
-a voxel the present source takes up; the doses of voxels that hold parts of
-several sources are then not exact, so run the source volume correction as well
-for these. A volume given in a `phantom region volumes` block is used as given
+a voxel the present source takes up, and uses the full volume of a voxel while
+an absent source is listed for it. The doses of voxels that hold parts of
+several sources, or of a source and another object, are then not exact: run the
+source volume correction as well. A volume given in a `phantom region volumes` block is used as given
 in every history.
 
 \subsubsection rngvc Random Number Generator for volume corrections
