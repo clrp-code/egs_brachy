@@ -398,7 +398,9 @@ int GeomInfo::defineGeometry(const InputItem &item, const string &glib) {
             if (transforms) {
                 ncopies = 0;
                 for (size_t i=0; i < transforms->items.size(); i++) {
-                    if (transforms->items[i].block && transforms->items[i].nkey == "TRANSFORMATION") {
+                    // egs++ also makes a copy for an empty transformation
+                    // block, which its printout shows as an input without a value
+                    if (transforms->items[i].nkey == "TRANSFORMATION") {
                         ncopies++;
                     }
                 }
