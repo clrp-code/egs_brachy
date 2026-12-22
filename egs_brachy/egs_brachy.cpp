@@ -618,6 +618,30 @@ overlap_found:
     return 0;
 }
 
+namespace {
+
+/* the sources of the source envelope of a superposition run */
+class EnvelopeSources : public ebvolcor::SourceSwitch {
+    EGS_ASwitchedEnvelope *envelope;
+    int nsources;
+public:
+    EnvelopeSources(EGS_ASwitchedEnvelope *env, int nsrc) : envelope(env), nsources(nsrc) {}
+    void presentOnly(int source) {
+        envelope->setActiveByIndex(source);
+    }
+    void presentNone() {
+        envelope->setActiveGeometries(vector<EGS_BaseGeometry *>());
+    }
+    void presentAll() {
+        presentNone();
+        for (int i=0; i < nsources; i++) {
+            envelope->activateByIndex(i);
+        }
+    }
+};
+
+}
+
 int EB_Application::correctVolumes() {
 
 
@@ -628,16 +652,20 @@ int EB_Application::correctVolumes() {
         return 1;
     }
 
-    if (run_mode == RM_SUPERPOSITION) {
-        for (int i=0; i < nsources; i++) {
-            superpos_geom->activateByIndex(i);
-        }
+    EnvelopeSources envelope_sources(superpos_geom, nsources);
+    bool superposition = run_mode == RM_SUPERPOSITION;
+    if (superposition) {
+        envelope_sources.presentAll();
     }
-    ebvolcor::VolumeCorrector vc(vol_cor_inp, phantom_geoms, geometry, &ginfo, source_transforms);
+    ebvolcor::VolumeCorrector vc(vol_cor_inp, phantom_geoms, geometry, &ginfo, source_transforms,
+                                 superposition ? &envelope_sources : 0);
 
     source_vc_results = vc.runSourceCorrection(timing_blocks);
 
     gen_vc_results = vc.runGeneralCorrection(timing_blocks);
+    if (superposition) {
+        envelope_sources.presentAll();
+    }
 
     file_vc_results = vc.runFileCorrection(timing_blocks);
 

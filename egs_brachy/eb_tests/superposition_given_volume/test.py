@@ -1,9 +1,8 @@
 """
 
 Superposition with two seeds in one voxel, a source volume correction and a
-volume for that voxel given in a `phantom region volumes` block. A volume
-given in the input (in such a block or in a volume correction file) is used
-as given in every history. egs_brachy added the volume of the seed that is
+volume for that voxel given in a `phantom region volumes` block. Such a volume
+is used as given in every history. egs_brachy added the volume of the seed that is
 away to it, and scored the dose 2.609E-13 instead of 2.796E-13.
 
 """

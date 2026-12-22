@@ -390,6 +390,19 @@ struct FileResults {
 };
 
 
+/*! \brief The sources of a superposition run, in which one source is present
+ * at a time. The volume corrections use it to choose which are present while
+ * they sample. (The header of the switched envelope can only be included in
+ * egs_brachy.h, so egs_brachy implements this.) */
+class SourceSwitch {
+public:
+    virtual ~SourceSwitch() {}
+    virtual void presentOnly(int source) = 0; ///< only the source at this location
+    virtual void presentNone() = 0;           ///< no source
+    virtual void presentAll() = 0;            ///< the sources at all locations
+};
+
+
 /*! \brief An object for controlling the volume correction routine.
  *
  * See EB_Application::correctVolumes for usage.
@@ -409,6 +422,7 @@ class VolumeCorrector {
     EGS_AffineTransform *base_transform;
     EGS_AffineTransform *base_transform_inv;
 
+    SourceSwitch *source_switch; ///< the sources of a superposition run, otherwise 0
     bool sources_corrected; ///< has the source volume correction been applied?
 
     void setupOptions();
@@ -423,13 +437,15 @@ class VolumeCorrector {
 public:
     VolumeCorrector(EGS_Input *volcor_input,
                     vector<EB_Phantom *> phantoms, EGS_BaseGeometry *base_geom,
-                    GeomInfo *geom_info, vector<EGS_AffineTransform *> transforms = vector<EGS_AffineTransform *>()):
+                    GeomInfo *geom_info, vector<EGS_AffineTransform *> transforms = vector<EGS_AffineTransform *>(),
+                    SourceSwitch *superposition_sources = 0):
         input(volcor_input),
         phantoms(phantoms),
         base_geom(base_geom),
         ginfo(geom_info),
 
         transforms(transforms),
+        source_switch(superposition_sources),
         sources_corrected(false) {
 
         setupOptions();
@@ -501,6 +517,11 @@ public:
         }
 
         clock_t start_time = clock();
+        if (source_switch && sources_corrected) {
+            // what the sources take up is known by source location: find what
+            // the other objects take up, also where a source can be
+            source_switch->presentNone();
+        }
         if (gen_opts->voxel_rays) {
             if (!phantomsAreXYZ()) {
                 results.success = -1;

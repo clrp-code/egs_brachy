@@ -122,6 +122,7 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
     }
     needs_user_geoms = needsUserVolumes(geom->getType());
     source_volumes_known = false;
+    min_volume_fraction = 0;
     can_write_3ddose = canWrite3ddose(geom->getType());
 
     publisher->subscribe(this, NEW_HISTORY);
@@ -209,11 +210,23 @@ vector<int> EB_Phantom::getRegionsWithCorrections() {
 void EB_Phantom::setCorrectedVolume(int ir, double corrected_vol, double unc) {
     corrected_volumes[ir] = corrected_vol;
     volume_uncertainty[ir] = unc;
+    volumes_left.erase(ir);
 }
 
 void EB_Phantom::setGivenVolume(int ir, double volume, double unc) {
     setCorrectedVolume(ir, volume, unc);
     source_volumes.erase(ir);
+}
+
+void EB_Phantom::setVolumeLeft(int ir, double volume) {
+    if (volume != getCorrectedVolume(ir)) {
+        volumes_left[ir] = volume;
+    }
+}
+
+double EB_Phantom::getVolumeLeft(int ir) {
+    std::map<int, double>::const_iterator left = volumes_left.find(ir);
+    return left == volumes_left.end() ? getCorrectedVolume(ir) : left->second;
 }
 
 /* turn on interaction scoring */
@@ -341,12 +354,9 @@ EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool i
         // no source is in the region
         return corrected;
     }
-    EGS_Float active = 0, others = 0;
+    EGS_Float others = 0;
     for (size_t i = 0; i < sv->second.size(); i++) {
-        if (sv->second[i].first == active_source) {
-            active += sv->second[i].second;
-        }
-        else {
+        if (sv->second[i].first != active_source) {
             others += sv->second[i].second;
         }
     }
@@ -354,15 +364,10 @@ EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool i
         // only the active source is in the region
         return corrected;
     }
-    if (active > 0 && corrected > 0) {
-        // the active source shares the region with sources at other
-        // locations: only its own volume is taken off
-        return corrected + others;
-    }
-    // Only sources at other locations are in the region, or the region has
-    // no corrected volume to start from (a covered region, or the zero dose
-    // mode).
-    return getUncorrectedVolume(ireg);
+    // only the volume of the active source is taken off
+    EGS_Float nominal = getUncorrectedVolume(ireg);
+    EGS_Float volume = min((EGS_Float)getVolumeLeft(ireg) + others, nominal);
+    return volume > min_volume_fraction*nominal ? volume : 0;
 }
 
 EGS_Float EB_Phantom::getSuperpositionMass(int ireg, int active_source, bool inactive_candidate) {
