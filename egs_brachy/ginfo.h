@@ -278,6 +278,12 @@ public:
      * "phantom". */
     void checkNumbered(const string &name, const string &use, bool once = false);
 
+    /*! \brief Check the geometries of `source geometries`. Those without
+     * regions of their own (a part of a source, or a geometry that is not
+     * placed) give a warning; one whose regions cannot be numbered stops the
+     * run. */
+    void checkSources();
+
     /* \brief the geometry that reports the volumes of the regions of the
      * named geometry: the geometry itself or, for a transformed copy
      * (egs_gtransformed), the geometry it is a copy of, which has the same
