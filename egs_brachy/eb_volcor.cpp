@@ -1136,7 +1136,7 @@ map<string, int> VolumeCorrector::loadFileVolumeCorrections() {
 
             for (size_t rv=0; rv < volumes.size(); rv++) {
                 RegVolume reg_vol = volumes[rv];
-                phantoms[phant_idx]->setCorrectedVolume(reg_vol.ir, reg_vol.vol, reg_vol.unc);
+                phantoms[phant_idx]->setGivenVolume(reg_vol.ir, reg_vol.vol, reg_vol.unc);
             }
         }
 

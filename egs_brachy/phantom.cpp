@@ -211,6 +211,11 @@ void EB_Phantom::setCorrectedVolume(int ir, double corrected_vol, double unc) {
     volume_uncertainty[ir] = unc;
 }
 
+void EB_Phantom::setGivenVolume(int ir, double volume, double unc) {
+    setCorrectedVolume(ir, volume, unc);
+    source_volumes.erase(ir);
+}
+
 /* turn on interaction scoring */
 void EB_Phantom::enableTLenScoring() {
     if (!tlen_score) {
