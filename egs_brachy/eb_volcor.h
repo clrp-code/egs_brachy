@@ -172,6 +172,10 @@ class Options {
     EGS_BaseShape *bounds;
     bool sobolAllowed;
 
+    // A box, cylinder (axis along z) or sphere before its transformation: the
+    // half size along x, y and z, and the centre. No sizes for other shapes.
+    vector<EGS_Float> half_size;
+    EGS_Vector centre;
 
     EGS_RandomGenerator *rng;
     bool rng_is_sobol;
@@ -275,6 +279,20 @@ public:
     const EGS_AffineTransform *getBoundsTransform() {
         return bounds->getTransform();
     }
+
+    /*! \brief points just outside the bounding shape
+     *
+     * The points are spread over the whole surface of the shape, \a distance
+     * away from it, with \a n points along each side of a box. The directions
+     * point away from the shape. There are no points for a shape that is not
+     * a box, a cylinder or a sphere. */
+    void surroundBounds(int n, EGS_Float distance, vector<EGS_Vector> &points, vector<EGS_Vector> &directions);
+
+    /*! \brief how far a point is outside a box, cylinder or sphere
+     *
+     * This is the length to add to the half size (or the radius) of the shape
+     * for it to hold the point. It is not positive for a point inside. */
+    EGS_Float distanceOutside(EGS_Vector point);
 };
 
 
@@ -468,6 +486,8 @@ class VolumeCorrector {
     void setupOptions();
 
     double correctPhantomVolumesForSources();
+    EGS_Float distanceOutsideShapes(const EGS_Vector &point);
+    void checkSourcesInShape();
     double correctGeneralVolumes();
     double correctGeneralVolumesVoxelRays();
     double correctGeneralVolumesSuperposition();

@@ -198,6 +198,12 @@ public:
         return ir >= 0 && ir < nreg_total && global_ir_to_source[ir] >= 0;
     }
 
+    /*! \brief the name in `source geometries` of the source geometry that
+     * holds this region, empty if the region is not in a source */
+    string sourceName(int ir) {
+        return isSource(ir) ? source_names[global_ir_to_source[ir]] : "";
+    }
+
     /* \brief print information about geometries and their region number*/
     void printInfo();
 

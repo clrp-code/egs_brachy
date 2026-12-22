@@ -44,6 +44,7 @@
 
 #include <eb_volcor.h>
 #include <algorithm>
+#include <cstdio>
 #include <iostream>
 #include <set>
 #include <fstream>
@@ -217,6 +218,27 @@ int Options::setBoundsShape() {
         }
     }
 
+    // the size of the shape, to check that it holds the sources
+    EGS_Float radius, height;
+    vector<EGS_Float> phi_range;
+    if (is_box) {
+        half_size.push_back(0.5*box_ax);
+        half_size.push_back(0.5*box_ay);
+        half_size.push_back(0.5*box_az);
+    } else if (shape_type == "cylinder" && shape_inp->getInput("phi range", phi_range)) {
+        shape_inp->getInput("radius", radius);
+        shape_inp->getInput("height", height);
+        half_size.assign(2, radius);
+        half_size.push_back(0.5*height);
+    } else if (shape_type == "sphere") {
+        shape_inp->getInput("radius", radius);
+        half_size.assign(3, radius);
+        vector<EGS_Float> midpoint;
+        if (!shape_inp->getInput("midpoint", midpoint) && midpoint.size() == 3) {
+            centre = EGS_Vector(midpoint[0], midpoint[1], midpoint[2]);
+        }
+    }
+
     delete shape_inp;
     return 0;
 
@@ -347,6 +369,79 @@ void Options::setCoveredThreshold() {
 
 EGS_Vector Options::getRandomPoint() {
     return bounds->getRandomPoint(rng);
+}
+
+void Options::surroundBounds(int n, EGS_Float distance, vector<EGS_Vector> &points, vector<EGS_Vector> &directions) {
+
+    points.clear();
+    directions.clear();
+    if (half_size.empty()) {
+        return;
+    }
+
+    string type = bounds->getObjectType();
+    if (type != "sphere") {
+        // the faces of the box, or the ends of the cylinder
+        for (int a = type == "box" ? 0 : 2; a < 3; a++) {
+            int b = (a + 1) % 3;
+            int c = (a + 2) % 3;
+            for (int i = 0; i < 2*n*n; i++) {
+                EGS_Float fb = (2*(i % n) + 1.)/n - 1;
+                EGS_Float fc = (2*(i/n % n) + 1.)/n - 1;
+                if (type == "cylinder" && fb*fb + fc*fc > 1) {
+                    continue;
+                }
+                EGS_Float side = i < n*n ? -1 : 1;
+                EGS_Float x[3], u[3] = {0, 0, 0};
+                x[a] = side*(half_size[a] + distance);
+                x[b] = fb*half_size[b];
+                x[c] = fc*half_size[c];
+                u[a] = side;
+                points.push_back(EGS_Vector(x[0], x[1], x[2]));
+                directions.push_back(EGS_Vector(u[0], u[1], u[2]));
+            }
+        }
+    }
+    if (type != "box") {
+        // the side of the cylinder, or the sphere
+        for (int i = 0; i < 4*n*n; i++) {
+            EGS_Float phi = 2*M_PI*(i % (4*n) + 0.5)/(4*n);
+            EGS_Float fz = (2*(i/(4*n)) + 1.)/n - 1;
+            EGS_Vector u(cos(phi), sin(phi), 0);
+            EGS_Vector x;
+            if (type == "cylinder") {
+                x = u*(half_size[0] + distance) + EGS_Vector(0, 0, fz*half_size[2]);
+            } else {
+                u = u*sqrt(1 - fz*fz) + EGS_Vector(0, 0, fz);
+                x = centre + u*(half_size[0] + distance);
+            }
+            points.push_back(x);
+            directions.push_back(u);
+        }
+    }
+
+    const EGS_AffineTransform *placement = bounds->getTransform();
+    if (placement) {
+        for (size_t i = 0; i < points.size(); i++) {
+            placement->transform(points[i]);
+            placement->rotate(directions[i]);
+        }
+    }
+}
+
+EGS_Float Options::distanceOutside(EGS_Vector point) {
+    if (bounds->getTransform()) {
+        bounds->getTransform()->inverseTransform(point);
+    }
+    string type = bounds->getObjectType();
+    if (type == "sphere") {
+        return (point - centre).length() - half_size[0];
+    }
+    EGS_Float along_z = fabs(point.z) - half_size[2];
+    if (type == "cylinder") {
+        return max(sqrt(point.x*point.x + point.y*point.y) - half_size[0], along_z);
+    }
+    return max(max(fabs(point.x) - half_size[0], fabs(point.y) - half_size[1]), along_z);
 }
 
 void VolumeCorrector::setupOptions() {
@@ -1101,6 +1196,93 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
 }
 
 
+// How far a point is outside the shape of the source volume correction, placed
+// at the source locations: the smallest distance for any of them. In a
+// superposition run only the source at the first location is present.
+EGS_Float VolumeCorrector::distanceOutsideShapes(const EGS_Vector &point) {
+    EGS_Float nearest = 0;
+    size_t nshapes = source_switch ? 1 : transforms.size();
+    for (size_t i = 0; i < nshapes; i++) {
+        EGS_Vector x(point);
+        transforms[i]->inverseTransform(x);
+        EGS_Float distance = source_opts->distanceOutside(x);
+        if (i == 0 || distance < nearest) {
+            nearest = distance;
+        }
+        if (nearest <= 0) {
+            break;
+        }
+    }
+    return nearest;
+}
+
+// The source volume correction only samples points in its shape, so it leaves
+// out any part of the source geometries outside of it. Warn if there is one:
+// look at points all around the shape at the first source location, and follow
+// rays from there away from the shape, for parts that do not touch it.
+void VolumeCorrector::checkSourcesInShape() {
+
+    const int points_per_side = 64;
+    const int points_per_ray = 7; // not a divisor of points_per_side, to spread the rays
+    const int max_zero_steps = 100;
+    const EGS_Float tolerance = 1E-5; // cm
+
+    vector<EGS_Vector> points, directions;
+    source_opts->surroundBounds(points_per_side, tolerance, points, directions);
+
+    if (source_switch) {
+        source_switch->presentOnly(0);
+    }
+
+    map<string, EGS_Float> outside; // distances, by source geometry
+    for (size_t i = 0; i < points.size(); i++) {
+
+        EGS_Vector x(points[i]), u(directions[i]);
+        base_transform->transform(x);
+        base_transform->rotate(u);
+
+        int ireg = base_geom->isWhere(x);
+        if (i % points_per_ray != 0 && !ginfo->isSource(ireg)) {
+            continue;
+        }
+        int zero_steps = 0; // a ray that is stuck is given up
+        while (ireg >= 0 && zero_steps < max_zero_steps) {
+            EGS_Float t = veryFar;
+            int inew = base_geom->howfar(ireg, x, u, t);
+            zero_steps = t < 1E-10 ? zero_steps + 1 : 0;
+            EGS_Vector end = t < veryFar ? x + u*t : x;
+            if (ginfo->isSource(ireg)) {
+                EGS_Float distance = max(distanceOutsideShapes(x), distanceOutsideShapes(end));
+                if (distance > 0.5*tolerance) {
+                    EGS_Float &farthest = outside[ginfo->sourceName(ireg)];
+                    farthest = max(farthest, distance);
+                }
+            }
+            if (t >= veryFar) {
+                break;
+            }
+            x = end;
+            ireg = inew;
+        }
+    }
+
+    if (outside.empty()) {
+        return;
+    }
+    string parts;
+    for (map<string, EGS_Float>::const_iterator part = outside.begin(); part != outside.end(); ++part) {
+        char distance[32];
+        snprintf(distance, sizeof(distance), "%.2G", part->second);
+        parts += "    '" + part->first + "', up to " + distance + " cm outside\n";
+    }
+    egsWarning("\nVolumeCorrector: the shape of the source volume correction does not hold all of the\n"
+               "source geometries:\n%s"
+               "The source volume correction leaves out what is outside its shape. The voxels that\n"
+               "hold these parts keep too large a volume, and their dose is too low. Use a shape\n"
+               "that holds everything listed in 'source geometries'.\n\n", parts.c_str());
+}
+
+
 // source specific MC volume calculation
 //
 // Works by generating random points within the sources boundary shape and
@@ -1145,6 +1327,8 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
     // change between the two steps below
     const EGS_I64 group_size = 100000;
     vector<EGS_Vector> in_source;
+
+    checkSourcesInShape();
 
     for (EGS_I64 done=0; done < source_opts->npoints; done += group_size) {
 

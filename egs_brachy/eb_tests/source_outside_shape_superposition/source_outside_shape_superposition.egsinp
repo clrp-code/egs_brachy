@@ -1,0 +1,157 @@
+:start run control:
+    ncase = 100
+:stop run control:
+
+:start run mode:
+    run mode = superposition
+:stop run mode:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.012
+    AP = 0.001
+    UP = 1.5
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-slabs = -1 0.1 20
+        y-slabs = -1 0.1 20
+        z-slabs = -1 0.1 20
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = seed
+        library = egs_rz
+        radii = 0.04
+        z-planes = -0.2 0.2
+        :start media input:
+            media = PMMA
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = gap
+        library = egs_rz
+        radii = 0.06
+        z-planes = -0.21 0.21
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = sleeve
+        library = egs_rz
+        radii = 0.07
+        z-planes = -0.21 0.21
+        :start media input:
+            media = PMMA
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = seed_in_gap
+        library = egs_genvelope
+        base geometry = gap
+        inscribed geometries = seed
+    :stop geometry:
+
+    :start geometry:
+        name = model
+        library = egs_genvelope
+        base geometry = sleeve
+        inscribed geometries = seed_in_gap
+    :stop geometry:
+
+
+    :start geometry:
+        name = implant
+        library = egs_autoenvelope
+        type = EGS_ASwitchedEnvelope
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = model
+            :start transformations:
+                :start transformation:
+                    translation = 0 0 0
+                :stop transformation:
+                :start transformation:
+                    translation = 0 0.1 0
+                :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                action = discover
+                density of random points (cm^-3) = 1E6
+                :start shape:
+                    type = cylinder
+                    radius = 0.071
+                    height = 0.43
+                :stop shape:
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = model
+    phantom geometries = phantom
+    source envelope geometry = implant
+    simulation geometry = implant
+
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E6
+        :start shape:
+            type = cylinder
+            radius = 0.0401
+            height = 0.4002
+        :stop shape:
+    :stop source volume correction:
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+        name = photons
+        library = egs_isotropic_source
+        charge = 0
+        :start shape:
+            type = cylinder
+            radius = 0.03
+            height = 0.3
+        :stop shape:
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.03
+        :stop spectrum:
+    :stop source:
+
+    :start transformations:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+        :start transformation:
+            translation = 0 0.1 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = photons
+
+:stop source definition:
+
+:start scoring options:
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
