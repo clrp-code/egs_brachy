@@ -4,9 +4,10 @@ A phantom that is a transformed copy (egs_gtransformed) of an XYZ geometry.
 A transformed geometry does not report the volumes of its regions: egs++
 answers 1 cm3 for any region, so the doses of the 16 cm3 voxels of this
 phantom were 16 times too high (1.916E-13 instead of 1.197E-14 Gy/history in
-voxel 0), without a message. The volume corrections also test points against
-the voxels as they are before the transformation. egs_brachy must stop before
-the simulation and name the phantom.
+voxel 0). The only message was a warning that the voxel bounds are not
+reported; nothing said that the doses were affected. The volume corrections
+also test points against the voxels as they are before the transformation.
+egs_brachy must stop before the simulation and name the phantom.
 
 """
 
