@@ -38,7 +38,8 @@ def compare_results(egslst, inp_name):
     actual = {
         'finished': "Finished simulation" in egslst,
         'reason_given': "the phantom geometry 'copy' is a transformed\ncopy (egs_gtransformed) of an XYZ geometry" in egslst
-                        and "'phantom' in 'phantom geometries' scores the dose in the copy." in egslst,
+                        and "'phantom' in 'phantom geometries' scores the dose in the copy." in egslst
+                        and "define one XYZ geometry for each" in egslst,
     }
 
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), EGSINP)) as f:

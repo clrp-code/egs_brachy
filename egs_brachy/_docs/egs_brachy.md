@@ -233,7 +233,13 @@ To score dose in a shifted or rotated grid, use the copy in the simulation geome
     simulation geometry = rotated
 \endverbatim
 
-The same holds for a phantom that is part of a transformed geometry. The volume corrections take the transformation into account. The bounds in the dose files and in the output are those of the phantom before the transformation. The shapes of the volume corrections, the sources and the phase space files are in the coordinates of the simulation geometry, after it.
+The same holds for a phantom that is part of a transformed geometry. The volume corrections take the transformation into account. The bounds in the dose files and in the output are those of the phantom before the transformation.
+
+What has to follow the transformation:
+
+- The locations of the sources, with a `source coordinate transform` block (see \ref srccoord), and the phase space files are in the coordinates of the simulation geometry.
+- The shape of the extra volume correction is also in the coordinates of the simulation geometry. A `sphere` is moved with its `midpoint`, a `box` or a `cylinder` with a `transformation` block.
+- The shape of the source volume correction stays as it is. It holds a source at the origin, and egs_brachy moves it to the locations of the sources.
 
 A phantom should be at one position in the simulation geometry, because
 egs_brachy has one volume and one dose for each of its voxels. egs_brachy stops
@@ -1968,7 +1974,7 @@ file can still be understood without its egslst file:
 | Object | Content |
 |--------|---------|
 | `dose` | the dose file and type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, `"unit": "Gy"` if the doses are absolute (see \ref absdose), the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
-| `phantom` | the name, type, voxels, extent, and the density of each medium |
+| `phantom` | the name, type, voxels, extent, and the density of each medium. For a phantom that is part of a transformed geometry, also its position in the simulation geometry: a point of the phantom is multiplied by the rotation matrix, then shifted by the translation |
 | `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, geometry errors, stuck particles and energy balance, and the terms of the conversion to absolute dose if there is one |
 | `transport parameters` | the values in use, including defaults. Energies are in MeV, and Ecut includes the electron rest energy |
 | `variance reduction` | the techniques in use and their settings |

@@ -490,9 +490,10 @@ void VolumeCorrector::setupOptions() {
         delete file_cor_inp;
     }
 
-    // the corrections look for the region of a phantom that a point is in
+    // The corrections look for the region of a phantom that a point is in.
+    // They do not change volumes that are given in the input.
     for (size_t p=0; p < phantoms.size(); p++) {
-        if (!phantoms[p]->hasOnePosition() &&
+        if (!phantoms[p]->hasOnePosition() && !phantoms[p]->needs_user_geoms &&
                 (source_opts->mode != NO_CORRECTION || gen_opts->mode != NO_CORRECTION)) {
             egsFatal("\nVolumeCorrector: the phantom '%s' is placed at more than one position in\n"
                      "the simulation geometry. The source and extra volume corrections need a phantom\n"
@@ -1427,6 +1428,13 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
     }
     if (source_switch) {
         source_switch->presentAll();
+    }
+
+    if (n_in_source == 0) {
+        egsWarning("\nVolumeCorrector: no random point of the source volume correction is in a source\n"
+                   "geometry, so the volumes of the sources are not taken off those of the voxels.\n"
+                   "The shape holds a source at the origin: the source transformations are applied to\n"
+                   "it, and it does not follow a transformation of the geometry.\n\n");
     }
 
     applyVolumeCorrections(source_opts, hit_counter, sq_counter);

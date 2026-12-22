@@ -740,6 +740,20 @@ EB_JSONObject EB_Phantom::phantomMetadata() {
         phantom.add(directions[d].first + " range / cm", range);
     }
 
+    // the ranges are those before the transformation of the geometry that holds the phantom
+    if (!has_one_position) {
+        phantom.add("at more than one position", true);
+    } else if (to_simulation.hasTranslation() || to_simulation.hasRotation()) {
+        const EGS_Vector &t = to_simulation.getTranslation();
+        const EGS_RotationMatrix &r = to_simulation.getRotation();
+        EB_JSONObject position;
+        position.add("rotation matrix by rows", vector<EGS_Float> {
+            r.xx(), r.xy(), r.xz(), r.yx(), r.yy(), r.yz(), r.zx(), r.zy(), r.zz()
+        });
+        position.add("translation / cm", vector<EGS_Float> {t.x, t.y, t.z});
+        phantom.add("position in the simulation geometry", position);
+    }
+
     // number of voxels and lowest and highest density of each medium
     map<int, int> n_voxels;
     map<int, pair<EGS_Float, EGS_Float> > densities;

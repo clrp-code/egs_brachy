@@ -923,7 +923,9 @@ int EB_Application::createPhantoms() {
                 "copy (egs_gtransformed) of an XYZ geometry, which does not give the volumes\n"
                 "of its voxels. Use the geometry that it is a copy of as the phantom instead:\n"
                 "'%s' in 'phantom geometries' scores the dose in the copy. The\n"
-                "positions in its dose files are those before the transformation.\n",
+                "positions in its dose files are those before the transformation.\n"
+                "With several copies, define one XYZ geometry for each: the doses of all the\n"
+                "copies of one geometry are added up.\n",
                 name.c_str(), ginfo.volumeGeometry(phant_geom)->getName().c_str()
             );
         }
@@ -947,6 +949,12 @@ int EB_Application::createPhantoms() {
         EGS_AffineTransform to_sim;
         bool one_position = ginfo.positionOf(phant_geom, to_sim);
         phantom->setPosition(to_sim, one_position);
+        if (!one_position) {
+            egsWarning("\nThe phantom '%s' is at more than one position in the simulation geometry.\n"
+                       "All the positions score in the same regions, so its doses are the sums over the\n"
+                       "positions. For the dose at each position, define one geometry for each, with a\n"
+                       "name of its own.\n", name.c_str());
+        }
         phantom_geoms.push_back(phantom);
 
     }

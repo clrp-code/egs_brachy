@@ -7,16 +7,23 @@ corrections looked for the voxel in the coordinates of the simulation geometry
 instead of those of the phantom, so the volume was taken off another voxel or
 off none. The volumes must be those of the geometry, and the volumes and doses
 those of the same input without the transformation, for the random points and
-the voxel rays, in a superposition run, and when an auto envelope with a
-transformation holds the phantom. A phantom at two positions must stop.
+the voxel rays, in a superposition run, when an auto envelope with a
+transformation holds the phantom, and with one transformation in another.
+
+A phantom at two positions must stop, unless there is no volume correction or
+its volumes are given. A warning says that the doses are added up. There must
+also be a warning when the shape of the source volume correction, which holds a
+source at the origin, was moved with the geometry and misses the sources. The
+metadata of the dose file must have the position of the phantom.
 
 """
 
+import json
 import math
 import os
 import re
 
-from eb_tests.utils import doses_of_changed_input, stops_with
+from eb_tests.utils import doses_of_changed_input, runs_with, stops_with
 
 EGSINP = "volume_correction_moved_phantom.egsinp"
 
@@ -31,6 +38,23 @@ MOVED = """        name = moved
 %s        :stop transformation:
     :stop geometry:
 """ % TRANSFORMATION
+
+# in place of MOVED: the same transformation, first the rotation and then the translation
+NESTED = """        name = rotated
+        library = egs_gtransformed
+        my geometry = loaded_with_ball
+        :start transformation:
+%s        :stop transformation:
+    :stop geometry:
+
+    :start geometry:
+        name = moved
+        library = egs_gtransformed
+        my geometry = rotated
+        :start transformation:
+%s        :stop transformation:
+    :stop geometry:
+""" % tuple(reversed(TRANSFORMATION.splitlines(True)))
 
 # in place of MOVED: the phantom is inscribed in a water box
 INSCRIBED = """        name = water
@@ -85,6 +109,43 @@ SECOND = """
     :stop geometry:
 """
 
+# a phantom at two positions whose volume must be given, beside the first one
+CELLS = "".join("""
+    :start geometry:
+        name = cell_%d
+        library = egs_gtransformed
+        my geometry = cell
+        :start transformation:
+            translation = %d 0 0
+        :stop transformation:
+    :stop geometry:
+""" % position for position in ((1, 20), (2, 25)))
+
+BOTH_AND_CELLS = """
+    :start geometry:
+        name = cell
+        library = egs_box
+        box size = 1
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+""" + CELLS + """
+    :start geometry:
+        name = both
+        library = egs_gunion
+        geometries = moved cell_1 cell_2
+    :stop geometry:
+"""
+
+CELL_VOLUME = """    :start phantom region volumes:
+        phantom name = cell
+        region numbers = 0
+        region volumes = 2
+    :stop phantom region volumes:
+:stop volume correction:
+"""
+
 # each variation of the input
 VARIATIONS = {
     "random points": [],
@@ -93,6 +154,7 @@ VARIATIONS = {
     "superposition": [("run mode = normal", "run mode = superposition"),
                       ("type = EGS_AEnvelope", "type = EGS_ASwitchedEnvelope")],
     "inscribed": [(MOVED, INSCRIBED)],
+    "nested": [(MOVED, NESTED)],
 }
 
 X = (-1, -0.25, 0.25, 1)
@@ -149,17 +211,35 @@ def compare_results(egslst, inp_name):
         _, text_still, doses_still = doses_of_changed_input(inp, inp_name + "_still", changes + still)
 
         volumes = volumes_in(text)
-        if variation != "superposition":
-            actual[variation + ", expected volumes"] = same_volumes(volumes, expected_volumes())
+        actual[variation + ", expected volumes"] = same_volumes(volumes, expected_volumes())
         actual[variation + ", same volumes"] = same_volumes(volumes, volumes_in(text_still))
         actual[variation + ", same doses"] = bool(doses and doses_still) and same_doses(doses, doses_still)
         if not all(ok for name, ok in actual.items() if name.startswith(variation)):
             print("%s:\nvolumes   %s\nunmoved   %s\nexpected  %s" % (variation, volumes, volumes_in(text_still),
                                                                      ["%.4f" % v for v in expected_volumes()]))
 
+    name = inp_name + "_changed"
+    both = [("simulation geometry = moved", "simulation geometry = both")]
+    summed = "The phantom '%s' is at more than one position in the simulation geometry.\n"
     actual["two positions, stops"] = stops_with(
-        inp, inp_name + "_both", [(MOVED, MOVED + SECOND), ("simulation geometry = moved", "simulation geometry = both")],
+        inp, name, both + [(MOVED, MOVED + SECOND)],
         "the phantom 'phantom' is placed at more than one position in\nthe simulation geometry.")
+    actual["two positions, no correction"] = runs_with(
+        inp, name, both + [(MOVED, MOVED + SECOND), ("correction type = correct", "correction type = none")],
+        summed % "phantom")
+    actual["two positions, given volume"] = runs_with(
+        inp, name, both + [(MOVED, MOVED + BOTH_AND_CELLS), (":stop volume correction:\n", CELL_VOLUME),
+                           ("phantom geometries = phantom", "phantom geometries = phantom cell")],
+        summed % "cell")
+    actual["source shape moved, warning"] = runs_with(
+        inp, name, [("            type = sphere\n            radius = 0.105\n",
+                     "            type = sphere\n            midpoint = 1 2 -3\n            radius = 0.105\n")],
+        "no random point of the source volume correction is in a source")
+
+    with open(inp_name + ".phantom.json") as f:
+        position = json.load(f)["phantom"].get("position in the simulation geometry", {})
+    actual["position in the metadata"] = (position.get("translation / cm") == [1, 2, -3] and
+                                          len(position.get("rotation matrix by rows", [])) == 9)
 
     expected = dict((k, True) for k in actual)
     return actual == expected, actual, expected
