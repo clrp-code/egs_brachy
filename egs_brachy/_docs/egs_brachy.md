@@ -1471,6 +1471,17 @@ The input block for this type of volume correction looks like:
 :stop volume correction:
 \endverbatim
 
+The shape must hold everything that is listed in `source geometries`, placed as
+it is at the first source location. If a sleeve or a coating is added to a source
+of the library and listed there, the `boundary.shape` file of the source is too
+small, and a larger shape is needed. The random points are only sampled inside
+the shape, so that the parts of the source outside of it are not taken off the
+voxel volumes. The volumes of the voxels that hold them are then too large, and
+their doses too low. egs\_brachy looks for such parts before the correction, and
+gives a warning with the names of the geometries and how far they reach outside
+the shape. This is done for shapes of type `box`, `cylinder` (without a `phi
+range`) and `sphere`, and does not change the results of the run.
+
 \subsubsection genvc General purpose volume corrections
 
 The general purpose algorithm is similar, except any geometry region within
