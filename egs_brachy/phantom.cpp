@@ -119,7 +119,15 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
 
     global_reg_start = *global_regions.begin();
     global_reg_stop = *global_regions.rbegin();
+    // a phantom placed more than once has regions of other geometries
+    // between its first and last region
+    in_phantom.assign(global_reg_stop - global_reg_start + 1, 0);
+    for (set<int>::const_iterator r = global_regions.begin(); r != global_regions.end(); ++r) {
+        in_phantom[*r - global_reg_start] = 1;
+    }
     needs_user_geoms = needsUserVolumes(geom->getType());
+    source_volumes_known = false;
+    min_volume_fraction = 0;
     can_write_3ddose = canWrite3ddose(geom->getType());
 
     publisher->subscribe(this, NEW_HISTORY);
@@ -211,6 +219,7 @@ vector<int> EB_Phantom::getRegionsWithCorrections() {
 void EB_Phantom::setCorrectedVolume(int ir, double corrected_vol, double unc) {
     corrected_volumes[ir] = corrected_vol;
     volume_uncertainty[ir] = unc;
+    volumes_left.erase(ir);
     scoring_norm_ready = false;
 }
 
@@ -230,6 +239,22 @@ void EB_Phantom::fillScoringNorms() {
         }
     }
     scoring_norm_ready = true;
+}
+
+void EB_Phantom::setGivenVolume(int ir, double volume, double unc) {
+    setCorrectedVolume(ir, volume, unc);
+    source_volumes.erase(ir);
+}
+
+void EB_Phantom::setVolumeLeft(int ir, double volume) {
+    if (volume != getCorrectedVolume(ir)) {
+        volumes_left[ir] = volume;
+    }
+}
+
+double EB_Phantom::getVolumeLeft(int ir) {
+    std::map<int, double>::const_iterator left = volumes_left.find(ir);
+    return left == volumes_left.end() ? getCorrectedVolume(ir) : left->second;
 }
 
 /* turn on interaction scoring */
@@ -336,6 +361,60 @@ EGS_Float EB_Phantom::getUncorrectedVolume(int ireg) {
     }
     EGS_Float volume = geometry->getVolume(ireg);
     return volume;
+}
+
+void EB_Phantom::setSourceVolume(int ir, int source, double volume) {
+    if (volume > 0) {
+        source_volumes[ir].push_back(std::pair<int, double>(source, volume));
+    }
+}
+
+double EB_Phantom::getVolumeOfSources(int ir) {
+    double sum = 0;
+    std::map<int, std::vector<std::pair<int, double> > >::const_iterator sv = source_volumes.find(ir);
+    if (sv != source_volumes.end()) {
+        for (size_t i = 0; i < sv->second.size(); i++) {
+            sum += sv->second[i].second;
+        }
+    }
+    return sum;
+}
+
+EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool inactive_candidate) {
+
+    EGS_Float corrected = getCorrectedVolume(ireg);
+    if (needs_user_geoms) {
+        return corrected;
+    }
+
+    if (!source_volumes_known) {
+        return inactive_candidate ? getUncorrectedVolume(ireg) : corrected;
+    }
+
+    std::map<int, std::vector<std::pair<int, double> > >::const_iterator sv = source_volumes.find(ireg);
+    if (sv == source_volumes.end()) {
+        // no source is in the region
+        return corrected;
+    }
+    EGS_Float others = 0;
+    for (size_t i = 0; i < sv->second.size(); i++) {
+        if (sv->second[i].first != active_source) {
+            others += sv->second[i].second;
+        }
+    }
+    if (others <= 0) {
+        // only the active source is in the region
+        return corrected;
+    }
+    // only the volume of the active source is taken off
+    EGS_Float nominal = getUncorrectedVolume(ireg);
+    EGS_Float volume = min((EGS_Float)getVolumeLeft(ireg) + others, nominal);
+    return volume > min_volume_fraction*nominal ? volume : 0;
+}
+
+EGS_Float EB_Phantom::getSuperpositionMass(int ireg, int active_source, bool inactive_candidate) {
+    EGS_Float volume = getSuperpositionVolume(ireg, active_source, inactive_candidate);
+    return volume > 0 ? volume*getRealRho(ireg) : -1;
 }
 
 bool EB_Phantom::hasVolCor(int ireg){

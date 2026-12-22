@@ -425,6 +425,70 @@ double VolumeCorrector::correctGeneralVolumes() {
     return 0;
 
 }
+
+// General volume correction of a superposition run after the source volume
+// correction, which knows the volume that each source takes from the phantom.
+// Two kinds of objects are left to this correction:
+//  - what covers the phantom with no source present, also where a source can
+//    be, such as the lumen of a needle
+//  - objects other than sources that are inscribed together with them, such as
+//    a sleeve that moves with the source. What they take from the phantom is
+//    added to the volume of their source.
+double VolumeCorrector::correctGeneralVolumesSuperposition() {
+
+    HitCounterT hit_counter;
+    map<pair<PhantRegT, int>, EGS_I64> inscribed_hits; // by source location
+
+    // in groups, because the sources that are present change
+    const EGS_I64 group_size = 100000;
+    vector<EGS_Vector> points;
+    vector<int> regs_with_sources;
+
+    for (EGS_I64 done=0; done < gen_opts->npoints; done += group_size) {
+
+        source_switch->presentAll();
+        points.clear();
+        regs_with_sources.clear();
+        for (EGS_I64 i=done; i < done + group_size && i < gen_opts->npoints; i++) {
+            points.push_back(gen_opts->getRandomPoint());
+            regs_with_sources.push_back(base_geom->isWhere(points.back()));
+        }
+
+        source_switch->presentNone();
+        for (size_t i=0; i < points.size(); i++) {
+            int reg_without = base_geom->isWhere(points[i]);
+            int reg_with = regs_with_sources[i];
+            for (size_t pidx=0; pidx < phantoms.size(); pidx++) {
+                bool covered = !phantoms[pidx]->globalRegIsInPhant(reg_without);
+                bool inscribed = !covered && !ginfo->isSource(reg_with) &&
+                                 !phantoms[pidx]->globalRegIsInPhant(reg_with);
+                if (!covered && !inscribed) {
+                    continue;
+                }
+                PhantRegT phant_and_reg(pidx, phantoms[pidx]->geometry->isWhere(points[i]));
+                hit_counter[phant_and_reg] += 1;
+                if (inscribed && phant_and_reg.second >= 0) {
+                    inscribed_hits[make_pair(phant_and_reg, source_switch->locationOf(reg_with))] += 1;
+                }
+            }
+        }
+    }
+    source_switch->presentAll();
+
+    // a point is counted at most once per region, so the squares are the hits
+    applyVolumeCorrections(gen_opts, hit_counter, hit_counter, true);
+
+    if (gen_opts->mode != ZERO_DOSE) {
+        for (map<pair<PhantRegT, int>, EGS_I64>::const_iterator ih = inscribed_hits.begin(); ih != inscribed_hits.end(); ++ih) {
+            double volume = gen_opts->bounds_volume*double(ih->second)/gen_opts->npoints;
+            phantoms[ih->first.first.first]->setSourceVolume(ih->first.first.second, ih->first.second, volume);
+        }
+    }
+
+    return 0;
+
+}
+
 // Voxel ray version of the general volume correction, for phantoms that are
 // an EGS_XYZGeometry.
 //
@@ -504,16 +568,20 @@ double voxWeightVariance(double sum, double sum2, double n) {
 // Trace the simulation geometry along a ray and collect the parts of it,
 // as distances from the origin, that are not in the phantom. With
 // skip_sources_of set, the parts of the ray in a source are not collected
-// either: they are left to the source volume correction. Returns false
-// if the ray was abandoned after repeated zero length steps.
+// either: they are left to the source volume correction. With regions set,
+// there is one interval for each step, and its region is stored there.
+// Returns false if the ray was abandoned after repeated zero length steps.
 bool traceCovered(EGS_BaseGeometry *geom, EB_Phantom *phantom, const EGS_Vector &origin,
                   const EGS_Vector &u, EGS_Float length, GeomInfo *skip_sources_of,
-                  vector<pair<EGS_Float, EGS_Float> > &intervals) {
+                  vector<pair<EGS_Float, EGS_Float> > &intervals, vector<int> *regions=0) {
 
     const EGS_Float eps = 1E-10;
     const int max_zero_steps = 100;
 
     intervals.clear();
+    if (regions) {
+        regions->clear();
+    }
     EGS_Vector x(origin);
     int ireg = geom->isWhere(x);
     EGS_Float s = 0;
@@ -536,10 +604,13 @@ bool traceCovered(EGS_BaseGeometry *geom, EB_Phantom *phantom, const EGS_Vector 
         bool covered = !phantom->globalRegIsInPhant(ireg) &&
                        !(skip_sources_of && skip_sources_of->isSource(ireg));
         if (covered && t > 0) {
-            if (!intervals.empty() && intervals.back().second >= s) {
+            if (!regions && !intervals.empty() && intervals.back().second >= s) {
                 intervals.back().second = s + t;
             } else {
                 intervals.push_back(pair<EGS_Float, EGS_Float>(s, s + t));
+                if (regions) {
+                    regions->push_back(ireg);
+                }
             }
         }
         if (at_end) {
@@ -548,6 +619,61 @@ bool traceCovered(EGS_BaseGeometry *geom, EB_Phantom *phantom, const EGS_Vector 
         s += t;
         x = origin + u*s;
         ireg = inew;
+    }
+    return true;
+}
+
+// part of a ray in an object that is inscribed together with a source
+struct InscribedPart {
+    EGS_Float s0, s1;
+    int location; // of the source
+    InscribedPart(EGS_Float start, EGS_Float end, int loc) : s0(start), s1(end), location(loc) {}
+};
+
+// traceCovered for a superposition run after the source volume correction: the
+// parts that are not in the phantom with no source present, and those in an
+// object other than a source that is inscribed together with the sources (see
+// correctGeneralVolumesSuperposition). The latter are also listed on their own.
+bool traceCoveredSuperposition(EGS_BaseGeometry *geom, EB_Phantom *phantom, const EGS_Vector &origin,
+                               const EGS_Vector &u, EGS_Float length, GeomInfo *ginfo, SourceSwitch *sources,
+                               vector<pair<EGS_Float, EGS_Float> > &intervals, vector<InscribedPart> &inscribed) {
+
+    vector<pair<EGS_Float, EGS_Float> > with_sources, without;
+    vector<int> regions;
+    inscribed.clear();
+    sources->presentAll();
+    if (!traceCovered(geom, phantom, origin, u, length, ginfo, with_sources, &regions)) {
+        return false;
+    }
+    sources->presentNone();
+    if (!traceCovered(geom, phantom, origin, u, length, 0, without)) {
+        return false;
+    }
+
+    // what is only covered with the sources present
+    for (size_t i = 0; i < with_sources.size(); i++) {
+        EGS_Float s0 = with_sources[i].first, s1 = with_sources[i].second;
+        int location = sources->locationOf(regions[i]);
+        for (size_t j = 0; j < without.size() && without[j].first < s1; j++) {
+            if (without[j].second <= s0) {
+                continue;
+            }
+            if (without[j].first > s0) {
+                inscribed.push_back(InscribedPart(s0, without[j].first, location));
+            }
+            s0 = without[j].second;
+        }
+        if (s1 > s0) {
+            inscribed.push_back(InscribedPart(s0, s1, location));
+        }
+    }
+
+    intervals = without;
+    if (!inscribed.empty()) {
+        for (size_t i = 0; i < inscribed.size(); i++) {
+            intervals.push_back(pair<EGS_Float, EGS_Float>(inscribed[i].s0, inscribed[i].s1));
+        }
+        sort(intervals.begin(), intervals.end());
     }
     return true;
 }
@@ -595,6 +721,8 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
     // for random points: the rays do not count them, and what the rays find
     // is taken off the volume the source correction left
     GeomInfo *skip_sources_of = sources_corrected ? ginfo : 0;
+    bool superposition = source_switch && sources_corrected;
+    vector<InscribedPart> inscribed;
 
     double total_covered = 0;
     EGS_I64 nrays_total = 0;
@@ -686,7 +814,11 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                             xo[w] = start;
                             EGS_Vector origin(xo[0], xo[1], xo[2]);
                             nrays_total++;
-                            if (!traceCovered(base_geom, phantom, origin, u, length, skip_sources_of, intervals)) {
+                            bool traced = superposition ?
+                                          traceCoveredSuperposition(base_geom, phantom, origin, u, length, ginfo,
+                                                  source_switch, intervals, inscribed) :
+                                          traceCovered(base_geom, phantom, origin, u, length, skip_sources_of, intervals);
+                            if (!traced) {
                                 n_stuck++;
                                 continue;
                             }
@@ -696,6 +828,12 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                                 EGS_Float s1 = pl[w][idx[w] + 1] - start;
                                 EGS_Float c = coveredLength(intervals, iv, s0, s1);
                                 unsigned char f = c <= tol ? 1 : (c >= s1 - s0 - tol ? 2 : 4);
+                                for (size_t k = 0; k < inscribed.size() && f == 2; k++) {
+                                    // not covered while that source is absent
+                                    if (inscribed[k].s1 > s0 && inscribed[k].s0 < s1) {
+                                        f = 4;
+                                    }
+                                }
                                 flags[EB_VCELL(idx[0], idx[1], idx[2])] |= f;
                             }
                         }
@@ -742,6 +880,9 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
 
         // 3. refine the partly covered voxels
         vector<VoxRayStats> stats(nboundary);
+        // sum of the fractions covered by objects inscribed with a source, by
+        // voxel and source location, for each direction
+        map<pair<int, int>, vector<double> > inscribed_sums;
 
         for (int w = 0; w < 3; w++) {
             int a = (w + 1) % 3;
@@ -796,7 +937,10 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                                 bool traced = false;
                                 for (int attempt = 0; attempt < 4 && !traced; attempt++) {
                                     EGS_Vector origin(xo[0], xo[1], xo[2]);
-                                    traced = traceCovered(base_geom, phantom, origin, u, length, skip_sources_of, intervals);
+                                    traced = superposition ?
+                                             traceCoveredSuperposition(base_geom, phantom, origin, u, length, ginfo,
+                                                     source_switch, intervals, inscribed) :
+                                             traceCovered(base_geom, phantom, origin, u, length, skip_sources_of, intervals);
                                     xo[a] += 1E-7*wa;
                                     xo[b] -= 1E-7*wb;
                                 }
@@ -818,6 +962,14 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                                     VoxRayStats &st = stats[si];
                                     st.sub[w][k] += c;
                                     st.sub2[w][k] += c*c;
+                                    for (size_t p = 0; p < inscribed.size(); p++) {
+                                        EGS_Float in_voxel = min(s1, inscribed[p].s1) - max(s0, inscribed[p].s0);
+                                        if (in_voxel > 0) {
+                                            vector<double> &sums = inscribed_sums[make_pair(si, inscribed[p].location)];
+                                            sums.resize(3, 0.);
+                                            sums[w] += in_voxel/(s1 - s0);
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -895,6 +1047,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                     total_covered += frac*reg_vol;
 
                     double corrected_vol = reg_vol*(1. - frac);
+                    double vol_left = corrected_vol;
 
                     // volume and absolute uncertainty left by the source
                     // volume correction
@@ -903,6 +1056,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                         double prev_vol = phantom->getCorrectedVolume(reg);
                         prev_abs_unc = phantom->getVolumeUncertainty(reg)*prev_vol;
                         corrected_vol = prev_vol - frac*reg_vol;
+                        vol_left = phantom->getVolumeLeft(reg) - frac*reg_vol;
                     }
 
                     double unc = 0;
@@ -913,11 +1067,28 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                         double abs_unc = frac_unc*reg_vol;
                         unc = sqrt(abs_unc*abs_unc + prev_abs_unc*prev_abs_unc)/corrected_vol;
                     }
-                    phantom->setCorrectedVolume(reg, corrected_vol, unc);
+                    if (zero_dose) {
+                        phantom->setGivenVolume(reg, 0, 0);
+                    } else {
+                        phantom->setCorrectedVolume(reg, corrected_vol, unc);
+                        phantom->setVolumeLeft(reg, vol_left);
+                        map<pair<int, int>, vector<double> >::const_iterator is = inscribed_sums.lower_bound(make_pair(si, -1));
+                        for (; is != inscribed_sums.end() && is->first.first == si; ++is) {
+                            double covered = 0;
+                            for (int w = 0; w < 3; w++) {
+                                covered += share[w]*is->second[w]/nray_vox;
+                            }
+                            phantom->setSourceVolume(reg, is->first.second, covered*reg_vol);
+                        }
+                    }
                 }
             }
         }
 #undef EB_VCELL
+    }
+
+    if (superposition) {
+        source_switch->presentAll();
     }
 
     opts->npoints = nrays_total;
@@ -942,6 +1113,16 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
 //               = V(reg) - V_b * n_points_in_source(reg)/n_total
 //
 // where V_b is volume of bounding shape
+//
+// In a superposition run one source is present at a time. When it is not
+// there, the space that it takes up is filled by what is around it: the
+// phantom, or another object, such as the lumen of a needle. Only the space
+// that the phantom fills belongs to the region while the source is absent.
+// This volume is recorded for each source location. The general correction
+// then leaves out the sources and looks at what is there without them, so that
+//     Vcor(reg) = V(reg) - V_other_objects(reg) - sum over sources of V_source(reg)
+// and adding the V_source of all absent sources gives the volume of the region
+// while one source is present.
 double VolumeCorrector::correctPhantomVolumesForSources() {
 
     EGS_Vector point;
@@ -950,56 +1131,103 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
     HitCounterT sq_counter;
     vector<PhantRegT> point_regs;
     EGS_I64 n_in_source = 0;
+    // the points in each region by source location, for superposition runs,
+    // in which one source is present at a time
+    map<pair<PhantRegT, int>, EGS_I64> source_hits;
 
-    for (EGS_I64 i=0; i < source_opts->npoints; i++) {
+    // Without a general correction, and in the zero dose mode, the corrected
+    // volume has the whole volume of the sources taken off, as in other runs
+    bool zero_dose = source_opts->mode == ZERO_DOSE;
+    bool general_follows = gen_opts->mode != NO_CORRECTION && gen_opts->valid;
+    bool only_in_phantom = source_switch && general_follows && !zero_dose;
 
-        point = source_opts->getRandomPoint();
-        base_transform->transform(point);
+    // The points are handled in groups, because the sources that are present
+    // change between the two steps below
+    const EGS_I64 group_size = 100000;
+    vector<EGS_Vector> in_source;
 
-        int ir = base_geom->isWhere(point);
-        if (!ginfo->isSource(ir)) {
-            continue;
+    for (EGS_I64 done=0; done < source_opts->npoints; done += group_size) {
+
+        // 1. points in the source at the first location
+        if (source_switch) {
+            source_switch->presentOnly(0);
         }
-        n_in_source += 1;
-        base_transform_inv->transform(point);
+        in_source.clear();
+        for (EGS_I64 i=done; i < done + group_size && i < source_opts->npoints; i++) {
+            point = source_opts->getRandomPoint();
+            base_transform->transform(point);
 
-        // regions this point lands in, once per source location
-        point_regs.clear();
+            int ir = base_geom->isWhere(point);
+            if (!ginfo->isSource(ir)) {
+                continue;
+            }
+            base_transform_inv->transform(point);
+            in_source.push_back(point);
+        }
+        n_in_source += in_source.size();
 
-        for (size_t sidx = 0; sidx < transforms.size();  sidx++) {
+        // 2. the regions they are in at every location
+        if (source_switch) {
+            source_switch->presentNone();
+        }
+        for (size_t i = 0; i < in_source.size(); i++) {
 
-            EGS_Vector transformed(point);
-            transforms[sidx]->transform(transformed);
+            // regions this point lands in, once per source location
+            point_regs.clear();
 
-            for (size_t phant= 0; phant<phantoms.size(); phant++) {
-                int reg = phantoms[phant]->geometry->isWhere(transformed);
-                bool in_phant = reg >= 0;
+            for (size_t sidx = 0; sidx < transforms.size();  sidx++) {
 
-                if (in_phant) {
-                    point_regs.push_back(PhantRegT(phant, reg));
+                EGS_Vector transformed(in_source[i]);
+                transforms[sidx]->transform(transformed);
+                int reg_without_source = source_switch ? base_geom->isWhere(transformed) : -1;
+
+                for (size_t phant= 0; phant<phantoms.size(); phant++) {
+                    int reg = phantoms[phant]->geometry->isWhere(transformed);
+                    if (reg < 0) {
+                        continue;
+                    }
+                    bool fills_phantom = source_switch && phantoms[phant]->globalRegIsInPhant(reg_without_source);
+                    if (fills_phantom && !zero_dose) {
+                        source_hits[make_pair(PhantRegT(phant, reg), (int)sidx)] += 1;
+                    }
+                    if (fills_phantom || !only_in_phantom) {
+                        point_regs.push_back(PhantRegT(phant, reg));
+                    }
                 }
+            }
 
+            // One point can land in the same region at several source
+            // locations. The points are independent but those copies are not,
+            // so the sum of squares of the per point counts is kept for the
+            // uncertainty.
+            sort(point_regs.begin(), point_regs.end());
+            for (size_t i0 = 0; i0 < point_regs.size();) {
+                size_t i1 = i0;
+                while (i1 < point_regs.size() && point_regs[i1] == point_regs[i0]) {
+                    i1++;
+                }
+                EGS_I64 count = i1 - i0;
+                hit_counter[point_regs[i0]] += count;
+                sq_counter[point_regs[i0]] += count*count;
+                i0 = i1;
             }
         }
-
-        // One point can land in the same region at several source
-        // locations. The points are independent but those copies are not,
-        // so the sum of squares of the per point counts is kept for the
-        // uncertainty.
-        sort(point_regs.begin(), point_regs.end());
-        for (size_t i0 = 0; i0 < point_regs.size();) {
-            size_t i1 = i0;
-            while (i1 < point_regs.size() && point_regs[i1] == point_regs[i0]) {
-                i1++;
-            }
-            EGS_I64 count = i1 - i0;
-            hit_counter[point_regs[i0]] += count;
-            sq_counter[point_regs[i0]] += count*count;
-            i0 = i1;
-        }
+    }
+    if (source_switch) {
+        source_switch->presentAll();
     }
 
     applyVolumeCorrections(source_opts, hit_counter, sq_counter);
+
+    if (source_switch) {
+        for (size_t phant = 0; phant < phantoms.size(); phant++) {
+            phantoms[phant]->sourceVolumesKnown(1. - source_opts->covered_threshold);
+        }
+    }
+    for (map<pair<PhantRegT, int>, EGS_I64>::const_iterator sh = source_hits.begin(); sh != source_hits.end(); ++sh) {
+        double volume = source_opts->bounds_volume*double(sh->second)/source_opts->npoints;
+        phantoms[sh->first.first.first]->setSourceVolume(sh->first.first.second, sh->first.second, volume);
+    }
 
     return source_opts->bounds_volume*(double)n_in_source/source_opts->npoints;
 
@@ -1031,6 +1259,7 @@ void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_coun
         double sq_hits = sq != sq_counter.end() ? double(sq->second) : double(hits);
         double reg_vol = phantoms[phant_idx]->getUncorrectedVolume(phant_reg);
         double corrected_vol = reg_vol - bounds_vol*double(hits)/npoints;
+        double vol_left = corrected_vol;
         double unc;
 
         // volume and absolute uncertainty left by a previous correction
@@ -1039,6 +1268,7 @@ void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_coun
             double prev_vol = phantoms[phant_idx]->getCorrectedVolume(phant_reg);
             prev_abs_unc = phantoms[phant_idx]->getVolumeUncertainty(phant_reg)*prev_vol;
             corrected_vol = prev_vol - bounds_vol*double(hits)/npoints;
+            vol_left = phantoms[phant_idx]->getVolumeLeft(phant_reg) - bounds_vol*double(hits)/npoints;
         }
 
         /* consider a voxel coverd if corrected vol is 0.1% (default) or less of nominal volume */
@@ -1054,7 +1284,12 @@ void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_coun
             corrected_vol = 0;
             unc = 0;
         }
-        phantoms[phant_idx]->setCorrectedVolume(phant_reg, corrected_vol, unc);
+        if (zero_dose) {
+            phantoms[phant_idx]->setGivenVolume(phant_reg, 0, 0);
+        } else {
+            phantoms[phant_idx]->setCorrectedVolume(phant_reg, corrected_vol, unc);
+            phantoms[phant_idx]->setVolumeLeft(phant_reg, vol_left);
+        }
     }
 
 }
@@ -1125,6 +1360,13 @@ map<string, int> VolumeCorrector::loadFileVolumeCorrections() {
             for (size_t rv=0; rv < volumes.size(); rv++) {
                 RegVolume reg_vol = volumes[rv];
                 phantoms[phant_idx]->setCorrectedVolume(reg_vol.ir, reg_vol.vol, reg_vol.unc);
+                if (reg_vol.vol <= 0) {
+                    // covered with every source taken off: sources at several
+                    // locations can take up more than the region together
+                    double left = phantoms[phant_idx]->getUncorrectedVolume(reg_vol.ir) -
+                                  phantoms[phant_idx]->getVolumeOfSources(reg_vol.ir);
+                    phantoms[phant_idx]->setVolumeLeft(reg_vol.ir, min(0., left));
+                }
             }
         }
 

@@ -48,10 +48,13 @@ USE_6711 = [
     (HALF_LIFE, ""),
 ]
 
-# a second source geometry, which is not part of the simulation geometry
+# a second source geometry, far from the phantom, with or without a 'source
+# data' block. It is placed in the simulation geometry, since egs_brachy stops
+# for a source geometry that is not.
 SECOND_GEOMETRY = """    :start geometry:
         library = egs_spheres
         name = other_source
+        midpoint = 0 0 10
         radii = 0.01
         %s
         :start media input:
@@ -59,7 +62,21 @@ SECOND_GEOMETRY = """    :start geometry:
         :stop media input:
     :stop geometry:
 
+    :start geometry:
+        library = egs_gunion
+        name = with_other_source
+        geometries = phantom_w_source other_source
+    :stop geometry:
+
     source geometries = seed other_source"""
+
+
+def second_geometry(block):
+    """the changes to the input that add the second source geometry"""
+    return [
+        ("    source geometries = seed", SECOND_GEOMETRY % block),
+        ("simulation geometry = phantom_w_source", "simulation geometry = with_other_source"),
+    ]
 OTHER_BLOCK = """:start source data:
             nuclide = I-125
             air kerma per history = 4.0E-14
@@ -89,10 +106,10 @@ def must_stop(spectra):
                         (SPECTRUM_TYPE, "type = monoenergetic")],
             "has a spectrum of type 'monoenergetic'"),
         'source geometry without source data beside one with it': (
-            USE_6711 + [(SPECTRUM, ncrp), ("    source geometries = seed", SECOND_GEOMETRY % "")],
+            USE_6711 + [(SPECTRUM, ncrp)] + second_geometry(""),
             "'other_source' has none"),
         'source geometries with different source data': (
-            USE_6711 + [(SPECTRUM, ncrp), ("    source geometries = seed", SECOND_GEOMETRY % OTHER_BLOCK)],
+            USE_6711 + [(SPECTRUM, ncrp)] + second_geometry(OTHER_BLOCK),
             "have different 'source data' blocks"),
         'air kerma per history that is not a number': (
             USE_6711 + [(SPECTRUM, ncrp),
@@ -147,7 +164,7 @@ def must_run(spectra):
             USE_6711 + [(SPECTRUM, "spectrum file = " + spectra['other name'])],
             "from the 'source data' block of geometry 'seed'"),
         'own values with source geometries that differ': (
-            USE_6711[:3] + [("    source geometries = seed", SECOND_GEOMETRY % OTHER_BLOCK)],
+            USE_6711[:3] + second_geometry(OTHER_BLOCK),
             "from the 'air kerma per history' input"),
     }
 

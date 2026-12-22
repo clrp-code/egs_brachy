@@ -357,6 +357,10 @@ int EB_Application::initGeometry() {
             egsFatal("You must use an %s source envelope geometry type for superposition mode\n", "EGS_ASwitchedEnvelope");
         }
         superpos_geom = static_cast<EGS_ASwitchedEnvelope *>(source_envelope_geom);
+        // its regions in the simulation geometry, for hasInactiveGeom, which
+        // takes its own region numbers
+        ginfo.checkNumbered(ginfo.source_envelope_name, "source envelope", true);
+        superpos_offset = ginfo.localToGlobal(GeomRegT(source_envelope_geom, 0));
     }else{
         for (int gg=0; gg < ginfo.ngeom; gg++) {
             GeomRegionInfo gr = ginfo.ordered_geom_data[gg];
@@ -621,6 +625,51 @@ overlap_found:
     return 0;
 }
 
+namespace {
+
+/* the sources of the source envelope of a superposition run */
+class EnvelopeSources : public ebvolcor::SourceSwitch {
+    EGS_ASwitchedEnvelope *envelope;
+    int nsources;
+    int offset;                // first region of the envelope in the simulation geometry
+    vector<int> first_regions; // of each inscribed copy, in the envelope
+public:
+    EnvelopeSources(EGS_ASwitchedEnvelope *env, int nsrc, int first_region) :
+        envelope(env), nsources(nsrc), offset(first_region) {
+        if (!envelope) {
+            return;
+        }
+        // the copies follow the base geometry, in the order of their locations
+        EGS_BaseGeometry *base = envelope->getLocalFromGlobalReg(0).first;
+        for (int ir = envelope->regions() - 1; ir > 0; ir--) {
+            pair<EGS_BaseGeometry *, int> local = envelope->getLocalFromGlobalReg(ir);
+            if (local.first == base) {
+                break;
+            }
+            ir -= local.second;
+            first_regions.insert(first_regions.begin(), ir);
+        }
+    }
+    int locationOf(int global_reg) {
+        return int(upper_bound(first_regions.begin(), first_regions.end(), global_reg - offset)
+                   - first_regions.begin()) - 1;
+    }
+    void presentOnly(int source) {
+        envelope->setActiveByIndex(source);
+    }
+    void presentNone() {
+        envelope->setActiveGeometries(vector<EGS_BaseGeometry *>());
+    }
+    void presentAll() {
+        presentNone();
+        for (int i=0; i < nsources; i++) {
+            envelope->activateByIndex(i);
+        }
+    }
+};
+
+}
+
 int EB_Application::correctVolumes() {
 
 
@@ -631,16 +680,20 @@ int EB_Application::correctVolumes() {
         return 1;
     }
 
-    if (run_mode == RM_SUPERPOSITION) {
-        for (int i=0; i < nsources; i++) {
-            superpos_geom->activateByIndex(i);
-        }
+    EnvelopeSources envelope_sources(superpos_geom, nsources, superpos_offset);
+    bool superposition = run_mode == RM_SUPERPOSITION;
+    if (superposition) {
+        envelope_sources.presentAll();
     }
-    ebvolcor::VolumeCorrector vc(vol_cor_inp, phantom_geoms, geometry, &ginfo, source_transforms);
+    ebvolcor::VolumeCorrector vc(vol_cor_inp, phantom_geoms, geometry, &ginfo, source_transforms,
+                                 superposition ? &envelope_sources : 0);
 
     source_vc_results = vc.runSourceCorrection(timing_blocks);
 
     gen_vc_results = vc.runGeneralCorrection(timing_blocks);
+    if (superposition) {
+        envelope_sources.presentAll();
+    }
 
     file_vc_results = vc.runFileCorrection(timing_blocks);
 
@@ -679,7 +732,7 @@ int EB_Application::correctVolumes() {
         }
 
         for (size_t r = 0; r < phantom_regs.size(); r++){
-            phant->setCorrectedVolume(phantom_regs[r], phantom_vols[r]);
+            phant->setGivenVolume(phantom_regs[r], phantom_vols[r]);
         }
 
 
@@ -2106,7 +2159,10 @@ int EB_Application::ausgab(int iarg) {
 
     EB_Phantom *phant = phantom_geoms[phant_idx];
 
-    bool needs_vol_cor = run_mode == RM_SUPERPOSITION && superpos_geom->hasInactiveGeom(global_ir);
+    // In a superposition run only the active source is present: the volume
+    // of the region depends on which sources are in it.
+    bool superposition = run_mode == RM_SUPERPOSITION;
+    bool inactive_candidate = superposition && superpos_geom->hasInactiveGeom(global_ir - superpos_offset);
 
 
     if (score_tracklength) {
@@ -2119,8 +2175,8 @@ int EB_Application::ausgab(int iarg) {
         EGS_Float vol;
 
         if (in_phantom){
-            if (needs_vol_cor) {
-                vol = phant->getUncorrectedVolume(phant_ir);
+            if (superposition) {
+                vol = phant->getSuperpositionVolume(phant_ir, active_source, inactive_candidate);
             } else {
                 vol = phant->getScoringVolume(phant_ir);
             }
@@ -2144,8 +2200,8 @@ int EB_Application::ausgab(int iarg) {
 
         if (in_phantom){
 
-            if(needs_vol_cor) {
-                mass = phant->getUncorrectedMass(phant_ir);
+            if (superposition) {
+                mass = phant->getSuperpositionMass(phant_ir, active_source, inactive_candidate);
             } else {
                 mass = phant->getScoringMass(phant_ir);
             }
@@ -2630,6 +2686,12 @@ int EB_Application::simulateSingleShower() {
 
         // set up stack with particles if recyling and phsp source
         if (recycle_opts) {
+            // The particle from the file is at the first source location.
+            // Its copies go to the active source: that source must be the
+            // one present while they are placed and transported.
+            if (run_mode == RM_SUPERPOSITION) {
+                superpos_geom->setActiveByIndex(active_source);
+            }
             addRecycledParticlesToStack(&p, true);
         }
     } else if (!ginfo.isSource(p.ir)) {

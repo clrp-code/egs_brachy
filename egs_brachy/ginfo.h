@@ -55,27 +55,6 @@
 #include "phantom.h"
 
 
-// Tree node used for organizing/sorting geometries and their children
-class Node {
-public:
-    string name;
-    vector<Node> children;
-
-    Node(string n, vector<Node> children) {
-        name = n;
-        for (size_t i=0; i < children.size(); i++) {
-            addNode(children[i]);
-        }
-
-    };
-
-    void addNode(Node node) {
-        children.push_back(node);
-    }
-
-};
-
-
 /*! \brief pair of geometry and local region number */
 typedef pair<EGS_BaseGeometry *, int> GeomRegT;
 
@@ -83,6 +62,7 @@ typedef pair<EGS_BaseGeometry *, int> GeomRegT;
 /*! \brief a struct to contain elementary information aboud a geometry */
 struct GeomRegionInfo {
 
+    EGS_BaseGeometry *geometry; /*!< non-owning pointer to the placed geometry */
     string name; /*!< the name given to the geometry by the user */
     string type; /*!< egs++ geometry type */
     vector<string> children; /*!< list of children contained by this geometry (if any) */
@@ -91,10 +71,6 @@ struct GeomRegionInfo {
     int end; /*!< global end region number */
 
 };
-
-/*! \brief a mapping from geometry name to information about that geometry */
-typedef  map<string, GeomRegionInfo> GeomRegionInfoMapT;
-
 
 /*! \brief a container for organizing meta data about the geometries */
 class GeomInfo {
@@ -121,15 +97,15 @@ class GeomInfo {
     /// global_ir_to_local_ir = [0, 1, 2, 3, 0, 1, 2, 3, 5]
     /// for a geometry consisting of two objects, the first with 4 regions
     /// and the second with 5 regions
-    //
-    GeomRegionInfoMapT gmap;
 
-    vector<string> getChildren(string name, EGS_Input *inp);
+    // The egs_glib geometries of the input, at any depth. egs_brachy numbers
+    // each as one geometry, without the geometries of its definition.
+    set<string> glib_names;
+    // the geometries placed inside an egs_glib geometry, with its name
+    map<string, string> hidden_in_glib;
+    void noteHidden(EGS_BaseGeometry *g, const string &glib);
 
-    void getGeomRegs(Node, vector<GeomRegionInfo> &, int);
-    void setGeomMap();
-
-    Node build_tree(string root, vector<Node> &children);
+    void getGeomRegs(EGS_BaseGeometry *geom, long long start, int limit);
 
 public:
 
@@ -141,22 +117,11 @@ public:
     vector<string> source_names;  /*!< Names of geometries the user has specified as being source geoms */
     vector<EB_SourceData> source_data; /*!< The 'source data' blocks found in the source geometries */
 
-    Node *geom_tree; /*!< a tree representing the parent/child relationships of the geometry */
-
     int ngeom;     ///< total number of geometries created
     int nreg_total; ///<  total number of regions in the simulation geometry
 
 
-    GeomInfo() {};
-    ~GeomInfo() {
-        if (geom_tree) {
-            delete geom_tree;
-        }
-    }
-
     vector<GeomRegionInfo> ordered_geom_data; /*!< All geometries in their constructed order */
-
-    map<EGS_BaseGeometry *, GeomRegionInfo> geom_to_regioninfo; /*!< mapping from geometry to info about that geometry */
 
     vector<EB_Phantom *> phantom_geoms; ///< pointers to all of the phantom objects
 
@@ -201,8 +166,25 @@ public:
         return ir >= 0 && ir < nreg_total ? global_ir_to_local_ir[ir] : -1;
     }
 
-    /* \brief convert an (EGS_BaseGeometry, local_reg_num) to global region number */
+    /* \brief convert an (EGS_BaseGeometry, local_reg_num) to global region
+     * number. The geometry must be placed once in the simulation geometry. */
     int localToGlobal(GeomRegT);
+
+    /*! \brief stop if the geometry \a name, used for \a use, is not placed in
+     * the simulation geometry, or if \a once and it is placed more than once */
+    void checkNumbered(const string &name, const string &use, bool once = false);
+
+    /*! \brief Check the geometries of `source geometries`. Those without
+     * regions of their own (a part of a source, or a geometry that is not
+     * placed) give a warning; one whose regions cannot be numbered stops the
+     * run. */
+    void checkSources();
+
+    /* \brief the geometry that reports the volumes of the regions of a
+     * geometry: the geometry itself or, for a transformed copy
+     * (egs_gtransformed), the geometry it is a copy of, which has the same
+     * regions with the same volumes. */
+    EGS_BaseGeometry *volumeGeometry(EGS_BaseGeometry *g);
 
 
     /* \brief return true if global reg is inside a phantom object */
