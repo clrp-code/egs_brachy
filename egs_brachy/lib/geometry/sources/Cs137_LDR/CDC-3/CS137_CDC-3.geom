@@ -101,7 +101,6 @@
             set medium = 0 0
         :stop media input:
     :stop geometry:
-	 :stop geometry:
 	  :start geometry:
         library = egs_spheres
         name = sph_source_3
