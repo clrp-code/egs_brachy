@@ -10,13 +10,15 @@ those of the same input without the transformation, for the random points and
 the voxel rays, in a superposition run, when an auto envelope with a
 transformation holds the phantom, and with one transformation in another.
 
-A phantom at two positions must stop, also when the second one is in another
-base region of a CD geometry, unless its volumes are given: those must stay as
-they are, and the volumes of another phantom must be corrected. There must be a
-warning when the shape of the source volume correction, which holds a source at
-the origin, was moved with the geometry and misses the sources, and when the
-shape of the extra volume correction was not moved with it and misses the
-phantom. The metadata of the dose file must have the position of the phantom.
+A phantom that is placed twice at the same position must run, with the volumes
+and doses of one placement. A phantom at two positions must stop, also when the
+second one is in another base region of a CD geometry, unless its volumes are
+given: those must stay as they are, and the volumes of another phantom must be
+corrected. There must be a warning when the shape of the source volume
+correction, which holds a source at the origin, was moved with the geometry and
+misses the sources, and when the shape of the extra volume correction was not
+moved with it and misses the phantom. The metadata of the dose file must have
+the position of the phantom.
 
 """
 
@@ -119,6 +121,9 @@ SECOND = """
         geometries = moved second
     :stop geometry:
 """
+
+# the phantom a second time at the position of the first
+SECOND_AT_SAME = SECOND.replace("            translation = 20 0 0\n", TRANSFORMATION)
 
 # the same in a CD geometry, one in each base region
 SECOND_IN_CD = """
@@ -274,13 +279,23 @@ def compare_results(egslst, inp_name):
         inp, name, both + [(MOVED, MOVED + SECOND)], copies % "phantom")
     actual["two positions in a CD geometry, stops"] = stops_with(
         inp, name, both + [(MOVED, MOVED + SECOND_IN_CD)], copies % "phantom")
+    code, text, doses = doses_of_changed_input(inp, name, both + [(MOVED, MOVED + SECOND_AT_SAME)])
+    _, _, doses_once = doses_of_changed_input(inp, name + "_once", [])
+    actual["twice at one position, runs"] = (
+        code == 0 and copies % "phantom" not in text and same_volumes(volumes_in(text), expected_volumes()) and
+        same_doses(doses, doses_once))
+
     volumes = [2*v for v in nominal_volumes()]
-    code, text, _ = run_changed_input(
-        inp, name, both + [(MOVED, MOVED + SECOND), (":stop volume correction:\n", BOTH_VOLUMES % (
-            ", ".join(str(i) for i in range(12)), ", ".join("%.8g" % v for v in volumes)))])
-    actual["two positions, volumes given"] = (
-        code == 0 and copies % "phantom" in text and len(volumes_in(text)) == 12 and
-        all(abs(a - b) < 1E-3*b for a, b in zip(volumes_in(text), volumes)))
+    given = [(":stop volume correction:\n", BOTH_VOLUMES % (
+        ", ".join(str(i) for i in range(12)), ", ".join("%.8g" % v for v in volumes)))]
+    # the shape of the extra volume correction is at the second position
+    at_second = [(EXTRA_POSITION, EXTRA_POSITION.replace(
+        TRANSFORMATION.replace(" "*12, " "*16), " "*16 + "translation = 20 0 0\n"))]
+    for variation, changes in (("", []), (", shape at the second, voxel rays", at_second + VARIATIONS["voxel rays"])):
+        code, text, _ = run_changed_input(inp, name, both + [(MOVED, MOVED + SECOND)] + given + changes)
+        actual["two positions, volumes given" + variation] = (
+            code == 0 and copies % "phantom" in text and EXTRA_OUTSIDE not in text and len(volumes_in(text)) == 12 and
+            all(abs(a - b) < 1E-3*b for a, b in zip(volumes_in(text), volumes)))
     code, text, _ = run_changed_input(
         inp, name, both + [(MOVED, MOVED + BOTH_AND_CELLS), (":stop volume correction:\n", CELL_VOLUME),
                            ("phantom geometries = phantom", "phantom geometries = phantom cell")])

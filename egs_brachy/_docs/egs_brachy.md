@@ -258,8 +258,9 @@ For the dose at each position, define a separate geometry there, and list them a
 in `phantom geometries`. For the mean dose in the copies, for example in voxels
 placed symmetrically around a source, give the volume of all copies together for
 each region of the phantom in a `phantom region volumes` block. egs_brachy then
-gives a warning and runs, and the volume corrections do not change these volumes. The volumes of a lattice that is itself the phantom must
-also be those of all copies, because the copies have the same regions.
+gives a warning and runs, and the volume corrections do not change these volumes.
+The volumes of a lattice that is itself the phantom must also be those of all
+copies, because the copies have the same regions.
 
 A geometry in which a spectrum is scored must be at one position. Sources can be
 repeated.

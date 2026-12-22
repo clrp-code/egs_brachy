@@ -179,13 +179,24 @@ bool isLattice(EGS_BaseGeometry *g, const vector<EGS_BaseGeometry::RegionPlaceme
            || g->getType().find(base + " with a hexagonal lattice of ") == 0;
 }
 
-// Find a geometry in g that holds the geometry with this name at more than one
-// position, NULL if there is none. The places in a CD geometry are taken to be
-// parts of the geometry at one position, one in each base region. A copy that
-// egs_gtransformed moves to another position in a CD geometry is not found.
-EGS_BaseGeometry *findRepeater(EGS_BaseGeometry *g, const string &name) {
+// Are the positions of the parts of g known, see childToParent? A repeater does
+// not tell where its copies are.
+bool knowsPositions(EGS_BaseGeometry *g) {
+    static const set<string> types = {
+        "EGS_EnvelopeGeometry", "EGS_SmartEnvelope", "EGS_AEnvelope", "EGS_ASwitchedEnvelope",
+        "EGS_UnionGeometry", "EGS_StackGeometry", "egs_cdgeometry"
+    };
+    return types.count(g->getType()) > 0;
+}
+
+// Find a geometry in g that holds the geometry with this name more than once,
+// NULL if there is none. With unknown_only, look only for those that do not tell
+// the positions. The places in a CD geometry are taken to be parts of the
+// geometry at one position, one in each base region: see GeomInfo::positionOf
+// for a copy that egs_gtransformed moves to another position in it.
+EGS_BaseGeometry *findRepeater(EGS_BaseGeometry *g, const string &name, bool unknown_only) {
     const vector<EGS_BaseGeometry::RegionPlacement> inside = g->getRegionPlacements();
-    const bool cd = g->getType() == "egs_cdgeometry";
+    const bool one_position = g->getType() == "egs_cdgeometry" || (unknown_only && knowsPositions(g));
     set<EGS_BaseGeometry *> seen, holders;
     int places = 0;
     for (const auto &child : inside) {
@@ -194,13 +205,13 @@ EGS_BaseGeometry *findRepeater(EGS_BaseGeometry *g, const string &name) {
         }
         places += holders.count(child.geometry);
     }
-    if ((places > 1 && !cd) || (isLattice(g, inside) && holders.count(inside[1].geometry))) {
+    if ((places > 1 && !one_position) || (isLattice(g, inside) && holders.count(inside[1].geometry))) {
         return g;
     }
     for (const auto &child : inside) {
         // look once in a child that a CD geometry has in several base regions
         if (holders.erase(child.geometry)) {
-            EGS_BaseGeometry *repeater = findRepeater(child.geometry, name);
+            EGS_BaseGeometry *repeater = findRepeater(child.geometry, name, unknown_only);
             if (repeater) {
                 return repeater;
             }
@@ -559,8 +570,8 @@ void GeomInfo::checkNumbered(const string &name, const string &use, bool once) {
 }
 
 
-string GeomInfo::repeaterOf(const string &name) {
-    EGS_BaseGeometry *repeater = findRepeater(ordered_geom_data[0].geometry, name);
+string GeomInfo::repeaterOf(const string &name, bool unknown_only) {
+    EGS_BaseGeometry *repeater = findRepeater(ordered_geom_data[0].geometry, name, unknown_only);
     return repeater ? repeater->getName() : "";
 }
 

@@ -188,9 +188,10 @@ public:
     void checkNumbered(const string &name, const string &use, bool once = false);
 
     /*! \brief the name of a geometry that holds copies of the geometry
-     * \a name at several positions (an envelope with transformed copies, a
-     * repeater, a lattice), empty if there is none */
-    string repeaterOf(const string &name);
+     * \a name (an envelope with transformed copies, a repeater, a lattice),
+     * empty if there is none. With \a unknown_only, leave out the geometries
+     * whose copies positionOf compares. */
+    string repeaterOf(const string &name, bool unknown_only = false);
 
     /*! \brief Check the geometries of `source geometries`. Those without
      * regions of their own (a part of a source, or a geometry that is not

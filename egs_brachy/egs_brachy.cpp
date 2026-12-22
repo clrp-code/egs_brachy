@@ -712,9 +712,12 @@ void EB_Application::checkPhantomPositions(const vector<GivenVolume> &given) {
     for (size_t p=0; p < phantom_geoms.size(); p++) {
         EGS_BaseGeometry *phantom = phantom_geoms[p]->geometry;
         const string name = phantom->getName();
-        string repeater = ginfo.repeaterOf(name);
+        // a phantom can be placed twice at the same position, e.g. as the base
+        // of an envelope that is inscribed in the phantom
+        const bool one_position = phantom_geoms[p]->hasOnePosition();
+        string repeater = ginfo.repeaterOf(name, one_position);
         if (repeater.empty()) {
-            if (phantom_geoms[p]->hasOnePosition()) {
+            if (one_position) {
                 continue;
             }
             // e.g. a transformed copy in another base region of a CD geometry

@@ -870,6 +870,8 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
         EGS_BaseGeometry *pgeom = phantom->geometry;
 
         const EGS_AffineTransform &to_sim = phantom->toSimulation();
+        // the shape can be at one of the other positions of the phantom
+        in_phantom = in_phantom || !phantom->hasOnePosition();
 
         // voxel boundaries
         vector<EGS_Float> pl[3];
