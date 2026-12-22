@@ -490,6 +490,17 @@ void VolumeCorrector::setupOptions() {
         delete file_cor_inp;
     }
 
+    // the corrections look for the region of a phantom that a point is in
+    for (size_t p=0; p < phantoms.size(); p++) {
+        if (!phantoms[p]->hasOnePosition() &&
+                (source_opts->mode != NO_CORRECTION || gen_opts->mode != NO_CORRECTION)) {
+            egsFatal("\nVolumeCorrector: the phantom '%s' is placed at more than one position in\n"
+                     "the simulation geometry. The source and extra volume corrections need a phantom\n"
+                     "that is placed at one position.\n",
+                     phantoms[p]->geometry->getName().c_str());
+        }
+    }
+
 }
 
 double VolumeCorrector::correctGeneralVolumes() {
@@ -513,7 +524,7 @@ double VolumeCorrector::correctGeneralVolumes() {
                 continue;
             }
 
-            int phant_reg = phantoms[pidx]->geometry->isWhere(point);
+            int phant_reg = phantoms[pidx]->regionAt(point);
 
             PhantRegT phant_and_reg(pidx, phant_reg);
             hit_counter[phant_and_reg] += 1;
@@ -567,7 +578,7 @@ double VolumeCorrector::correctGeneralVolumesSuperposition() {
                 if (!covered && !inscribed) {
                     continue;
                 }
-                PhantRegT phant_and_reg(pidx, phantoms[pidx]->geometry->isWhere(points[i]));
+                PhantRegT phant_and_reg(pidx, phantoms[pidx]->regionAt(points[i]));
                 hit_counter[phant_and_reg] += 1;
                 if (inscribed && phant_and_reg.second >= 0) {
                     inscribed_hits[make_pair(phant_and_reg, source_switch->locationOf(reg_with))] += 1;
@@ -607,7 +618,10 @@ double VolumeCorrector::correctGeneralVolumesSuperposition() {
 // its row, and every voxel gets exactly the same number of rays.
 //
 // The bounding box only selects the voxels to look at: a voxel it touches is
-// corrected for everything that covers it, inside the box or not. Sources
+// corrected for everything that covers it, inside the box or not. Rays, voxels
+// and box are all in the coordinates of the phantom; only the tracing is in those
+// of the simulation geometry, which differ when a geometry that holds the
+// phantom is transformed. Sources
 // count as covering a voxel unless the source volume correction has run, in
 // which case they are left to it.
 //
@@ -836,6 +850,8 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
         EB_Phantom *phantom = phantoms[pidx];
         EGS_BaseGeometry *pgeom = phantom->geometry;
 
+        const EGS_AffineTransform &to_sim = phantom->toSimulation();
+
         // voxel boundaries
         vector<EGS_Float> pl[3];
         int nvox[3];
@@ -855,6 +871,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
             if (T) {
                 T->transform(corner);
             }
+            to_sim.inverseTransform(corner);
             EGS_Float xc[3] = {corner.x, corner.y, corner.z};
             for (int d = 0; d < 3; d++) {
                 bmin[d] = min(bmin[d], xc[d]);
@@ -896,6 +913,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
             EGS_Float udir[3] = {0, 0, 0};
             udir[w] = 1;
             EGS_Vector u(udir[0], udir[1], udir[2]);
+            to_sim.rotate(u);
 
             EGS_Float pad0 = 0.5*(pl[w][lo[w] + 1] - pl[w][lo[w]]);
             EGS_Float pad1 = 0.5*(pl[w][hi[w] + 1] - pl[w][hi[w]]);
@@ -915,6 +933,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                             xo[b] = pl[b][idx[b]] + (fb - floor(fb))*(pl[b][idx[b] + 1] - pl[b][idx[b]]);
                             xo[w] = start;
                             EGS_Vector origin(xo[0], xo[1], xo[2]);
+                            to_sim.transform(origin);
                             nrays_total++;
                             bool traced = superposition ?
                                           traceCoveredSuperposition(base_geom, phantom, origin, u, length, ginfo,
@@ -992,6 +1011,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
             EGS_Float udir[3] = {0, 0, 0};
             udir[w] = 1;
             EGS_Vector u(udir[0], udir[1], udir[2]);
+            to_sim.rotate(u);
 
             int idx[3];
             for (idx[a] = lo[a]; idx[a] <= hi[a]; idx[a]++) {
@@ -1039,6 +1059,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                                 bool traced = false;
                                 for (int attempt = 0; attempt < 4 && !traced; attempt++) {
                                     EGS_Vector origin(xo[0], xo[1], xo[2]);
+                                    to_sim.transform(origin);
                                     traced = superposition ?
                                              traceCoveredSuperposition(base_geom, phantom, origin, u, length, ginfo,
                                                      source_switch, intervals, inscribed) :
@@ -1373,7 +1394,7 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
                 int reg_without_source = source_switch ? base_geom->isWhere(transformed) : -1;
 
                 for (size_t phant= 0; phant<phantoms.size(); phant++) {
-                    int reg = phantoms[phant]->geometry->isWhere(transformed);
+                    int reg = phantoms[phant]->regionAt(transformed);
                     if (reg < 0) {
                         continue;
                     }

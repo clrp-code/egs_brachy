@@ -215,7 +215,25 @@ There are three egs_brachy specific input keys that are required for the
    superposition run mode and must name the EGS_ASwitchedEnvelope
    geometry that contains the sources.
 
-A transformed copy of an EGS_XYZGeometry (an `egs_gtransformed` geometry, type EGS_XYZGeometryT) cannot be used as a phantom: egs_brachy does not know the volumes or the positions of the voxels of such a copy, and stops when one is requested as a phantom. Define the XYZ geometry at the position where it is needed, and use it as the phantom itself. A rotated grid cannot be defined this way.
+A transformed copy of an EGS_XYZGeometry (an `egs_gtransformed` geometry, type EGS_XYZGeometryT) cannot be used as a phantom, because egs++ does not give the volumes of its voxels, and egs_brachy stops when one is requested.
+To score dose in a shifted or rotated grid, use the copy in the simulation geometry and list the geometry that it is a copy of in `phantom geometries`:
+
+\verbatim
+    :start geometry:
+        name = rotated
+        library = egs_gtransformed
+        my geometry = phantom       # an EGS_XYZGeometry
+        :start transformation:
+            translation = 0 0 5
+            rotation = 0 0.5 0
+        :stop transformation:
+    :stop geometry:
+
+    phantom geometries = phantom    # not rotated
+    simulation geometry = rotated
+\endverbatim
+
+The same holds for a phantom that is part of a transformed geometry. The volume corrections take the transformation into account. The bounds in the dose files and in the output are those of the phantom before the transformation. The shapes of the volume corrections, the sources and the phase space files are in the coordinates of the simulation geometry, after it.
 
 A phantom should be at one position in the simulation geometry, because
 egs_brachy has one volume and one dose for each of its voxels. egs_brachy stops

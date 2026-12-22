@@ -49,6 +49,7 @@
 #include "egs_scoring.h"
 #include "egs_application.h"
 #include "egs_interface2.h"
+#include "egs_transformations.h"
 #include "pubsub.h"
 #include "metadata.h"
 
@@ -351,6 +352,35 @@ public:
                in_phantom[global_reg - global_reg_start];
     }
 
+    /*! \brief Set the transformation from the coordinates of the phantom to
+     * those of the simulation geometry, see GeomInfo::positionOf. */
+    void setPosition(const EGS_AffineTransform &to_sim, bool one_position) {
+        to_simulation = to_sim;
+        from_simulation = to_sim.inverse();
+        has_one_position = one_position;
+    }
+
+    /*! \brief false if the phantom is placed at more than one position, for
+     * which toSimulation() and regionAt() are not defined */
+    bool hasOnePosition() const {
+        return has_one_position;
+    }
+
+    /*! \brief the transformation from the coordinates of the phantom to those
+     * of the simulation geometry */
+    const EGS_AffineTransform &toSimulation() const {
+        return to_simulation;
+    }
+
+    /*! \brief the region of the phantom that a point of the simulation
+     * geometry is in, -1 if it is outside. Other objects in the simulation
+     * geometry that cover the phantom there are not seen. */
+    int regionAt(const EGS_Vector &x) {
+        EGS_Vector x_phantom(x);
+        from_simulation.transform(x_phantom);
+        return geometry->isWhere(x_phantom);
+    }
+
 
 
     int outputData(ostream *ofile);
@@ -384,6 +414,9 @@ public:
 
     int global_reg_start; ///< starting global region index for this phantom
     int global_reg_stop; ///< ending global region index for this phantom
+    EGS_AffineTransform to_simulation;   ///< see setPosition
+    EGS_AffineTransform from_simulation; ///< the inverse of to_simulation
+    bool has_one_position; ///< see setPosition
     vector<char> in_phantom; ///< whether each region from global_reg_start to global_reg_stop is in this phantom
 
     bool needs_user_geoms; ///< this phantom requires user specified geometries

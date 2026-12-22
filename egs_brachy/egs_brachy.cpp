@@ -215,6 +215,14 @@ void EB_Application::describeSimulation() {
         }
 
     }
+    for (size_t p=0; p < phantom_geoms.size(); p++) {
+        const EGS_AffineTransform &position = phantom_geoms[p]->toSimulation();
+        if (!phantom_geoms[p]->hasOnePosition() || position.hasTranslation() || position.hasRotation()) {
+            egsInformation("\nThe geometry that holds '%s' is transformed: the bounds above and in the dose\n"
+                           "files are those before the transformation.\n",
+                           phantom_geoms[p]->geometry->getName().c_str());
+        }
+    }
 
     egsInformation("\n\negs_brachy Volume correction details\n%s\n", string(80, '-').c_str());
 
@@ -300,6 +308,36 @@ void EB_Application::printIncludedFiles() {
         }
     };
 
+}
+
+
+// The transformations are protected members of the egs++ geometries, which have
+// no function that returns them: classes derived from the geometries can read
+// them. The geometries are told by their type names, because dynamic_cast fails
+// on macOS, where egs++ loads its own copy of a library that egs_brachy is
+// linked to.
+EGS_AffineTransform childToParent(EGS_BaseGeometry *parent, size_t child) {
+
+    struct Transformed : public EGS_TransformedGeometry {
+        static const EGS_AffineTransform &of(EGS_BaseGeometry *g) {
+            return static_cast<EGS_TransformedGeometry *>(g)->*(&Transformed::T);
+        }
+    };
+    struct Envelope : public EGS_AEnvelope {
+        static const vector<EGS_AffineTransform *> &of(EGS_BaseGeometry *g) {
+            return static_cast<EGS_AEnvelope *>(g)->*(&Envelope::transforms);
+        }
+    };
+
+    if (GeomInfo::isTransformedCopy(parent)) {
+        return Transformed::of(parent);
+    }
+    const string type = parent->getType();
+    if (child > 0 && (type == "EGS_AEnvelope" || type == "EGS_ASwitchedEnvelope")) {
+        // the base geometry comes first, then the inscribed copies
+        return *Envelope::of(parent).at(child - 1);
+    }
+    return EGS_AffineTransform();
 }
 
 
@@ -878,17 +916,15 @@ int EB_Application::createPhantoms() {
         }
 
         // A transformed copy does not report the volumes or the bounds of
-        // its voxels: egs++ answers 1 cm^3 for any region, and the volume
-        // corrections would test points against the voxels before the
-        // transformation.
+        // its voxels: egs++ answers 1 cm^3 for any region.
         if (phant_geom->getType() == "EGS_XYZGeometryT") {
             egsFatal(
                 "\nEB_Application::createPhantoms: the phantom geometry '%s' is a transformed\n"
-                "copy (egs_gtransformed) of an XYZ geometry. egs_brachy does not know the\n"
-                "volumes or the positions of the voxels of a transformed copy, so its doses\n"
-                "would be wrong. Use the XYZ geometry itself as the phantom, and define it\n"
-                "at the position where it is needed.\n",
-                name.c_str()
+                "copy (egs_gtransformed) of an XYZ geometry, which does not give the volumes\n"
+                "of its voxels. Use the geometry that it is a copy of as the phantom instead:\n"
+                "'%s' in 'phantom geometries' scores the dose in the copy. The\n"
+                "positions in its dose files are those before the transformation.\n",
+                name.c_str(), ginfo.volumeGeometry(phant_geom)->getName().c_str()
             );
         }
 
@@ -908,6 +944,9 @@ int EB_Application::createPhantoms() {
             );
         }
         EB_Phantom *phantom = new EB_Phantom(this, phant_geom, global_regions, nsources, &pevent_pub);
+        EGS_AffineTransform to_sim;
+        bool one_position = ginfo.positionOf(phant_geom, to_sim);
+        phantom->setPosition(to_sim, one_position);
         phantom_geoms.push_back(phantom);
 
     }

@@ -128,6 +128,7 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
     needs_user_geoms = needsUserVolumes(geom->getType());
     source_volumes_known = false;
     min_volume_fraction = 0;
+    has_one_position = true;
     can_write_3ddose = canWrite3ddose(geom->getType());
 
     publisher->subscribe(this, NEW_HISTORY);
