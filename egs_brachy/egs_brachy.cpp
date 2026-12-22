@@ -683,7 +683,7 @@ int EB_Application::correctVolumes() {
         }
 
         for (size_t r = 0; r < phantom_regs.size(); r++){
-            phant->setCorrectedVolume(phantom_regs[r], phantom_vols[r]);
+            phant->setGivenVolume(phantom_regs[r], phantom_vols[r]);
         }
 
 

@@ -248,6 +248,13 @@ public:
     /*! \brief Allow user to tell phantom what the actual volume of a region is */
     void setCorrectedVolume(int ir, double fraction, double unc=0);
 
+    /*! \brief set the volume of a region to a value from the input (a volume
+     * correction file or a `phantom region volumes` block). The volume is
+     * used as given in every history of a superposition run: the volumes of
+     * sources that the source volume correction found in the region are
+     * forgotten. */
+    void setGivenVolume(int ir, double volume, double unc=0);
+
     /*! \brief record the volume of a region that the source at one source
      * location takes up, as found by the source volume correction. Calling
      * sourceVolumesKnown() says that the correction was run, also when no

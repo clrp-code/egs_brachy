@@ -239,6 +239,11 @@ void EB_Phantom::fillScoringNorms() {
     scoring_norm_ready = true;
 }
 
+void EB_Phantom::setGivenVolume(int ir, double volume, double unc) {
+    setCorrectedVolume(ir, volume, unc);
+    source_volumes.erase(ir);
+}
+
 /* turn on interaction scoring */
 void EB_Phantom::enableTLenScoring() {
     if (!tlen_score) {
