@@ -1781,8 +1781,14 @@ them for each history. With a file alone, egs\_brachy does not know how much of
 a voxel the present source takes up, and uses the full volume of a voxel while
 an absent source is listed for it. The doses of voxels that hold parts of
 several sources, or of a source and another object, are then not exact: run the
-source volume correction as well. A volume given in a `phantom region volumes` block is used as given
-in every history.
+source volume correction as well. The same holds for an `extra volume correction`
+without a source volume correction. egs\_brachy prints a warning in both cases. A
+volume given in a `phantom region volumes` block is used as given in every history.
+
+The uncertainty of the dose in a voxel includes that of its volume. In a voxel
+that holds the sources of several locations, it is the largest of the
+uncertainties of the volumes with one source present, which differs from the
+printed uncertainty of the volume with every source taken off.
 
 \subsubsection rngvc Random Number Generator for volume corrections
 

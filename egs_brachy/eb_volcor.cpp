@@ -1469,10 +1469,17 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
         for (size_t phant = 0; phant < phantoms.size(); phant++) {
             phantoms[phant]->sourceVolumesKnown(1. - source_opts->covered_threshold);
         }
+        for (HitCounterT::const_iterator hc = hit_counter.begin(); hc != hit_counter.end(); ++hc) {
+            EB_Phantom *phantom = phantoms[hc->first.first];
+            int reg = hc->first.second;
+            phantom->setSourcesUncertainty(reg, phantom->getVolumeUncertainty(reg)*phantom->getCorrectedVolume(reg));
+        }
     }
     for (map<pair<PhantRegT, int>, EGS_I64>::const_iterator sh = source_hits.begin(); sh != source_hits.end(); ++sh) {
-        double volume = source_opts->bounds_volume*double(sh->second)/source_opts->npoints;
-        phantoms[sh->first.first.first]->setSourceVolume(sh->first.first.second, sh->first.second, volume);
+        double fraction = double(sh->second)/source_opts->npoints;
+        double volume = source_opts->bounds_volume*fraction;
+        double unc = source_opts->bounds_volume*sqrt(fraction*(1. - fraction)/source_opts->npoints);
+        phantoms[sh->first.first.first]->setSourceVolume(sh->first.first.second, sh->first.second, volume, unc);
     }
 
     return source_opts->bounds_volume*(double)n_in_source/source_opts->npoints;
@@ -1621,6 +1628,7 @@ map<string, int> VolumeCorrector::loadFileVolumeCorrections() {
                              reg_vol.ir, phant_name.c_str(), fname.c_str(), reg_vol.vol);
                 }
                 phantoms[phant_idx]->setCorrectedVolume(reg_vol.ir, reg_vol.vol, reg_vol.unc);
+                phantoms[phant_idx]->setSourcesUncertainty(reg_vol.ir, 0);
                 if (reg_vol.vol <= 0) {
                     // covered with every source taken off: sources at several
                     // locations can take up more than the region together

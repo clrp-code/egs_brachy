@@ -96,8 +96,15 @@ private:
     Publisher *publisher;
 
     std::map<int, double> corrected_volumes; ///< Corrected volume in a given region
-    std::map<int, std::vector<std::pair<int, double> > > source_volumes; ///< volume that each source
-    /// location takes up in a region (source location, volume), from the source volume correction
+    /* the volume that the source at one location takes from a region */
+    struct SourceVolume {
+        int source;    // index of the source location
+        double volume;
+        double unc;    // absolute uncertainty, from the source volume correction
+    };
+    std::map<int, std::vector<SourceVolume> > source_volumes; ///< by region, for superposition runs
+    std::map<int, double> sources_unc; ///< see setSourcesUncertainty
+    std::set<int> given_volumes; ///< regions whose volume was set with setGivenVolume
     bool source_volumes_known; ///< whether the source volume correction was run
     double min_volume_fraction; ///< a region with a smaller fraction of its volume left is covered
     std::map<int, double> volumes_left; ///< corrected volume before the coverage threshold, where it differs
@@ -273,15 +280,30 @@ public:
 
     /*! \brief record the volume of a region that the source at one source
      * location takes from the phantom in a superposition run, as found by the
-     * source volume correction. sourceVolumesKnown() says that the correction
-     * was run, also when no source is inside the phantom, and the fraction of
-     * a region that must be left to score dose in it. */
-    void setSourceVolume(int ir, int source, double volume);
+     * source volume correction, and its absolute uncertainty.
+     * sourceVolumesKnown() says that the correction was run, also when no
+     * source is inside the phantom, and the fraction of a region that must be
+     * left to score dose in it. */
+    void setSourceVolume(int ir, int source, double volume, double unc=0);
     double getVolumeOfSources(int ir); ///< sum of the volumes recorded for a region
     void sourceVolumesKnown(double min_fraction) {
         source_volumes_known = true;
         min_volume_fraction = min_fraction;
     }
+
+    /*! \brief record the absolute uncertainty of the volume that the sources at
+     * all locations together take from a region: the part of the uncertainty of
+     * its corrected volume that is due to them, 0 if none of it is known to be. */
+    void setSourcesUncertainty(int ir, double unc) {
+        sources_unc[ir] = unc;
+    }
+
+    /*! \brief the relative uncertainty that the volume of a region adds to its
+     * dose. It is getVolumeUncertainty(), except in a superposition run with
+     * the sources of several locations in the region. The dose is then scored
+     * with the volume that one source leaves, and this is the largest of the
+     * uncertainties of these volumes. */
+    EGS_Float getDoseVolumeUncertainty(int ireg);
 
     /*! \brief the volume of a region for a history of a superposition run,
      * in which the source at location active_source is the only one present.
@@ -292,9 +314,13 @@ public:
      * again. Without them (the correction was not run), inactive_candidate
      * says whether the source envelope lists a source at another location for
      * the region: the uncorrected volume is then used, as in earlier versions.
-     * A phantom whose volumes the input gives has no other volume, and uses
-     * it. The result is 0 or less for a region that is not scored. */
+     * A volume that the input gives (setGivenVolume) is used as it is. The result is 0 or less for a region that is not scored. */
     EGS_Float getSuperpositionVolume(int ireg, int active_source, bool inactive_candidate);
+
+    /*! \brief whether getSuperpositionVolume uses the uncorrected volume of a
+     * region with a corrected one, because the volumes of the sources are not
+     * known */
+    bool usesFullVolumes();
 
     /*! \brief the mass of a region for a history of a superposition run: see
      * getSuperpositionVolume */

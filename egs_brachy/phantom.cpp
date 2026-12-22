@@ -239,6 +239,7 @@ void EB_Phantom::setCorrectedVolume(int ir, double corrected_vol, double unc) {
     corrected_volumes[ir] = corrected_vol;
     volume_uncertainty[ir] = unc;
     volumes_left.erase(ir);
+    given_volumes.erase(ir);
     scoring_norm_ready = false;
 }
 
@@ -263,6 +264,7 @@ void EB_Phantom::fillScoringNorms() {
 void EB_Phantom::setGivenVolume(int ir, double volume, double unc) {
     setCorrectedVolume(ir, volume, unc);
     source_volumes.erase(ir);
+    given_volumes.insert(ir);
 }
 
 void EB_Phantom::setVolumeLeft(int ir, double volume) {
@@ -382,18 +384,19 @@ EGS_Float EB_Phantom::getUncorrectedVolume(int ireg) {
     return volume;
 }
 
-void EB_Phantom::setSourceVolume(int ir, int source, double volume) {
+void EB_Phantom::setSourceVolume(int ir, int source, double volume, double unc) {
     if (volume > 0) {
-        source_volumes[ir].push_back(std::pair<int, double>(source, volume));
+        SourceVolume sv = {source, volume, unc};
+        source_volumes[ir].push_back(sv);
     }
 }
 
 double EB_Phantom::getVolumeOfSources(int ir) {
     double sum = 0;
-    std::map<int, std::vector<std::pair<int, double> > >::const_iterator sv = source_volumes.find(ir);
+    std::map<int, std::vector<SourceVolume> >::const_iterator sv = source_volumes.find(ir);
     if (sv != source_volumes.end()) {
         for (size_t i = 0; i < sv->second.size(); i++) {
-            sum += sv->second[i].second;
+            sum += sv->second[i].volume;
         }
     }
     return sum;
@@ -402,7 +405,7 @@ double EB_Phantom::getVolumeOfSources(int ir) {
 EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool inactive_candidate) {
 
     EGS_Float corrected = getCorrectedVolume(ireg);
-    if (needs_user_geoms) {
+    if (needs_user_geoms || given_volumes.count(ireg)) {
         return corrected;
     }
 
@@ -410,15 +413,15 @@ EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool i
         return inactive_candidate ? getUncorrectedVolume(ireg) : corrected;
     }
 
-    std::map<int, std::vector<std::pair<int, double> > >::const_iterator sv = source_volumes.find(ireg);
+    std::map<int, std::vector<SourceVolume> >::const_iterator sv = source_volumes.find(ireg);
     if (sv == source_volumes.end()) {
         // no source is in the region
         return corrected;
     }
     EGS_Float others = 0;
     for (size_t i = 0; i < sv->second.size(); i++) {
-        if (sv->second[i].first != active_source) {
-            others += sv->second[i].second;
+        if (sv->second[i].source != active_source) {
+            others += sv->second[i].volume;
         }
     }
     if (others <= 0) {
@@ -429,6 +432,11 @@ EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool i
     EGS_Float nominal = getUncorrectedVolume(ireg);
     EGS_Float volume = min((EGS_Float)getVolumeLeft(ireg) + others, nominal);
     return volume > min_volume_fraction*nominal ? volume : 0;
+}
+
+bool EB_Phantom::usesFullVolumes() {
+    // all volumes of the regions of a phantom that needs them are given
+    return !needs_user_geoms && !source_volumes_known && corrected_volumes.size() > given_volumes.size();
 }
 
 EGS_Float EB_Phantom::getSuperpositionMass(int ireg, int active_source, bool inactive_candidate) {
@@ -456,6 +464,37 @@ EGS_Float EB_Phantom::getVolumeUncertainty(int ireg) {
         return -1;
     }
     return has_correction ? volume_uncertainty[ireg] : 0;
+}
+
+EGS_Float EB_Phantom::getDoseVolumeUncertainty(int ireg) {
+
+    EGS_Float unc = getVolumeUncertainty(ireg);
+    std::map<int, std::vector<SourceVolume> >::const_iterator sv = source_volumes.find(ireg);
+    if (sv == source_volumes.end()) {
+        return unc;
+    }
+    std::map<int, double> unc2; // of the volume of each source, squared
+    for (size_t i = 0; i < sv->second.size(); i++) {
+        unc2[sv->second[i].source] += sv->second[i].unc*sv->second[i].unc;
+    }
+    if (unc2.size() < 2) {
+        return unc;
+    }
+
+    // The corrected volume has all of the sources taken off: replace their
+    // part of its uncertainty with that of one source.
+    double all = unc*getCorrectedVolume(ireg);
+    std::map<int, double>::const_iterator su = sources_unc.find(ireg);
+    double sources = su == sources_unc.end() ? 0 : su->second;
+    double others2 = max(0., all*all - sources*sources);
+    EGS_Float largest = -1;
+    for (std::map<int, double>::const_iterator u = unc2.begin(); u != unc2.end(); ++u) {
+        EGS_Float volume = getSuperpositionVolume(ireg, u->first, true);
+        if (volume > 0) {
+            largest = max(largest, (EGS_Float)(sqrt(others2 + u->second)/volume));
+        }
+    }
+    return largest < 0 ? unc : largest;
 }
 
 void EB_Phantom::getCurrentScore(int ireg, double &sum, double &sum2) {
@@ -588,6 +627,7 @@ EB_JSONObject EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) 
         double vol_nom = getUncorrectedVolume(i);
         double vol_cor = getCorrectedVolume(i);
         double vol_err = getVolumeUncertainty(i);
+        double dose_vol_err = getDoseVolumeUncertainty(i);
         bool has_vol_cor = hasVolCor(i);
 
         if (vol_cor <= 0){
@@ -622,14 +662,14 @@ EB_JSONObject EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) 
         // all voxels including zero doses
         avg_dose += dose;
         avg_dose_err +=  dose_err;
-        avg_tot_err += sqrt(dose_err*dose_err + vol_err*vol_err);
+        avg_tot_err += sqrt(dose_err*dose_err + dose_vol_err*dose_vol_err);
 
         // all non zero doses
         if (dose > 0){
             n_gt_0++;
             avg_dose_gt_0 += dose;
             avg_dose_gt_0_err += dose_err;
-            avg_tot_gt_0_err += sqrt(dose_err*dose_err + vol_err*vol_err);
+            avg_tot_gt_0_err += sqrt(dose_err*dose_err + dose_vol_err*dose_vol_err);
         }
 
         // Doses >= 0.2
@@ -637,7 +677,7 @@ EB_JSONObject EB_Phantom::outputDoseStats(EGS_ScoringArray *score, string type) 
             n_gt_20++;
             avg_dose_gt_20 += dose;
             avg_dose_gt_20_err += dose_err;
-            avg_tot_gt_20_err += sqrt(dose_err*dose_err + vol_err*vol_err);
+            avg_tot_gt_20_err += sqrt(dose_err*dose_err + dose_vol_err*dose_vol_err);
             if (has_vol_cor){
                 avg_vol_err_d20 += vol_err;
                 n_vol_cor_d20++;
@@ -830,7 +870,8 @@ void EB_Phantom::outputTopDoses(int top_n, vector<RegionResult> region_results) 
         RegionResult rr = *rrit;
 
         double vol = getCorrectedVolume(rr.reg);
-        double dv = getVolumeUncertainty(rr.reg);
+        double volume_unc = getVolumeUncertainty(rr.reg);
+        double dv = getDoseVolumeUncertainty(rr.reg);
         double uncorvol = getUncorrectedVolume(rr.reg);
         double total_tlen_unc = std::sqrt(dv*dv + rr.tlen_err*rr.tlen_err);
         double total_edep_unc = std::sqrt(dv*dv + rr.edep_err*rr.edep_err);
@@ -849,7 +890,7 @@ void EB_Phantom::outputTopDoses(int top_n, vector<RegionResult> region_results) 
             med,
             vol,
             uncorvol,
-            100*dv,
+            100*volume_unc,
             rr.tlen,
             100*total_tlen_unc,
             100*rr.tlen_err,
@@ -1039,7 +1080,7 @@ void EB_Phantom::output3DDoses(ostream &out, EGS_ScoringArray *score, string typ
             if (loop == 0) {
                 out << result << "\t";
             } else {
-                dv = getVolumeUncertainty(ireg);
+                dv = getDoseVolumeUncertainty(ireg);
                 out << sqrt(dr*dr + dv*dv) << "\t";
             }
 
@@ -1155,8 +1196,8 @@ void EB_Phantom::writeVoxelInfo(ostream &out) {
         if (edep_score) {
             getResult(edep_score, i, "edep", r_edep, dr_edep);
         }
-        dv = getVolumeUncertainty(i);
-        out << i << ", " << getCorrectedVolume(i) << ", " << getUncorrectedVolume(i) << ", " << dv << ", ";
+        dv = getDoseVolumeUncertainty(i);
+        out << i << ", " << getCorrectedVolume(i) << ", " << getUncorrectedVolume(i) << ", " << getVolumeUncertainty(i) << ", ";
         out << getRealMass(i) << ", " << getRealRho(i) << ", " << EGS_BaseGeometry::getMediumName(geometry->medium(i)) << ", ";
         out << r << ", " << sqrt(dr*dr + dv*dv) << ", " << dr;
         if (edep_score){
