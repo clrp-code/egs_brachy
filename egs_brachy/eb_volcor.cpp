@@ -489,19 +489,6 @@ void VolumeCorrector::setupOptions() {
 
         delete file_cor_inp;
     }
-
-    // The corrections look for the region of a phantom that a point is in.
-    // A phantom of a type whose volumes have to be given is left as it is.
-    for (size_t p=0; p < phantoms.size(); p++) {
-        if (!phantoms[p]->hasOnePosition() && !phantoms[p]->needs_user_geoms &&
-                (source_opts->mode != NO_CORRECTION || gen_opts->mode != NO_CORRECTION)) {
-            egsFatal("\nVolumeCorrector: the phantom '%s' is placed at more than one position in\n"
-                     "the simulation geometry. The source and extra volume corrections need a phantom\n"
-                     "that is placed at one position.\n",
-                     phantoms[p]->geometry->getName().c_str());
-        }
-    }
-
 }
 
 // whether a point is within the extent of a phantom, or a phantom is at more

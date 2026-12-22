@@ -10,14 +10,13 @@ those of the same input without the transformation, for the random points and
 the voxel rays, in a superposition run, when an auto envelope with a
 transformation holds the phantom, and with one transformation in another.
 
-A phantom at two positions must stop, unless there is no volume correction or
-it is of a type whose volumes have to be given: that volume must stay as it is,
-and the volumes of the other phantom must be corrected. A warning says that the
-doses are added up. There must also be a warning when the shape of the source
-volume correction, which holds a source at the origin, was moved with the
-geometry and misses the sources, and when the shape of the extra volume
-correction was not moved with it and misses the phantom. The metadata of the dose
-file must have the position of the phantom.
+A phantom at two positions must stop, also when the second one is in another
+base region of a CD geometry, unless its volumes are given: those must stay as
+they are, and the volumes of another phantom must be corrected. There must be a
+warning when the shape of the source volume correction, which holds a source at
+the origin, was moved with the geometry and misses the sources, and when the
+shape of the extra volume correction was not moved with it and misses the
+phantom. The metadata of the dose file must have the position of the phantom.
 
 """
 
@@ -119,6 +118,31 @@ SECOND = """
         library = egs_gunion
         geometries = moved second
     :stop geometry:
+"""
+
+# the same in a CD geometry, one in each base region
+SECOND_IN_CD = """
+    :start geometry:
+        name = halves
+        library = egs_planes
+        type = EGS_Xplanes
+        positions = -10 10 30
+    :stop geometry:
+""" + SECOND.replace("""        library = egs_gunion
+        geometries = moved second
+""", """        library = egs_cdgeometry
+        base geometry = halves
+        set geometry = 0 moved
+        set geometry = 1 second
+""")
+
+# the volumes of both in the input
+BOTH_VOLUMES = """    :start phantom region volumes:
+        phantom name = phantom
+        region numbers = %s
+        region volumes = %s
+    :stop phantom region volumes:
+:stop volume correction:
 """
 
 # a phantom at two positions whose volume must be given, beside the first one
@@ -245,18 +269,23 @@ def compare_results(egslst, inp_name):
 
     name = inp_name + "_changed"
     both = [("simulation geometry = moved", "simulation geometry = both")]
-    summed = "The phantom '%s' is at more than one position in the simulation geometry.\n"
+    copies = "copies of the phantom geometry '%s' are at several positions\nin the geometry 'both'."
     actual["two positions, stops"] = stops_with(
-        inp, name, both + [(MOVED, MOVED + SECOND)],
-        "the phantom 'phantom' is placed at more than one position in\nthe simulation geometry.")
-    actual["two positions, no correction"] = runs_with(
-        inp, name, both + [(MOVED, MOVED + SECOND), ("correction type = correct", "correction type = none")],
-        summed % "phantom")
+        inp, name, both + [(MOVED, MOVED + SECOND)], copies % "phantom")
+    actual["two positions in a CD geometry, stops"] = stops_with(
+        inp, name, both + [(MOVED, MOVED + SECOND_IN_CD)], copies % "phantom")
+    volumes = [2*v for v in nominal_volumes()]
+    code, text, _ = run_changed_input(
+        inp, name, both + [(MOVED, MOVED + SECOND), (":stop volume correction:\n", BOTH_VOLUMES % (
+            ", ".join(str(i) for i in range(12)), ", ".join("%.8g" % v for v in volumes)))])
+    actual["two positions, volumes given"] = (
+        code == 0 and copies % "phantom" in text and len(volumes_in(text)) == 12 and
+        all(abs(a - b) < 1E-3*b for a, b in zip(volumes_in(text), volumes)))
     code, text, _ = run_changed_input(
         inp, name, both + [(MOVED, MOVED + BOTH_AND_CELLS), (":stop volume correction:\n", CELL_VOLUME),
                            ("phantom geometries = phantom", "phantom geometries = phantom cell")])
     actual["two positions, given volume"] = (
-        code == 0 and summed % "cell" in text and volumes_in(text, "cell") == [2])
+        code == 0 and copies % "cell" in text and volumes_in(text, "cell") == [2])
     actual["two positions, given volume, volumes of the other phantom"] = same_volumes(
         volumes_in(text, "phantom"), expected_volumes())
     actual["source shape moved, warning"] = runs_with(

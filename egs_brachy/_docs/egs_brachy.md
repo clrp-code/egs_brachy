@@ -248,7 +248,8 @@ These stay as they are, because egs_brachy moves them to the locations of the so
 A phantom should be at one position in the simulation geometry, because
 egs_brachy has one volume and one dose for each of its voxels. egs_brachy stops
 when copies of a phantom are at several positions, for example:
- - the phantom, and a copy of it made with `egs_gtransformed` or a `replica` input
+ - the phantom and a copy of it made with `egs_gtransformed` or a `replica` input,
+   both in the simulation geometry
  - a phantom in an auto-envelope with several transformations
  - a phantom in a repeater (`EGS_XYZRepeater`, `EGS_RadialRepeater`) or a lattice
    (`egs_lattice`)
@@ -257,7 +258,7 @@ For the dose at each position, define a separate geometry there, and list them a
 in `phantom geometries`. For the mean dose in the copies, for example in voxels
 placed symmetrically around a source, give the volume of all copies together for
 each region of the phantom in a `phantom region volumes` block. egs_brachy then
-gives a warning and runs. The volumes of a lattice that is itself the phantom must
+gives a warning and runs, and the volume corrections do not change these volumes. The volumes of a lattice that is itself the phantom must
 also be those of all copies, because the copies have the same regions.
 
 A geometry in which a spectrum is scored must be at one position. Sources can be

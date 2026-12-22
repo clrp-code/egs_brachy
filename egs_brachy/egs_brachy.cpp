@@ -712,9 +712,13 @@ void EB_Application::checkPhantomPositions(const vector<GivenVolume> &given) {
     for (size_t p=0; p < phantom_geoms.size(); p++) {
         EGS_BaseGeometry *phantom = phantom_geoms[p]->geometry;
         const string name = phantom->getName();
-        const string repeater = ginfo.repeaterOf(name);
+        string repeater = ginfo.repeaterOf(name);
         if (repeater.empty()) {
-            continue;
+            if (phantom_geoms[p]->hasOnePosition()) {
+                continue;
+            }
+            // e.g. a transformed copy in another base region of a CD geometry
+            repeater = geometry->getName();
         }
 
         // readGivenVolumes makes sure that these are different regions
@@ -924,8 +928,7 @@ int EB_Application::createPhantoms() {
                 "of its voxels. Use the geometry that it is a copy of as the phantom instead:\n"
                 "'%s' in 'phantom geometries' scores the dose in the copy. The\n"
                 "positions in its dose files are those before the transformation.\n"
-                "With several copies, define one XYZ geometry for each: the doses of all the\n"
-                "copies of one geometry are added up.\n",
+                "With several copies, define one XYZ geometry for each.\n",
                 name.c_str(), ginfo.volumeGeometry(phant_geom)->getName().c_str()
             );
         }
@@ -948,13 +951,7 @@ int EB_Application::createPhantoms() {
         EB_Phantom *phantom = new EB_Phantom(this, phant_geom, global_regions, nsources, &pevent_pub);
         EGS_AffineTransform to_sim;
         bool one_position = ginfo.positionOf(phant_geom, to_sim);
-        phantom->setPosition(to_sim, one_position);
-        if (!one_position) {
-            egsWarning("\nThe phantom '%s' is at more than one position in the simulation geometry.\n"
-                       "All the positions score in the same regions, so its doses are the sums over the\n"
-                       "positions. For the dose at each position, define one geometry for each, with a\n"
-                       "name of its own.\n", name.c_str());
-        }
+        phantom->setPosition(to_sim, one_position); // checkPhantomPositions stops if there are several
         phantom_geoms.push_back(phantom);
 
     }
