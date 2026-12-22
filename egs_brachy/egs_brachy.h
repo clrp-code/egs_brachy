@@ -267,9 +267,10 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
      * input and have none, except those in which no dose is scored anyway */
     void warnRegionsWithoutVolume(EB_Phantom *phant);
 
-    /*! \brief warn about phantoms of a superposition run whose volumes are
-     * corrected without a source volume correction */
-    void warnSourceVolumesUnknown();
+    /*! \brief warn about phantoms of a superposition run with voxels that a
+     * source can be in, whose volumes are corrected without a source volume
+     * correction */
+    void warnSourceVolumesMissing();
 
     /*! \brief run the volume correction routines */
     int correctVolumes();

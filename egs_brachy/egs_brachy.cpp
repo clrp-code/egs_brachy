@@ -845,8 +845,10 @@ int EB_Application::correctVolumes() {
             given[v].phantom->setGivenVolume(given[v].region, given[v].volume);
         }
 
-        if (superposition) {
-            warnSourceVolumesUnknown();
+        if (superposition && nsources > 1) {
+            envelope_sources.presentNone();
+            warnSourceVolumesMissing();
+            envelope_sources.presentAll();
         }
 
         delete vol_cor_inp;
@@ -884,12 +886,21 @@ int EB_Application::correctVolumes() {
 
 // Without a source volume correction, egs_brachy does not know how much of a
 // voxel the source that is present in a history takes up, see
-// EB_Phantom::getSuperpositionVolume.
-void EB_Application::warnSourceVolumesUnknown() {
+// EB_Phantom::getSuperpositionVolume. That does not matter for a phantom that
+// no source is in, e.g. outside of a needle or an eye plaque. No source is
+// present when this is called, so hasInactiveGeom is true for each region that
+// one can be in.
+void EB_Application::warnSourceVolumesMissing() {
 
     string names;
     for (size_t p=0; p < phantom_geoms.size(); p++) {
-        if (phantom_geoms[p]->usesFullVolumes()) {
+        const set<int> &regions = phantom_geoms[p]->global_regions;
+        bool missing = false;
+        for (set<int>::const_iterator r = regions.begin(); r != regions.end() && !missing; ++r) {
+            missing = phantom_geoms[p]->sourceVolumesMissing(ginfo.phantomRegFromRegion(*r)) &&
+                      superpos_geom->hasInactiveGeom(*r - superpos_offset);
+        }
+        if (missing) {
             names += (names.empty() ? "'" : ", '") + phantom_geoms[p]->geometry->getName() + "'";
         }
     }

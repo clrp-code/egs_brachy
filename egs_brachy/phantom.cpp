@@ -240,6 +240,7 @@ void EB_Phantom::setCorrectedVolume(int ir, double corrected_vol, double unc) {
     volume_uncertainty[ir] = unc;
     volumes_left.erase(ir);
     given_volumes.erase(ir);
+    file_volumes.erase(ir);
     scoring_norm_ready = false;
 }
 
@@ -265,6 +266,11 @@ void EB_Phantom::setGivenVolume(int ir, double volume, double unc) {
     setCorrectedVolume(ir, volume, unc);
     source_volumes.erase(ir);
     given_volumes.insert(ir);
+}
+
+void EB_Phantom::setFileVolume(int ir, double volume, double unc) {
+    setCorrectedVolume(ir, volume, unc);
+    file_volumes.insert(ir);
 }
 
 void EB_Phantom::setVolumeLeft(int ir, double volume) {
@@ -434,9 +440,8 @@ EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool i
     return volume > min_volume_fraction*nominal ? volume : 0;
 }
 
-bool EB_Phantom::usesFullVolumes() {
-    // all volumes of the regions of a phantom that needs them are given
-    return !needs_user_geoms && !source_volumes_known && corrected_volumes.size() > given_volumes.size();
+bool EB_Phantom::sourceVolumesMissing(int ir) {
+    return !needs_user_geoms && !source_volumes_known && hasVolCor(ir) && !given_volumes.count(ir);
 }
 
 EGS_Float EB_Phantom::getSuperpositionMass(int ireg, int active_source, bool inactive_candidate) {
@@ -470,7 +475,7 @@ EGS_Float EB_Phantom::getDoseVolumeUncertainty(int ireg) {
 
     EGS_Float unc = getVolumeUncertainty(ireg);
     std::map<int, std::vector<SourceVolume> >::const_iterator sv = source_volumes.find(ireg);
-    if (sv == source_volumes.end()) {
+    if (needs_user_geoms || sv == source_volumes.end()) {
         return unc;
     }
     std::map<int, double> unc2; // of the volume of each source, squared
@@ -481,17 +486,27 @@ EGS_Float EB_Phantom::getDoseVolumeUncertainty(int ireg) {
         return unc;
     }
 
-    // The corrected volume has all of the sources taken off: replace their
-    // part of its uncertainty with that of one source.
-    double all = unc*getCorrectedVolume(ireg);
-    std::map<int, double>::const_iterator su = sources_unc.find(ireg);
-    double sources = su == sources_unc.end() ? 0 : su->second;
-    double others2 = max(0., all*all - sources*sources);
+    // The volume with one source present is the full volume less that of the
+    // source and what the extra correction takes off. With a file, it is the
+    // volume in the file and those of the sources that are absent, whose
+    // uncertainties are added up: they come from the same random points.
+    const bool from_file = file_volumes.count(ireg) > 0;
+    double fixed_unc = 0;
+    if (from_file) {
+        fixed_unc = unc*getCorrectedVolume(ireg);
+    } else if (extra_unc.count(ireg)) {
+        fixed_unc = extra_unc[ireg];
+    }
+    double sum = 0;
+    for (std::map<int, double>::const_iterator u = unc2.begin(); u != unc2.end(); ++u) {
+        sum += sqrt(u->second);
+    }
     EGS_Float largest = -1;
     for (std::map<int, double>::const_iterator u = unc2.begin(); u != unc2.end(); ++u) {
         EGS_Float volume = getSuperpositionVolume(ireg, u->first, true);
+        double sources_unc = from_file ? sum - sqrt(u->second) : sqrt(u->second);
         if (volume > 0) {
-            largest = max(largest, (EGS_Float)(sqrt(others2 + u->second)/volume));
+            largest = max(largest, (EGS_Float)(sqrt(fixed_unc*fixed_unc + sources_unc*sources_unc)/volume));
         }
     }
     return largest < 0 ? unc : largest;

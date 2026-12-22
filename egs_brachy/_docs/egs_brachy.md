@@ -1782,8 +1782,10 @@ a voxel the present source takes up, and uses the full volume of a voxel while
 an absent source is listed for it. The doses of voxels that hold parts of
 several sources, or of a source and another object, are then not exact: run the
 source volume correction as well. The same holds for an `extra volume correction`
-without a source volume correction. egs\_brachy prints a warning in both cases. A
-volume given in a `phantom region volumes` block is used as given in every history.
+without a source volume correction. egs\_brachy prints a warning in both cases if a
+source can be in a voxel with a corrected volume. The source volume correction is
+not needed when the sources stay outside of the phantom, for example in a needle or
+an eye plaque. A volume given in a `phantom region volumes` block is used as given in every history.
 
 The uncertainty of the dose in a voxel includes that of its volume. In a voxel
 that holds the sources of several locations, it is the largest of the

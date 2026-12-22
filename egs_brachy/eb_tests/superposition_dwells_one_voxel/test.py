@@ -7,11 +7,18 @@ history only one source is there, so the dose must be scored with the volume of
 the voxel less that of one source. egs_brachy used the full volume, and the dose
 was 1.309E-12.
 
+The uncertainty that the volume adds to the dose is that of the volume of one
+source, and egs_brachy reported 0. When the volume of the voxel comes from a file,
+which has all five taken off, those of the other four are added again: their
+uncertainties add up, because the same random points are used for each of them.
+
 """
 
+import math
+import os
 import re
 
-from eb_tests.utils import extract_all_doses
+from eb_tests.utils import extract_all_doses, run_changed_input
 
 EGSINP = "superposition_dwells_one_voxel.egsinp"
 TIME_LIMIT_S_PER_MHZ = 4/2993. # s / MHz
@@ -30,6 +37,46 @@ expected_doses = {
 # a dose passes if it is within N_SIGMA of the expected dose, where sigma
 # is the uncertainty reported by the run being tested
 N_SIGMA = 4
+
+VOLUME = 0.13552 - 4/3.*math.pi*0.2**3 # of the voxel with one source
+SHAPE_VOLUME = 4/3.*math.pi*0.21**3
+FILE_BLOCK = """    :start volume correction from file:
+        phantom file = lower %s
+    :stop volume correction from file:
+:stop volume correction:
+"""
+
+
+def volume_uncertainties(name):
+    """ratio of the uncertainty that the volume adds to the dose to the
+    expected one, without and with a volume correction file"""
+
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), EGSINP)) as f:
+        inp = f.read()
+    volcor = name + "_volumes.volcor"
+    with open(volcor, "w") as f:
+        f.write("1\n0 0 0\n")
+
+    ratios = {}
+    few_points = ("(cm^-3) = 1E6\n        :start shape:\n            type = sphere\n            radius = 0.21\n"
+                  "        :stop shape:\n    :stop source volume",
+                  "(cm^-3) = 1E5\n        :start shape:\n            type = sphere\n            radius = 0.21\n"
+                  "        :stop shape:\n    :stop source volume")
+    try:
+        for run, changes, sources in (("calculated", [], 1),
+                                      ("file", [(":stop volume correction:\n", FILE_BLOCK % volcor)], 4)):
+            _, text, _ = run_changed_input(inp, name, [few_points] + changes)
+            points = re.search(r"Number of source points used += +(\d+)", text)
+            row = re.search(r"^ +0 +0 +\S+\(\S+\) \+/- .*?\( *\S+%, +(\S+)%\)", text, re.M)
+            if points and row:
+                p = (0.2/0.21)**3 # of a point in the shape to be in the source
+                unc = sources*SHAPE_VOLUME*math.sqrt(p*(1 - p)/int(points.group(1)))/VOLUME
+                ratios[run] = float(row.group(1))/(100*unc)
+            else:
+                ratios[run] = 0.
+    finally:
+        os.remove(volcor)
+    return ratios
 
 
 def compare_results(egslst, inp_name):
@@ -54,5 +101,9 @@ def compare_results(egslst, inp_name):
                       % (kind, region, dose, 100*unc, exp))
                 passed = False
 
-    expected = {"finished": True, "placements": expected_placements, "doses": expected_doses}
+    actual["volume uncertainty / expected"] = volume_uncertainties(inp_name + "_changed")
+    passed = passed and all(abs(ratio - 1) < 0.05 for ratio in actual["volume uncertainty / expected"].values())
+
+    expected = {"finished": True, "placements": expected_placements, "doses": expected_doses,
+                "volume uncertainty / expected": {"calculated": 1, "file": 1}}
     return passed, actual, expected
