@@ -37,6 +37,7 @@ def run_text(sandbox, text, tmp_path, name="eb_test_run", args=()):
     with open(egsinp, "w") as f:
         f.write(text)
     code, out, err = sandbox.run(egsinp, name=name, args=args)
+    assert "layer ignored" not in (out + err), "A geometry or shape layer was ignored in " + name
     assert code == 0 and "Finished simulation" in out, (
         "The simulation did not finish (exit code %s).\n"
         "--- end of the output ---\n%s\n--- end of the error output ---\n%s"
