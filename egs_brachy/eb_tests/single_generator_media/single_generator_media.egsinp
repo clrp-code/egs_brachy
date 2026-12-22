@@ -1,0 +1,119 @@
+# Four seeds in a phantom in which the medium or the density differs from one
+# seed to the next, run with a single generator: every particle is transported
+# in the first seed and copied to the others when it leaves it.
+#
+# multiple_generator.egsinp is the same simulation with one generator per seed
+# and more histories. It gives the expected doses (gold_standard.3ddose).
+
+:start run control:
+    ncase = 1000000
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.012
+    AP = 0.001
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+    single generator = yes
+:stop run mode:
+
+:start geometry definition:
+
+    # 3 x 3 x 3 voxels of 1 cm: prostate, with one voxel of calcification in
+    # the centre, a slab of adipose tissue and one voxel of prostate that has
+    # twice the density (region 16 = 1 + 3*(2 + 3*1))
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type    = EGS_XYZGeometry
+        x-planes = -1.5, -0.5, 0.5, 1.5
+        y-planes = -1.5, -0.5, 0.5, 1.5
+        z-planes = -1.5, -0.5, 0.5, 1.5
+        :start media input:
+            media = PROSTATE_WW86 CALCIFICATION_ICRU46 ADIPOSE1_WW86
+            set medium = 1 1 1 1 1 1 1
+            set medium = 2 2 0 2 0 2 2
+            set relative density = 16 2.0
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        library = egs_glib
+        name = seed
+        include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/6702/6702.geom
+    :stop geometry
+
+    :start geometry:
+        library = egs_autoenvelope
+        name = phantom_w_source
+        base geometry = phantom
+
+        :start inscribed geometry:
+            inscribed geometry name = seed
+
+            :start transformations:
+                include file = $EGS_HOME/egs_brachy/eb_tests/single_generator_media/transforms
+            :stop transformations:
+
+            :start region discovery:
+                density of random points (cm^-3) = 1E6
+                include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/6702/boundary.shape
+            :stop region discovery:
+
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E7
+        include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/6702/boundary.shape
+    :stop source volume correction:
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+        library = egs_isotropic_source
+        name = 6702
+        charge = 0
+        include file = $EGS_HOME/egs_brachy/eb_tests/test_geoms/6702/6702.shape
+
+        :start spectrum:
+            type = tabulated spectrum
+            spectrum file = $EGS_HOME/egs_brachy/lib/spectra/I125_TG43.spectrum
+        :stop spectrum:
+    :stop source:
+
+    :start transformations:
+        include file = $EGS_HOME/egs_brachy/eb_tests/single_generator_media/transforms
+    :stop transformations:
+
+    simulation source = 6702
+
+:stop source definition:
+
+:start scoring options:
+    score energy deposition = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = PROSTATE_WW86, CALCIFICATION_ICRU46, ADIPOSE1_WW86
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 31 41
+:stop rng definition:

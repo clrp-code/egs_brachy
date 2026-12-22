@@ -1,0 +1,152 @@
+# Three sources of 1 MeV electrons in water, lung and bone, run with a single
+# generator: every electron is transported in the first source and copied to
+# the others when it leaves it.
+#
+# multiple_generator.egsinp is the same simulation with one generator per
+# source and more histories. It gives the expected energy deposition doses
+# (gold_standard.3ddose).
+
+:start run control:
+    ncase = 60000
+:stop run control:
+
+:start media definition:
+    AE = 0.521
+    UE = 2.012
+    AP = 0.001
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+    single generator = yes
+:stop run mode:
+
+:start geometry definition:
+
+    # three voxels of 1 cm: water, lung and bone
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type    = EGS_XYZGeometry
+        x-planes = -1.5, -0.5, 0.5, 1.5
+        y-planes = -0.5, 0.5
+        z-planes = -0.5, 0.5
+        :start media input:
+            media = WATER_0.998 LUNG_BLOODFILLED_WW86 CORTICAL_BONE_WW86
+            set medium = 1 1 0 0 0 0 1
+            set medium = 2 2 0 0 0 0 2
+        :stop media input:
+    :stop geometry:
+
+    # a plastic cylinder that most of the electrons leave
+    :start geometry:
+        name = seed
+        library = egs_rz
+        radii = 0.04
+        z-planes = -0.15 0.15
+        :start media input:
+            media = PMMA
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        library = egs_autoenvelope
+        name = phantom_w_source
+        base geometry = phantom
+
+        :start inscribed geometry:
+            inscribed geometry name = seed
+
+            :start transformations:
+                include file = $EGS_HOME/egs_brachy/eb_tests/single_generator_electrons/transforms
+            :stop transformations:
+
+            :start region discovery:
+                density of random points (cm^-3) = 1E6
+                :start shape:
+                    type = cylinder
+                    radius = 0.0401
+                    height = 0.3002
+                :stop shape:
+            :stop region discovery:
+
+        :stop inscribed geometry:
+    :stop geometry:
+
+    :start geometry:
+        name = box
+        library = egs_box
+        box size = 6
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = final
+        library = egs_genvelope
+        base geometry = box
+        inscribed geometries = phantom_w_source
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+    simulation geometry = final
+
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E7
+        :start shape:
+            type = cylinder
+            radius = 0.0401
+            height = 0.3002
+        :stop shape:
+    :stop source volume correction:
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+        library = egs_isotropic_source
+        name = electrons
+        charge = -1
+
+        :start shape:
+            type = cylinder
+            radius = 0.03
+            height = 0.25
+        :stop shape:
+
+        :start spectrum:
+            type = monoenergetic
+            energy = 1.0
+        :stop spectrum:
+    :stop source:
+
+    :start transformations:
+        include file = $EGS_HOME/egs_brachy/eb_tests/single_generator_electrons/transforms
+    :stop transformations:
+
+    simulation source = electrons
+
+:stop source definition:
+
+:start scoring options:
+    score energy deposition = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998, LUNG_BLOODFILLED_WW86, CORTICAL_BONE_WW86
+:stop scoring options:
+
+# electrons are transported down to 10 keV everywhere
+include file = $EGS_HOME/egs_brachy/lib/transport/electron_transport_10keV
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 53 59
+:stop rng definition:

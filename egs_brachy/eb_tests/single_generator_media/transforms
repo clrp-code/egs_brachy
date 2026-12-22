@@ -1,0 +1,22 @@
+# One seed in each kind of voxel of the phantom. The first seed is the one in
+# which every particle is transported when a single generator is used.
+
+# in PROSTATE_WW86
+:start transformation:
+    translation = -1.01, 0.02, 0.01
+:stop transformation:
+
+# in the CALCIFICATION_ICRU46 voxel
+:start transformation:
+    translation = 0.03, -0.02, 0.02
+:stop transformation:
+
+# in ADIPOSE1_WW86
+:start transformation:
+    translation = 0.98, 0.01, -0.03
+:stop transformation:
+
+# in the voxel of PROSTATE_WW86 with twice the density
+:start transformation:
+    translation = 0.02, 1.01, -0.02
+:stop transformation:
