@@ -631,8 +631,29 @@ namespace {
 class EnvelopeSources : public ebvolcor::SourceSwitch {
     EGS_ASwitchedEnvelope *envelope;
     int nsources;
+    int offset;                // first region of the envelope in the simulation geometry
+    vector<int> first_regions; // of each inscribed copy, in the envelope
 public:
-    EnvelopeSources(EGS_ASwitchedEnvelope *env, int nsrc) : envelope(env), nsources(nsrc) {}
+    EnvelopeSources(EGS_ASwitchedEnvelope *env, int nsrc, int first_region) :
+        envelope(env), nsources(nsrc), offset(first_region) {
+        if (!envelope) {
+            return;
+        }
+        // the copies follow the base geometry, in the order of their locations
+        EGS_BaseGeometry *base = envelope->getLocalFromGlobalReg(0).first;
+        for (int ir = envelope->regions() - 1; ir > 0; ir--) {
+            pair<EGS_BaseGeometry *, int> local = envelope->getLocalFromGlobalReg(ir);
+            if (local.first == base) {
+                break;
+            }
+            ir -= local.second;
+            first_regions.insert(first_regions.begin(), ir);
+        }
+    }
+    int locationOf(int global_reg) {
+        return int(upper_bound(first_regions.begin(), first_regions.end(), global_reg - offset)
+                   - first_regions.begin()) - 1;
+    }
     void presentOnly(int source) {
         envelope->setActiveByIndex(source);
     }
@@ -659,7 +680,7 @@ int EB_Application::correctVolumes() {
         return 1;
     }
 
-    EnvelopeSources envelope_sources(superpos_geom, nsources);
+    EnvelopeSources envelope_sources(superpos_geom, nsources, superpos_offset);
     bool superposition = run_mode == RM_SUPERPOSITION;
     if (superposition) {
         envelope_sources.presentAll();

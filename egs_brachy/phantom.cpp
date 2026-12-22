@@ -369,6 +369,17 @@ void EB_Phantom::setSourceVolume(int ir, int source, double volume) {
     }
 }
 
+double EB_Phantom::getVolumeOfSources(int ir) {
+    double sum = 0;
+    std::map<int, std::vector<std::pair<int, double> > >::const_iterator sv = source_volumes.find(ir);
+    if (sv != source_volumes.end()) {
+        for (size_t i = 0; i < sv->second.size(); i++) {
+            sum += sv->second[i].second;
+        }
+    }
+    return sum;
+}
+
 EGS_Float EB_Phantom::getSuperpositionVolume(int ireg, int active_source, bool inactive_candidate) {
 
     EGS_Float corrected = getCorrectedVolume(ireg);

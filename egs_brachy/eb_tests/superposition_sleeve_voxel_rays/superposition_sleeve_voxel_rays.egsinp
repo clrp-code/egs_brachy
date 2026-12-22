@@ -1,0 +1,162 @@
+# Superposition with a source in a sleeve: the envelope inscribes the sleeve and
+# the source together, and only the source is listed in `source geometries`.
+:start run control:
+ ncase = 200000
+:stop run control:
+:start run mode:
+ run mode = superposition
+:stop run mode:
+:start media definition:
+ AE=0.512
+ UE=2.012
+ AP=0.001
+ UP=1.5
+ material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+:start geometry definition:
+:start geometry:
+ name = seed
+ library = egs_rz
+ radii = 0.045
+ z-planes = -0.15 0.15
+ :start media input:
+  media = WATER_0.998
+ :stop media input:
+:stop geometry:
+:start geometry:
+ name = phantom
+ library = egs_ndgeometry
+ type = EGS_XYZGeometry
+ x-slabs = -0.9 0.2 9
+ y-slabs = -0.9 0.2 9
+ z-slabs = -1.3 0.2 13
+ :start media input:
+  media = WATER_0.998
+ :stop media input:
+:stop geometry:
+:start geometry:
+ name = sleeve
+ library = egs_rz
+ radii = 0.07
+ z-planes = -0.18 0.18
+ :start media input:
+  media = PMMA
+ :stop media input:
+:stop geometry:
+:start geometry:
+ name = sleeved
+ library = egs_genvelope
+ base geometry = sleeve
+ inscribed geometries = seed
+:stop geometry:
+:start geometry:
+ name = loaded
+ library = egs_autoenvelope
+ type = EGS_ASwitchedEnvelope
+ base geometry = phantom
+ :start inscribed geometry:
+  inscribed geometry name = sleeved
+  :start transformations:
+:start transformation:
+ translation = 0 0 0
+:stop transformation:
+:start transformation:
+ translation = 0 0 0.5
+:stop transformation:
+:start transformation:
+ translation = 0.2 0.2 0
+:stop transformation:
+:start transformation:
+ translation = -0.4 0 -0.4
+:stop transformation:
+  :stop transformations:
+  :start region discovery:
+   action = discover
+   density of random points (cm^-3) = 1E8
+:start shape:
+ type = cylinder
+ radius = 0.071
+ height = 0.37
+:stop shape:
+  :stop region discovery:
+ :stop inscribed geometry:
+:stop geometry:
+:start geometry:
+ name = tank
+ library = egs_box
+ box size = 8
+ :start media input:
+  media = WATER_0.998
+ :stop media input:
+:stop geometry:
+:start geometry:
+ name = final
+ library = egs_genvelope
+ base geometry = tank
+ inscribed geometries = loaded
+:stop geometry:
+ source geometries = seed
+ phantom geometries = phantom
+ simulation geometry = final
+ source envelope geometry = loaded
+:stop geometry definition:
+:start volume correction:
+:start source volume correction:
+ correction type = correct
+ density of random points (cm^-3) = 1e+08
+:start shape:
+ type = cylinder
+ radius = 0.0451
+ height = 0.3002
+:stop shape:
+:stop source volume correction:
+:start extra volume correction:
+ correction type = correct
+ method = voxel rays
+ rays per voxel edge = 12
+:start shape:
+ type = box
+ box size = 1.7 1.7 2.5
+ :start transformation:
+  translation = 0 0 0
+ :stop transformation:
+:stop shape:
+:stop extra volume correction:
+:stop volume correction:
+:start source definition:
+:start source:
+ name = s
+ library = egs_isotropic_source
+ charge = 0
+:start shape:
+ type = cylinder
+ radius = 0.03
+ height = 0.25
+:stop shape:
+ :start spectrum:
+  type = monoenergetic
+  energy = 0.05
+ :stop spectrum:
+:stop source:
+:start transformations:
+:start transformation:
+ translation = 0 0 0
+:stop transformation:
+:start transformation:
+ translation = 0 0 0.5
+:stop transformation:
+:start transformation:
+ translation = 0.2 0.2 0
+:stop transformation:
+:start transformation:
+ translation = -0.4 0 -0.4
+:stop transformation:
+:stop transformations:
+ simulation source = s
+:stop source definition:
+:start scoring options:
+ score energy deposition = yes
+ muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+ muen for media = WATER_0.998
+:stop scoring options:
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default

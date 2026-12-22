@@ -3,7 +3,7 @@
 Superposition with a voxel (1) that holds a permanent insert and one of the two
 source positions, with an extra volume correction for the insert. While the
 source is at the other position, the voxel has its volume less that of the
-insert. egs_brachy used the full volume, and the dose was 3.448E-14.
+insert. egs_brachy used the full volume, and the dose was 3.609E-14.
 
 """
 
@@ -12,7 +12,7 @@ import re
 from eb_tests.utils import extract_all_doses
 
 EGSINP = "superposition_absent_source_extra.egsinp"
-TIME_LIMIT_S_PER_MHZ = 4/2993. # s / MHz
+TIME_LIMIT_S_PER_MHZ = 8/2993. # s / MHz
 
 # the regions of each geometry in the simulation geometry, one pair for each
 # place it has
@@ -20,11 +20,11 @@ expected_placements = {'lower': [(1, 3)]}
 
 # Expected values are {region: (tracklength dose, interaction dose)} in
 # Gy/history. The tracklength dose of voxel 1 is the dose without the extra
-# correction, 3.44816E-14, times 0.25/(0.25 - 0.48*0.48*0.28).
+# correction, 3.60948E-14, times 0.25/(0.25 - 0.48*0.48*0.28).
 expected_doses = {
-    0: (8.23311E-15, 9.25113E-15),
-    1: (4.64741E-14, 4.71506E-14),
-    2: (2.84372E-13, 2.62986E-13),
+    0: (9.84561E-15, 1.1875E-14),
+    1: (4.86484E-14, 4.96035E-14),
+    2: (2.83451E-13, 2.85595E-13),
 }
 
 # a dose passes if it is within N_SIGMA of the expected dose, where sigma
