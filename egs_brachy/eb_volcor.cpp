@@ -491,7 +491,7 @@ void VolumeCorrector::setupOptions() {
     }
 
     // The corrections look for the region of a phantom that a point is in.
-    // They do not change volumes that are given in the input.
+    // A phantom of a type whose volumes have to be given is left as it is.
     for (size_t p=0; p < phantoms.size(); p++) {
         if (!phantoms[p]->hasOnePosition() && !phantoms[p]->needs_user_geoms &&
                 (source_opts->mode != NO_CORRECTION || gen_opts->mode != NO_CORRECTION)) {
@@ -504,14 +504,34 @@ void VolumeCorrector::setupOptions() {
 
 }
 
+// whether a point is within the extent of a phantom, or a phantom is at more
+// than one position, for which that is not known
+bool VolumeCorrector::isInPhantom(const EGS_Vector &point) {
+    for (size_t p=0; p < phantoms.size(); p++) {
+        if (!phantoms[p]->hasOnePosition() || phantoms[p]->regionAt(point) >= 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void VolumeCorrector::warnExtraShapeOutside() {
+    egsWarning("\nVolumeCorrector: the shape of the extra volume correction is outside of the\n"
+               "phantoms, so the correction does not change any volume. The shape is in the\n"
+               "coordinates of the simulation geometry: it does not follow a transformation of the\n"
+               "geometry, and has to be moved with it.\n\n");
+}
+
 double VolumeCorrector::correctGeneralVolumes() {
 
     HitCounterT hit_counter;
+    bool in_phantom = false;
 
     for (EGS_I64 i=0; i < gen_opts->npoints; i++) {
 
         EGS_Vector point = gen_opts->getRandomPoint();
         int global_reg = base_geom->isWhere(point);
+        in_phantom = in_phantom || isInPhantom(point);
 
         // sources are left to the source volume correction when it has run:
         // counting them here as well would remove them twice
@@ -531,6 +551,10 @@ double VolumeCorrector::correctGeneralVolumes() {
             hit_counter[phant_and_reg] += 1;
         }
 
+    }
+
+    if (!in_phantom) {
+        warnExtraShapeOutside();
     }
 
     // a point is counted at most once per region, so the squares are the hits
@@ -557,6 +581,7 @@ double VolumeCorrector::correctGeneralVolumesSuperposition() {
     const EGS_I64 group_size = 100000;
     vector<EGS_Vector> points;
     vector<int> regs_with_sources;
+    bool in_phantom = false;
 
     for (EGS_I64 done=0; done < gen_opts->npoints; done += group_size) {
 
@@ -566,6 +591,7 @@ double VolumeCorrector::correctGeneralVolumesSuperposition() {
         for (EGS_I64 i=done; i < done + group_size && i < gen_opts->npoints; i++) {
             points.push_back(gen_opts->getRandomPoint());
             regs_with_sources.push_back(base_geom->isWhere(points.back()));
+            in_phantom = in_phantom || isInPhantom(points.back());
         }
 
         source_switch->presentNone();
@@ -588,6 +614,10 @@ double VolumeCorrector::correctGeneralVolumesSuperposition() {
         }
     }
     source_switch->presentAll();
+
+    if (!in_phantom) {
+        warnExtraShapeOutside();
+    }
 
     // a point is counted at most once per region, so the squares are the hits
     applyVolumeCorrections(gen_opts, hit_counter, hit_counter, true);
@@ -842,6 +872,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
     vector<InscribedPart> inscribed;
 
     double total_covered = 0;
+    bool in_phantom = false;
     EGS_I64 nrays_total = 0;
     EGS_I64 n_stuck = 0;
     vector<pair<EGS_Float, EGS_Float> > intervals;
@@ -898,6 +929,7 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
         if (empty) {
             continue;
         }
+        in_phantom = true;
 
         size_t ncell = (size_t)nc[0]*nc[1]*nc[2];
         // index of a voxel within the candidate range, from its indices
@@ -1215,6 +1247,10 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
         source_switch->presentAll();
     }
 
+    if (!in_phantom) {
+        warnExtraShapeOutside();
+    }
+
     opts->npoints = nrays_total;
     if (n_stuck > 0) {
         egsWarning("VolumeCorrector::correctGeneralVolumesVoxelRays: %lld rays could not be traced after "
@@ -1433,8 +1469,9 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
     if (n_in_source == 0) {
         egsWarning("\nVolumeCorrector: no random point of the source volume correction is in a source\n"
                    "geometry, so the volumes of the sources are not taken off those of the voxels.\n"
-                   "The shape holds a source at the origin: the source transformations are applied to\n"
-                   "it, and it does not follow a transformation of the geometry.\n\n");
+                   "The shape has to hold a source at the origin: egs_brachy applies the source\n"
+                   "transformations to it. If the geometry is transformed, the shape stays as it is, and\n"
+                   "the sources need the same transformation in a 'source coordinate transform' block.\n\n");
     }
 
     applyVolumeCorrections(source_opts, hit_counter, sq_counter);

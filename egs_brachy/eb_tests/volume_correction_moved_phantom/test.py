@@ -11,10 +11,13 @@ the voxel rays, in a superposition run, when an auto envelope with a
 transformation holds the phantom, and with one transformation in another.
 
 A phantom at two positions must stop, unless there is no volume correction or
-its volumes are given. A warning says that the doses are added up. There must
-also be a warning when the shape of the source volume correction, which holds a
-source at the origin, was moved with the geometry and misses the sources. The
-metadata of the dose file must have the position of the phantom.
+it is of a type whose volumes have to be given: that volume must stay as it is,
+and the volumes of the other phantom must be corrected. A warning says that the
+doses are added up. There must also be a warning when the shape of the source
+volume correction, which holds a source at the origin, was moved with the
+geometry and misses the sources, and when the shape of the extra volume
+correction was not moved with it and misses the phantom. The metadata of the dose
+file must have the position of the phantom.
 
 """
 
@@ -23,12 +26,21 @@ import math
 import os
 import re
 
-from eb_tests.utils import doses_of_changed_input, runs_with, stops_with
+from eb_tests.utils import doses_of_changed_input, run_changed_input, runs_with, stops_with
 
 EGSINP = "volume_correction_moved_phantom.egsinp"
 
 TRANSFORMATION = """            translation = 1 2 -3
             rotation = 0.4 0.7 1.1
+"""
+
+# in the shape of the extra volume correction
+EXTRA_POSITION = """            :start transformation:
+                translation = 1 2 -3
+                rotation = 0.4 0.7 1.1
+            :stop transformation:
+        :stop shape:
+    :stop extra volume correction:
 """
 
 MOVED = """        name = moved
@@ -169,6 +181,16 @@ VOLUME_TOL = 1E-3
 
 N_SIGMA = 4
 
+# of the transformation: rotations by 1.1 about z, 0.7 about y and 0.4 about x
+ROTATION = [
+    0.346929450, 0.681632987, -0.644217687,
+    -0.707062595, 0.641367049, 0.297843577,
+    0.616200004, 0.352171521, 0.704466305,
+]
+
+NO_SOURCE_POINT = "no random point of the source volume correction is in a source"
+EXTRA_OUTSIDE = "the shape of the extra volume correction is outside of the\nphantoms"
+
 
 def nominal_volumes():
     return [(X[i+1] - X[i])*(Y[j+1] - Y[j])*(Z[k+1] - Z[k]) for k in range(2) for j in range(2) for i in range(3)]
@@ -182,8 +204,10 @@ def expected_volumes():
     return volumes
 
 
-def volumes_in(text):
-    """the volumes in the table of the results, by region"""
+def volumes_in(text, phantom="phantom"):
+    """the volumes in the table of the results for the phantom, by region"""
+    text = text.partition("dose results for geometry named '%s'" % phantom)[2]
+    text = text.partition("dose results for geometry named")[0]
     rows = re.findall(r"^ +(\d+) +\d+ +(\S+?)\(\S+?\) \+/-", text, re.M)
     return [float(volume) for _, volume in sorted(rows, key=lambda row: int(row[0]))]
 
@@ -210,6 +234,7 @@ def compare_results(egslst, inp_name):
         still = [(line, "") for line in TRANSFORMATION.splitlines(True)]
         _, text_still, doses_still = doses_of_changed_input(inp, inp_name + "_still", changes + still)
 
+        actual[variation + ", no warning"] = NO_SOURCE_POINT not in text and EXTRA_OUTSIDE not in text
         volumes = volumes_in(text)
         actual[variation + ", expected volumes"] = same_volumes(volumes, expected_volumes())
         actual[variation + ", same volumes"] = same_volumes(volumes, volumes_in(text_still))
@@ -227,19 +252,30 @@ def compare_results(egslst, inp_name):
     actual["two positions, no correction"] = runs_with(
         inp, name, both + [(MOVED, MOVED + SECOND), ("correction type = correct", "correction type = none")],
         summed % "phantom")
-    actual["two positions, given volume"] = runs_with(
+    code, text, _ = run_changed_input(
         inp, name, both + [(MOVED, MOVED + BOTH_AND_CELLS), (":stop volume correction:\n", CELL_VOLUME),
-                           ("phantom geometries = phantom", "phantom geometries = phantom cell")],
-        summed % "cell")
+                           ("phantom geometries = phantom", "phantom geometries = phantom cell")])
+    actual["two positions, given volume"] = (
+        code == 0 and summed % "cell" in text and volumes_in(text, "cell") == [2])
+    actual["two positions, given volume, volumes of the other phantom"] = same_volumes(
+        volumes_in(text, "phantom"), expected_volumes())
     actual["source shape moved, warning"] = runs_with(
         inp, name, [("            type = sphere\n            radius = 0.105\n",
                      "            type = sphere\n            midpoint = 1 2 -3\n            radius = 0.105\n")],
-        "no random point of the source volume correction is in a source")
+        NO_SOURCE_POINT)
+    extra = [(EXTRA_POSITION, EXTRA_POSITION[EXTRA_POSITION.index("        :stop shape"):])]
+    actual["extra shape not moved, warning"] = runs_with(inp, name, extra, EXTRA_OUTSIDE)
+    actual["extra shape not moved, voxel rays, warning"] = runs_with(
+        inp, name, extra + VARIATIONS["voxel rays"], EXTRA_OUTSIDE)
+    actual["extra shape not moved, superposition, warning"] = runs_with(
+        inp, name, extra + VARIATIONS["superposition"], EXTRA_OUTSIDE)
 
     with open(inp_name + ".phantom.json") as f:
         position = json.load(f)["phantom"].get("position in the simulation geometry", {})
-    actual["position in the metadata"] = (position.get("translation / cm") == [1, 2, -3] and
-                                          len(position.get("rotation matrix by rows", [])) == 9)
+    rotation = position.get("rotation matrix by rows", [])
+    actual["position in the metadata"] = (
+        position.get("translation / cm") == [1, 2, -3] and len(rotation) == 9 and
+        all(abs(a - b) < 1E-6 for a, b in zip(rotation, ROTATION)))
 
     expected = dict((k, True) for k in actual)
     return actual == expected, actual, expected

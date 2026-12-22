@@ -233,13 +233,17 @@ To score dose in a shifted or rotated grid, use the copy in the simulation geome
     simulation geometry = rotated
 \endverbatim
 
-The same holds for a phantom that is part of a transformed geometry. The volume corrections take the transformation into account. The bounds in the dose files and in the output are those of the phantom before the transformation.
+The same holds for a phantom that is part of a transformed geometry, or of a geometry that is inscribed with a transformation in an auto envelope. The volume corrections take the transformation into account. The bounds in the dose files and in the output are those of the phantom before the transformation.
 
-What has to follow the transformation:
+When the geometry is transformed, these inputs need the same transformation, because they are in the coordinates of the simulation geometry:
 
-- The locations of the sources, with a `source coordinate transform` block (see \ref srccoord), and the phase space files are in the coordinates of the simulation geometry.
-- The shape of the extra volume correction is also in the coordinates of the simulation geometry. A `sphere` is moved with its `midpoint`, a `box` or a `cylinder` with a `transformation` block.
-- The shape of the source volume correction stays as it is. It holds a source at the origin, and egs_brachy moves it to the locations of the sources.
+- The locations of the sources. Move them with a `source coordinate transform` block (see \ref srccoord). A simulation that uses a phase space file needs the block as well.
+- The shape of the extra volume correction. A `sphere` is moved with its `midpoint`, a `box` or a `cylinder` with a `transformation` block.
+
+These stay as they are, because egs_brachy moves them to the locations of the sources:
+
+- The shape of the source volume correction, which holds a source at the origin.
+- The phase space files, which have the particles around a source at the origin.
 
 A phantom should be at one position in the simulation geometry, because
 egs_brachy has one volume and one dose for each of its voxels. egs_brachy stops
@@ -1974,7 +1978,7 @@ file can still be understood without its egslst file:
 | Object | Content |
 |--------|---------|
 | `dose` | the dose file and type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, `"unit": "Gy"` if the doses are absolute (see \ref absdose), the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
-| `phantom` | the name, type, voxels, extent, and the density of each medium. For a phantom that is part of a transformed geometry, also its position in the simulation geometry: a point of the phantom is multiplied by the rotation matrix, then shifted by the translation |
+| `phantom` | the name, type, voxels, extent, and the density of each medium. For a phantom that is part of a transformed geometry, also its position in the simulation geometry: a point of the phantom is multiplied by the rotation matrix, then shifted by the translation. `"at more than one position": true` takes its place for a phantom at several positions |
 | `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, geometry errors, stuck particles and energy balance, and the terms of the conversion to absolute dose if there is one |
 | `transport parameters` | the values in use, including defaults. Energies are in MeV, and Ecut includes the electron rest energy |
 | `variance reduction` | the techniques in use and their settings |

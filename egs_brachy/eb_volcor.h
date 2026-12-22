@@ -492,6 +492,8 @@ class VolumeCorrector {
     double correctGeneralVolumesVoxelRays();
     double correctGeneralVolumesSuperposition();
     bool phantomsAreXYZ();
+    bool isInPhantom(const EGS_Vector &point);
+    void warnExtraShapeOutside();
     void applyVolumeCorrections(Options *options, HitCounterT hit_counter, const HitCounterT &sq_counter, bool add_to_existing=false);
     map<string, int> loadFileVolumeCorrections();
 
