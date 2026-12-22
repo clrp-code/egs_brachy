@@ -136,9 +136,25 @@ static const struct {
     {"egs_transformed_source", "source"},
 };
 
-/* egs_lattice reads an inline geometry from a block with one of these titles */
-static bool isLatticeBlock(const string &title) {
-    return same(title, "base geometry") || same(title, "subgeometry");
+/* These libraries read geometries that are defined inline from a block of their own */
+static const struct {
+    const char *library, *title;
+} GEOMETRY_HOLDERS[] = {
+    {"egs_genvelope", "base geometry"},
+    {"egs_genvelope", "inscribed geometries"},
+    {"egs_lattice", "base geometry"},
+    {"egs_lattice", "subgeometry"},
+    {"egs_smart_envelope", "base geometry"},
+};
+
+/* whether a block with this title holds geometries, for one library or for any */
+static bool holdsGeometries(const string &title, const string *library = 0) {
+    for (size_t i=0; i < sizeof(GEOMETRY_HOLDERS)/sizeof(GEOMETRY_HOLDERS[0]); i++) {
+        if (same(title, GEOMETRY_HOLDERS[i].title) && (!library || same(*library, GEOMETRY_HOLDERS[i].library))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static bool isInlineDefinition(const string &title, const EGS_Input *parent) {
@@ -146,7 +162,7 @@ static bool isInlineDefinition(const string &title, const EGS_Input *parent) {
     if (parent->getInput("library", library)) {
         return false;
     }
-    if (same(library, "egs_lattice") && isLatticeBlock(title)) {
+    if (holdsGeometries(title, &library)) {
         return true;
     }
     for (size_t i=0; i < sizeof(INLINE_DEFINITIONS)/sizeof(INLINE_DEFINITIONS[0]); i++) {
@@ -304,7 +320,7 @@ bool EB_InputChecker::findBlock(const EGS_Input *block, const EGS_Input *parent,
     }
 
     // it does: find the description of what is in it
-    if (found.empty() && isLatticeBlock(title)) {
+    if (found.empty() && holdsGeometries(title)) {
         found.push_back(make_shared<EGS_BlockInput>(title));
         found[0]->addBlockInput("geometry");
         return true;

@@ -117,7 +117,7 @@ class GeomInfo {
     map<string, string> hidden_in_glib;
     void noteHidden(EGS_BaseGeometry *g, const string &glib);
 
-    void findSourceData(EGS_Input *geometry);
+    void findSourceData(EGS_Input *block, bool part_of_source=false);
 
     void getGeomRegs(EGS_BaseGeometry *geom, long long start, int limit, const EGS_AffineTransform &to_sim);
 

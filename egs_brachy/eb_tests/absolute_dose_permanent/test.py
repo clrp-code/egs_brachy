@@ -102,6 +102,65 @@ def second_geometry_inside(block):
     return [("    source geometries = seed", changed)] + second_geometry(block)[1:]
 
 
+def second_geometry_in_lattice(block):
+    """the changes of second_geometry, with the second source geometry defined
+    inside the 'subgeometry' block of a lattice"""
+    second = SECOND_GEOMETRY % block
+    start = second.index("    :start geometry:")
+    end = second.index("    :stop geometry:\n") + len("    :stop geometry:\n")
+    lattice = """    :start geometry:
+        library = egs_spheres
+        name = around_lattice
+        midpoint = 0 0 10
+        radii = 1
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        library = egs_lattice
+        name = lattice
+        base geometry = around_lattice
+        :start subgeometry:
+%s        :stop subgeometry:
+        subgeometry index = 0
+        spacing = 0.5
+    :stop geometry:
+""" % second[start:end]
+    changed = (second[:start] + lattice + second[end:]).replace(
+        "geometries = phantom_w_source other_source", "geometries = phantom_w_source lattice")
+    return [("    source geometries = seed", changed)] + second_geometry(block)[1:]
+
+
+# a source with its own block, and a part of it that is defined inside it and
+# is also listed
+SOURCE_WITH_PART = """    :start geometry:
+        library = egs_gtransformed
+        name = seed
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+        :start source data:
+            nuclide = I-125
+            air kerma per history = 4.0E-14
+            air kerma spectrum = I125_NCRP_line.spectrum
+        :stop source data:
+        :start geometry:
+            library = egs_glib
+            name = part_of_seed
+            include file = $EGS_HOME/egs_brachy/%s
+        :stop geometry:
+    :stop geometry:
+""" % (TEST_6702 + "6702.geom")
+
+SEED_6702 = """    :start geometry:
+        library = egs_glib
+        name = seed
+        include file = $EGS_HOME/egs_brachy/%s
+    :stop geometry:
+""" % (TEST_6702 + "6702.geom")
+
 SEED = """    :start geometry:
         library = egs_glib
         name = seed
@@ -145,6 +204,9 @@ def must_stop(spectra):
             "have different 'source data' blocks"),
         'different source data, one source inside another geometry': (
             USE_6711 + [(SPECTRUM, ncrp)] + second_geometry_inside(OTHER_BLOCK),
+            "have different 'source data' blocks"),
+        'different source data, one source inside a lattice': (
+            USE_6711 + [(SPECTRUM, ncrp)] + second_geometry_in_lattice(OTHER_BLOCK),
             "have different 'source data' blocks"),
         'air kerma per history that is not a number': (
             USE_6711 + [(SPECTRUM, ncrp),
@@ -202,6 +264,11 @@ def must_run(spectra):
             USE_6711 + [(SPECTRUM, ncrp),
                         (SEED, inside("moved_seed", SEED)),
                         ("inscribed geometry name = seed", "inscribed geometry name = moved_seed")],
+            "from the 'source data' block of geometry 'seed'"),
+        'part of a source listed as well': (
+            [(KERMA, ""), (HALF_LIFE, ""), (SPECTRUM, ncrp),
+             (SEED_6702, SOURCE_WITH_PART),
+             ("    source geometries = seed", "    source geometries = seed part_of_seed")],
             "from the 'source data' block of geometry 'seed'"),
         'own values with source geometries that differ': (
             USE_6711[:3] + second_geometry(OTHER_BLOCK),

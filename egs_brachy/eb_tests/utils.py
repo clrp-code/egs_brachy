@@ -89,7 +89,9 @@ def differences_3ddose_files(f1, f2, n_sigma):
     Returns a list with one line of text for each voxel in which the doses
     differ by more than n_sigma standard deviations (the uncertainties of the
     two doses added in quadrature), or in which a dose or an uncertainty is not
-    a number. The list is empty when the files agree."""
+    a finite number. The list is empty when the files agree."""
+
+    import math
 
     d1 = read3ddose(f1)
     d2 = read3ddose(f2)
@@ -104,8 +106,7 @@ def differences_3ddose_files(f1, f2, n_sigma):
     different = []
     for voxel, (a, a_unc, b, b_unc) in enumerate(zip(d1['doses'], d1['uncs'], d2['doses'], d2['uncs'])):
         sigma = ((a*a_unc)**2 + (b*b_unc)**2)**0.5
-        # written so that it is also true for nan
-        if not abs(a - b) <= n_sigma*sigma:
+        if not math.isfinite(sigma) or abs(a - b) > n_sigma*sigma:
             ratio = "%+.2f%%" % (100*(b/a - 1)) if a != 0 else "n/a"
             nsig = "inf" if sigma == 0 else "%.1f" % (abs(a - b)/sigma)
             different.append("voxel %d: %.5G +/- %.2f%% vs %.5G +/- %.2f%% (%s, %s standard deviations)" % (
