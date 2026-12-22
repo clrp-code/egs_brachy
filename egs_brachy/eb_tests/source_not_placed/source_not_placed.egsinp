@@ -1,5 +1,5 @@
-# The source geometry 'slabs' is not part of the simulation geometry, so
-# egs_brachy must stop before the simulation.
+# The source geometry 'slabs' is not part of the simulation geometry.
+# egs_brachy must name it in a warning and run.
 :start run control:
     ncase = 10000
 :stop run control:

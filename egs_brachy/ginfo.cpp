@@ -292,9 +292,7 @@ void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
     for (size_t i=0; i < phantom_names.size(); i++) {
         checkNumbered(phantom_names[i], "phantom");
     }
-    for (size_t i=0; i < source_names.size(); i++) {
-        checkNumbered(source_names[i], "source");
-    }
+    checkSources();
 
     for (int rr = 0; rr < nreg_total; rr++) {
         global_ir_to_geom.push_back(NULL); // region number to parent geometry
@@ -348,6 +346,39 @@ int GeomInfo::localToGlobal(GeomRegT local) {
         }
     }
     return -1;
+}
+
+
+// The documentation says to list all geometries that a source is made of. The
+// base of a CD geometry and the dimensions of an N-dimensional geometry are
+// parts without regions of their own: the regions are those of the geometry
+// they are part of. They are accepted, as is a geometry that is not placed.
+void GeomInfo::checkSources() {
+
+    string without;
+    for (size_t i=0; i < source_names.size(); i++) {
+        bool has_regions = hidden_in_glib.count(source_names[i]) > 0;
+        for (const auto &info : ordered_geom_data) {
+            if (info.name == source_names[i]) {
+                has_regions = true;
+            }
+        }
+        if (has_regions) {
+            checkNumbered(source_names[i], "source");
+        }
+        else {
+            without += (without.empty() ? "'" : ", '") + source_names[i] + "'";
+        }
+    }
+
+    if (!without.empty()) {
+        egsWarning("\nGeomInfo: these source geometries have no region numbers of their own in the\n"
+                   "simulation geometry '%s': %s.\n"
+                   "This is expected for a part of a source, such as the base geometry of a CD\n"
+                   "geometry or a dimension of an N-dimensional geometry, when the source that\n"
+                   "it is part of is also listed in 'source geometries'.\n",
+                   sim_geom_name.c_str(), without.c_str());
+    }
 }
 
 
