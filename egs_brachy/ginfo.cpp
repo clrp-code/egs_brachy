@@ -283,14 +283,7 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
 
         findGlibGeometries(ij, glib_names);
 
-        // the file of a source model can hold a 'source data' block beside
-        // its geometry definition, which lands in the geometry that loads it
-        if (find(source_names.begin(), source_names.end(), name) != source_names.end()) {
-            // one entry for each source geometry, with or without a block
-            EB_SourceData data;
-            readSourceData(ij, name, data);
-            source_data.push_back(data);
-        }
+        findSourceData(ij);
 
     }
 
@@ -301,6 +294,31 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
     }
 
     return 0;
+}
+
+
+// Make one entry in source_data for each source geometry, with or without a
+// 'source data' block. The file of a source model can hold such a block beside
+// its geometry definition, which lands in the geometry that loads it. A source
+// can also be defined inside another geometry, e.g. a transformed one or a CD
+// geometry. What is inside the geometry definition of an egs_glib geometry has
+// names of its own, and is left out.
+void GeomInfo::findSourceData(EGS_Input *geometry) {
+
+    string name;
+    if (!geometry->getInput("name", name) &&
+            find(source_names.begin(), source_names.end(), name) != source_names.end()) {
+        EB_SourceData data;
+        readSourceData(geometry, name, data);
+        source_data.push_back(data);
+    }
+
+    const vector<shared_ptr<EGS_Input> > items = geometry->getInputItems();
+    for (size_t i=0; i < items.size(); i++) {
+        if (items[i]->isA("geometry")) {
+            findSourceData(items[i].get());
+        }
+    }
 }
 
 

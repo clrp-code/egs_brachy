@@ -508,7 +508,8 @@ Where the block goes:
   egsinp file, which is where egs\_brachy looks for it.
 - For a source that is defined in the egsinp file itself, it goes directly
   inside the `:start geometry:` block of the source, with any geometry
-  library.
+  library. That block can itself be inside the block of another geometry, such
+  as an `egs_gtransformed` or a CD geometry.
 
 In both cases the geometry must be named in `source geometries`, which is how
 egs\_brachy finds the block: nothing else is added to the egsinp file.
