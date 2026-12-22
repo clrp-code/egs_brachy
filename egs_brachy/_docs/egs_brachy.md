@@ -211,6 +211,13 @@ There are three egs_brachy specific input keys that are required for the
     2. EGS_RZGeometry (library egs_rz, see [eb_tests/stepped_source/stepped.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/stepped_source/stepped.egsinp))
     3. EGS_cSpheres (library egs_spheres, see [eb_tests/scatter/scatter.egsinp](../eb_tests/scatter/scatter.egsinp))
 
+   A phantom can be part of another geometry. In a CD geometry (library
+   egs_cdgeometry) it must be placed with `set geometry`. The base geometry of a
+   CD geometry only divides space into regions, and gives its medium to the regions
+   without a geometry of their own: dose is not scored in it. If the phantom is
+   the base geometry as well, list it with `set geometry` for every region in
+   which dose is needed.
+
 3. 'source envelope geometry':  this input is only required for
    superposition run mode and must name the EGS_ASwitchedEnvelope
    geometry that contains the sources.
