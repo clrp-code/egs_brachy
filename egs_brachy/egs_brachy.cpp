@@ -922,7 +922,7 @@ int EB_Application::initSource() {
     for (; it != source_weights.end(); ++it) {
         *it /= max_wt;
     }
-    mean_source_weight = accumulate(source_weights.begin(), source_weights.end(), EGS_Float(0))/source_weights.size();
+    mean_source_weight = accumulate(source_weights.begin(), source_weights.begin() + nsources, EGS_Float(0))/nsources;
 
     int err = EGS_AdvancedApplication::initSource();
     if (err) {
@@ -2300,7 +2300,9 @@ int EB_Application::ausgab(int iarg) {
 
 void EB_Application::doPhotonSplitting(int iarg) {
 
-    bool is_phat = fabs(top_p.wt - 1.) < EB_EPSILON;
+    // a fat particle has the weight that its history was started with
+    const EGS_Float fat_wt = historyWeight();
+    const bool is_phat = fabs(top_p.wt - fat_wt) < EB_EPSILON*fat_wt;
 
     if (do_bcse) {
 
