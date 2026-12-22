@@ -33,7 +33,9 @@
         type = EGS_XYZGeometry
         x-planes = -2 2
         y-planes = -2 2
-        z-planes = -2 0.5
+        # ends just inside the phantom: a union can lose particles at a face
+        # that two of its geometries share, how many depends on the platform
+        z-planes = -2 0.500001
         :start media input:
             media = WATER_0.998
         :stop media input:

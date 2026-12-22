@@ -20,11 +20,11 @@ TIME_LIMIT_S_PER_MHZ = 2/2993. # s / MHz
 expected_placements = {'phantom': [(2, 3)], 'seed': [(4, 5)]}
 
 # Expected values are {region: (tracklength dose, interaction dose)} in
-# Gy/history. From a run of the same input without 'priorities'
-# (label_names_unused_geometry has the same geometry).
+# Gy/history. From a run of 2E7 histories with one water box in place of the
+# union of the lower geometry and the phantom.
 expected_doses = {
-    0: (1.06099E-14, 1.08362E-14),
-    1: (4.55737E-15, 4.75963E-15),
+    0: (1.21233E-14, 1.21036E-14),
+    1: (5.03810E-15, 5.02385E-15),
 }
 
 # a dose passes if it is within N_SIGMA of the expected dose, where sigma
