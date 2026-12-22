@@ -144,6 +144,86 @@ void findGlibGeometries(EGS_Input *geometry, set<string> &names) {
 }
 
 
+namespace {
+
+// is the geometry with this name g, or a part of it at any depth?
+bool holds(EGS_BaseGeometry *g, const string &name) {
+    if (g->getName() == name) {
+        return true;
+    }
+    set<EGS_BaseGeometry *> seen;
+    for (const auto &child : g->getRegionPlacements()) {
+        if (seen.insert(child.geometry).second && holds(child.geometry, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A lattice lists its base geometry and its subgeometry, which it lists once
+// because all copies of it have the same regions. Only the type of the
+// geometry tells it from an envelope.
+bool isLattice(EGS_BaseGeometry *g, const vector<EGS_BaseGeometry::RegionPlacement> &inside) {
+    if (inside.size() != 2) {
+        return false;
+    }
+    const string base = inside[0].geometry->getType();
+    return g->getType().find(base + " with a lattice of ") == 0
+           || g->getType().find(base + " with a hexagonal lattice of ") == 0;
+}
+
+// Find a geometry in g that holds the geometry with this name at more than one
+// position, NULL if there is none. The places in a CD geometry are taken to be
+// parts of the geometry at one position, one in each base region. A copy that
+// egs_gtransformed moves to another position in a CD geometry is not found.
+EGS_BaseGeometry *findRepeater(EGS_BaseGeometry *g, const string &name) {
+    const vector<EGS_BaseGeometry::RegionPlacement> inside = g->getRegionPlacements();
+    const bool cd = g->getType() == "egs_cdgeometry";
+    set<EGS_BaseGeometry *> seen, holders;
+    int places = 0;
+    for (const auto &child : inside) {
+        if (seen.insert(child.geometry).second && holds(child.geometry, name)) {
+            holders.insert(child.geometry);
+        }
+        places += holders.count(child.geometry);
+    }
+    if ((places > 1 && !cd) || (isLattice(g, inside) && holders.count(inside[1].geometry))) {
+        return g;
+    }
+    for (const auto &child : inside) {
+        // look once in a child that a CD geometry has in several base regions
+        if (holders.erase(child.geometry)) {
+            EGS_BaseGeometry *repeater = findRepeater(child.geometry, name);
+            if (repeater) {
+                return repeater;
+            }
+        }
+    }
+    return NULL;
+}
+
+// egs_brachy does not sample the motion of dynamic geometries
+void stopAtDynamic(EGS_BaseGeometry *g) {
+    bool dynamic = false;
+    g->containsDynamic(dynamic);
+    if (!dynamic) {
+        return;
+    }
+    for (const auto &child : g->getRegionPlacements()) {
+        bool inside = false;
+        child.geometry->containsDynamic(inside);
+        if (inside) {
+            return; // reported when the child is reached
+        }
+    }
+    egsFatal("\nGeomInfo: the geometry '%s' is a dynamic geometry, or has one as a part.\n"
+             "egs_brachy does not simulate motion: the geometry would not move. Place it at a\n"
+             "fixed position, and run a simulation for each position.\n", g->getName().c_str());
+}
+
+}
+
+
 int GeomInfo::initializeFromInput(EGS_Input *input) {
 
     int err = input->getInput("simulation geometry", sim_geom_name);
@@ -235,6 +315,7 @@ void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
                            static_cast<int>(start), static_cast<int>(start + nreg - 1)};
     const size_t index = ordered_geom_data.size();
     ordered_geom_data.push_back(info);
+    stopAtDynamic(g);
     // The geometries of an egs_glib definition are part of the egs_glib
     // geometry, which egs_brachy numbers as one. They are noted, so that a
     // geometry placed there is not taken to be placed only where it is listed.
@@ -256,6 +337,7 @@ void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
 // note the geometries placed inside an egs_glib geometry, at any depth
 void GeomInfo::noteHidden(EGS_BaseGeometry *g, const string &glib) {
     for (const auto &child : g->getRegionPlacements()) {
+        stopAtDynamic(child.geometry);
         hidden_in_glib.insert(make_pair(child.geometry->getName(), glib));
         noteHidden(child.geometry, glib);
     }
@@ -426,6 +508,21 @@ void GeomInfo::checkNumbered(const string &name, const string &use, bool once) {
                  "own name for each placement.\n",
                  use.c_str(), name.c_str(), (int)ranges.size(), all.c_str());
     }
+
+    // the copies in a lattice have the same region numbers, once
+    const string repeater = once ? repeaterOf(name) : "";
+    if (!repeater.empty()) {
+        egsFatal("\nGeomInfo: the %s geometry '%s' is in the lattice '%s'.\n"
+                 "All copies in a lattice have the same region numbers, so that egs_brachy\n"
+                 "cannot tell them apart. Define a separate geometry at one position instead.\n",
+                 use.c_str(), name.c_str(), repeater.c_str());
+    }
+}
+
+
+string GeomInfo::repeaterOf(const string &name) {
+    EGS_BaseGeometry *repeater = findRepeater(ordered_geom_data[0].geometry, name);
+    return repeater ? repeater->getName() : "";
 }
 
 

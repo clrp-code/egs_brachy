@@ -666,6 +666,37 @@ public:
 
 }
 
+void EB_Application::checkPhantomPositions(const map<string, set<int> > &given) {
+    for (size_t p=0; p < phantom_geoms.size(); p++) {
+        EGS_BaseGeometry *phantom = phantom_geoms[p]->geometry;
+        const string name = phantom->getName();
+        const string repeater = ginfo.repeaterOf(name);
+        if (repeater.empty()) {
+            continue;
+        }
+        map<string, set<int> >::const_iterator volumes = given.find(name);
+        if (volumes == given.end() || (int)volumes->second.size() < phantom->regions()) {
+            egsFatal(
+                "\nEB_Application: copies of the phantom geometry '%s' are at several positions\n"
+                "in the geometry '%s'. egs_brachy has one dose for each voxel of a phantom,\n"
+                "which would be the sum of the doses in the copies.\n"
+                "For the dose at each position, define a separate geometry there. A copy made with\n"
+                "egs_gtransformed or with a replica input is still the same phantom.\n"
+                "For the mean dose in the copies, give the volume of all copies together for each\n"
+                "region of the phantom, in a 'phantom region volumes' block.\n",
+                name.c_str(), repeater.c_str()
+            );
+        }
+        egsWarning(
+            "\nEB_Application: copies of the phantom geometry '%s' are at several positions\n"
+            "in the geometry '%s'. Its doses are the mean doses in the copies if the volumes\n"
+            "in 'phantom region volumes' are those of all copies together.\n",
+            name.c_str(), repeater.c_str()
+        );
+    }
+}
+
+
 int EB_Application::correctVolumes() {
 
 
@@ -673,6 +704,7 @@ int EB_Application::correctVolumes() {
     EGS_Input *vol_cor_inp = input->takeInputItem("volume correction");
     if (!vol_cor_inp) {
         egsWarning("Input item `volume correction` was not found\n");
+        checkPhantomPositions(map<string, set<int> >());
         return 1;
     }
 
@@ -697,6 +729,7 @@ int EB_Application::correctVolumes() {
     // automatic volumes now done, now get any manually specified volumes
     EGS_Input *ij;
     vector<string> user_vols;
+    map<string, set<int> > given_volumes;
 
     while ((ij = vol_cor_inp->takeInputItem("phantom region volumes")) != 0) {
 
@@ -729,6 +762,7 @@ int EB_Application::correctVolumes() {
 
         for (size_t r = 0; r < phantom_regs.size(); r++){
             phant->setGivenVolume(phantom_regs[r], phantom_vols[r]);
+            given_volumes[phant_name].insert(phantom_regs[r]);
         }
 
 
@@ -750,6 +784,8 @@ int EB_Application::correctVolumes() {
             );
         }
     }
+
+    checkPhantomPositions(given_volumes);
 
     delete vol_cor_inp;
 
