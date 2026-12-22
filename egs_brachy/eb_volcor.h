@@ -390,6 +390,23 @@ struct FileResults {
 };
 
 
+/*! \brief The sources of a superposition run, in which one source is present
+ * at a time. The volume corrections use it to choose which are present while
+ * they sample. (The header of the switched envelope can only be included in
+ * egs_brachy.h, so egs_brachy implements this.) */
+class SourceSwitch {
+public:
+    virtual ~SourceSwitch() {}
+    virtual void presentOnly(int source) = 0; ///< only the source at this location
+    virtual void presentNone() = 0;           ///< no source
+    virtual void presentAll() = 0;            ///< the sources at all locations
+
+    /*! the source location that a region of the simulation geometry belongs
+     * to, -1 if it is not a region of the geometry inscribed there */
+    virtual int locationOf(int global_reg) = 0;
+};
+
+
 /*! \brief An object for controlling the volume correction routine.
  *
  * See EB_Application::correctVolumes for usage.
@@ -409,6 +426,7 @@ class VolumeCorrector {
     EGS_AffineTransform *base_transform;
     EGS_AffineTransform *base_transform_inv;
 
+    SourceSwitch *source_switch; ///< the sources of a superposition run, otherwise 0
     bool sources_corrected; ///< has the source volume correction been applied?
 
     void setupOptions();
@@ -416,6 +434,7 @@ class VolumeCorrector {
     double correctPhantomVolumesForSources();
     double correctGeneralVolumes();
     double correctGeneralVolumesVoxelRays();
+    double correctGeneralVolumesSuperposition();
     bool phantomsAreXYZ();
     void applyVolumeCorrections(Options *options, HitCounterT hit_counter, const HitCounterT &sq_counter, bool add_to_existing=false);
     map<string, int> loadFileVolumeCorrections();
@@ -423,13 +442,15 @@ class VolumeCorrector {
 public:
     VolumeCorrector(EGS_Input *volcor_input,
                     vector<EB_Phantom *> phantoms, EGS_BaseGeometry *base_geom,
-                    GeomInfo *geom_info, vector<EGS_AffineTransform *> transforms = vector<EGS_AffineTransform *>()):
+                    GeomInfo *geom_info, vector<EGS_AffineTransform *> transforms = vector<EGS_AffineTransform *>(),
+                    SourceSwitch *superposition_sources = 0):
         input(volcor_input),
         phantoms(phantoms),
         base_geom(base_geom),
         ginfo(geom_info),
 
         transforms(transforms),
+        source_switch(superposition_sources),
         sources_corrected(false) {
 
         setupOptions();
@@ -515,7 +536,8 @@ public:
             results.other_volume = correctGeneralVolumesVoxelRays();
             results.npoints = gen_opts->npoints;
         } else {
-            results.other_volume = correctGeneralVolumes();
+            results.other_volume = source_switch && sources_corrected ?
+                                   correctGeneralVolumesSuperposition() : correctGeneralVolumes();
         }
         clock_t end_time = clock();
 

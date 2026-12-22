@@ -1,0 +1,32 @@
+"""
+
+A CD geometry with a base region without a geometry, below the phantom, with
+no phantom or source inside it. egs++ leaves region numbers unused for that
+base region. The simulation must run, the phantom must get the egs++ region
+numbers 3 and 4, and both voxels must score both doses.
+
+"""
+
+import re
+
+from eb_tests.utils import extract_all_doses
+
+EGSINP = "cd_gap_outside_phantom.egsinp"
+TIME_LIMIT_S_PER_MHZ = 1 / 2993.
+
+
+def compare_results(egslst, inp_name):
+    expected = {
+        "finished": True,
+        "phantom": (3, 4),
+        "seed": (6, 7),
+        "regions with both doses": [0, 1],
+    }
+    actual = {"finished": "Finished simulation" in egslst}
+    for name, first, last in re.findall(r"^(phantom|seed) +\| *(\d+) *\| *(\d+) *\|", egslst, re.M):
+        actual[name] = (int(first), int(last))
+    actual["regions with both doses"] = [
+        int(region) for region, tlen, _, edep, _ in extract_all_doses(egslst)
+        if float(tlen) > 0 and float(edep) > 0
+    ]
+    return actual == expected, actual, expected

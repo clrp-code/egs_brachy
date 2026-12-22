@@ -184,7 +184,7 @@ There are three egs_brachy specific input keys that are required for the
    superposition run mode and must name the EGS_ASwitchedEnvelope
    geometry that contains the sources.
 
-Transformed EGS_XYZGeometry phantoms (i.e., EGS_XYZGeometryT) are allowed, however, the number of voxels in each direction and their bounds are not reported in any of the output due to current limitations in the egs++ geometry library. A warning to that effect is output when a transformed XYZ geometry is used as a phantom in a simulation.
+A transformed copy of an EGS_XYZGeometry (an `egs_gtransformed` geometry, type EGS_XYZGeometryT) cannot be used as a phantom: egs_brachy does not know the volumes or the positions of the voxels of such a copy, and stops when one is requested as a phantom. Define the XYZ geometry at the position where it is needed, and use it as the phantom itself. A rotated grid cannot be defined this way.
 Other phantom geometry types could be added in future provided they implement the
 getBound, getNRegDir, and getMass methods of the EGS_BaseGeometry class.
 
@@ -1563,6 +1563,31 @@ for example the following file:
 
 would set regions 5, 13 and 1000 to volumes 0.5 cm^3, 1 cm^3, 2.5 cm^3 of
 whichever phantom it was assigned to.
+
+\subsubsection supervc Volume corrections in superposition runs
+
+In a superposition run only one source is present in each history. Dose is
+scored with the volume that the voxel has in that history: its volume, less the
+part taken up by other objects (found by the `extra volume correction`), less
+the part that the present source takes from the phantom (found by the `source
+volume correction`). A source inside another object, such as an HDR source in
+the lumen of a needle, takes nothing from the phantom: include both corrections
+for such a geometry. An object that is inscribed in the source envelope
+together with the source, such as a sleeve, is only there while its source is;
+the `extra volume correction` must reach it at every source location, unless it
+is listed in `source geometries` and enclosed by the shape of the `source volume
+correction`. List it there if the source locations are closer together than the
+object is long. The volumes that egs\_brachy prints, and writes to volume
+correction files, have the volume of every source taken off.
+
+Volumes read from a file are taken to be volumes of that kind. If the source
+volume correction is run as well, the volume of the absent sources is added to
+them for each history. With a file alone, egs\_brachy does not know how much of
+a voxel the present source takes up, and uses the full volume of a voxel while
+an absent source is listed for it. The doses of voxels that hold parts of
+several sources, or of a source and another object, are then not exact: run the
+source volume correction as well. A volume given in a `phantom region volumes` block is used as given
+in every history.
 
 \subsubsection rngvc Random Number Generator for volume corrections
 

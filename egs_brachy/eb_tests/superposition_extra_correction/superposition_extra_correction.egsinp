@@ -1,0 +1,197 @@
+# Superposition with a general (extra) volume correction for a filler in voxel
+# 0, which holds no seed. The correction leaves 0.17 cm3 of the voxel.
+
+:start run control:
+    ncase = 10000
+:stop run control:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.011
+    AP = 0.001
+    UP = 1.500
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = superposition
+:stop run mode:
+
+:start geometry definition:
+    :start geometry:
+        name = slabs
+        library = egs_planes
+        type = EGS_Zplanes
+        positions = -2 0.5 2.5
+    :stop geometry:
+
+    :start geometry:
+        name = lower
+        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-planes = -0.25 0.25
+        y-planes = -0.25 0.25
+        z-planes = -1.5 -0.5 0.5 1.5
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-planes = -2 2
+        y-planes = -2 2
+        z-planes = 0.5 1.5 2.5
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = partition
+        library = egs_cdgeometry
+        base geometry = slabs
+        set geometry = 0 lower
+        set geometry = 1 phantom
+    :stop geometry:
+
+    :start geometry:
+        name = seed
+        library = egs_spheres
+        radii = 0.18 0.2
+        :start media input:
+            media = AIR_TG43
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = active
+        library = egs_autoenvelope
+        type = EGS_ASwitchedEnvelope
+        base geometry = lower
+        :start inscribed geometry:
+            inscribed geometry name = seed
+            :start transformations:
+                :start transformation:
+                    translation = 0 0 0
+                :stop transformation:
+                :start transformation:
+                    translation = 0 0 1
+                :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                action = discover
+                density of random points (cm^-3) = 1E5
+                :start shape:
+                    type = sphere
+                    radius = 0.21
+                :stop shape:
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+     :start geometry:
+        name = remote
+        library = egs_spheres
+        midpoint = 10 0 0
+        radii = 0.001
+    :stop geometry:
+    :start geometry:
+        name = pair
+        library = egs_gunion
+        geometries = remote active
+    :stop geometry:
+    :start geometry:
+        name = filler
+        library = egs_box
+        box size = 0.4 0.4 0.5
+        :start transformation:
+            translation = 0 0 -1
+        :stop transformation:
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+    :start geometry:
+        name = loaded
+        library = egs_genvelope
+        base geometry = active
+        inscribed geometries = filler
+    :stop geometry:
+    :start geometry:
+        name = tank
+        library = egs_box
+        box size = 4 4 5
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+    :start geometry:
+        name = outer
+        library = egs_genvelope
+        base geometry = tank
+        inscribed geometries = loaded
+    :stop geometry:
+    source geometries = seed
+    phantom geometries = lower
+    source envelope geometry = active
+    simulation geometry = outer
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E6
+        :start shape:
+            type = sphere
+            radius = 0.21
+        :stop shape:
+    :stop source volume correction:
+    :start extra volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E5
+        :start shape:
+            type = box
+            box size = 0.4 0.4 0.5
+            :start transformation:
+                translation = 0 0 -1
+            :stop transformation:
+        :stop shape:
+    :stop extra volume correction:
+:stop volume correction:
+
+:start source definition:
+    :start source:
+        name = photons
+        library = egs_isotropic_source
+        charge = 0
+        :start shape:
+            type = sphere
+            radius = 0.001
+        :stop shape:
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.05
+        :stop spectrum:
+    :stop source:
+    :start transformations:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+        :start transformation:
+            translation = 0 0 1
+        :stop transformation:
+    :stop transformations:
+    simulation source = photons
+:stop source definition:
+
+:start scoring options:
+    score energy deposition = yes
+    output voxel info files = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
