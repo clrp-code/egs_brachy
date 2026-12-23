@@ -211,6 +211,13 @@ There are three egs_brachy specific input keys that are required for the
     2. EGS_RZGeometry (library egs_rz, see [eb_tests/stepped_source/stepped.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/stepped_source/stepped.egsinp))
     3. EGS_cSpheres (library egs_spheres, see [eb_tests/scatter/scatter.egsinp](../eb_tests/scatter/scatter.egsinp))
 
+   A phantom can be part of another geometry. In a CD geometry (library
+   egs_cdgeometry), place it with `set geometry`. The base geometry of a CD
+   geometry only divides space into regions, and gives its medium to the regions
+   without a geometry of their own: dose is not scored in it. Use a simple base
+   geometry, such as a few planes, and not a large phantom: the number of regions
+   is that of the base geometry times that of the largest geometry placed in it.
+
 3. 'source envelope geometry':  this input is only required for
    superposition run mode and must name the EGS_ASwitchedEnvelope
    geometry that contains the sources.
@@ -511,13 +518,18 @@ Where the block goes:
   library.
 
 In both cases the geometry must be named in `source geometries`, which is how
-egs\_brachy finds the block: nothing else is added to the egsinp file.
+egs\_brachy finds the block: nothing else is added to the egsinp file. The
+geometry can be defined inside the block of another geometry, such as an
+`egs_gtransformed` or a CD geometry. Name the geometry that has the block, not
+the one around it.
 
 The conversion reads one source model. If several source geometries are
 named, each of them must have the block and the blocks must be the same;
 otherwise the simulation stops, because the values of one geometry may not
 hold for the others. This is the case for a source built from several
 geometries in the egsinp file, and for a simulation with two source models.
+A source geometry that is defined inside another one with the block is a part
+of that source, and does not need a block.
 Giving `air kerma per history` and `half-life` in the `absolute dose` block
 takes the place of the blocks; the values are then yours to get right for
 every source.

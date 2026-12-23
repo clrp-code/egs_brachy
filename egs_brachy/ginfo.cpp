@@ -283,14 +283,7 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
 
         findGlibGeometries(ij, glib_names);
 
-        // the file of a source model can hold a 'source data' block beside
-        // its geometry definition, which lands in the geometry that loads it
-        if (find(source_names.begin(), source_names.end(), name) != source_names.end()) {
-            // one entry for each source geometry, with or without a block
-            EB_SourceData data;
-            readSourceData(ij, name, data);
-            source_data.push_back(data);
-        }
+        findSourceData(ij);
 
     }
 
@@ -301,6 +294,38 @@ int GeomInfo::initializeFromInput(EGS_Input *input) {
     }
 
     return 0;
+}
+
+
+// Make one entry in source_data for each source geometry, with or without a
+// 'source data' block. A geometry can be defined inside another one, e.g. a
+// transformed one or a CD geometry; some libraries have it in a block of its
+// own, such as 'base geometry'. part_of_source says that the geometry is inside
+// a source geometry that has a block: that block holds for its parts as well.
+//
+// The file of a source model can hold such a block beside its geometry
+// definition, which lands in the geometry that loads it. What is inside the
+// geometry definition is left out: the geometry that loads it takes the place
+// of its simulation geometry, which can have the name of the source too.
+void GeomInfo::findSourceData(EGS_Input *block, bool part_of_source) {
+
+    string name;
+    if (block->isA("geometry") && !block->getInput("name", name) &&
+            find(source_names.begin(), source_names.end(), name) != source_names.end()) {
+        EB_SourceData data;
+        readSourceData(block, name, data);
+        if (data.has_block || !part_of_source) {
+            source_data.push_back(data);
+        }
+        part_of_source = part_of_source || data.has_block;
+    }
+
+    const vector<shared_ptr<EGS_Input> > items = block->getInputItems();
+    for (size_t i=0; i < items.size(); i++) {
+        if (!items[i]->isA("geometry definition")) {
+            findSourceData(items[i].get(), part_of_source);
+        }
+    }
 }
 
 
@@ -542,8 +567,9 @@ void GeomInfo::checkNumbered(const string &name, const string &use, bool once) {
 
     if (ranges.empty()) {
         egsFatal("\nGeomInfo: the region numbers of the %s geometry '%s' are not known.\n"
-                 "It is not part of the simulation geometry '%s', or it is a dimension of an\n"
-                 "N-dimensional geometry, which has no region numbers of its own.\n",
+                 "It is not part of the simulation geometry '%s', or it is the base geometry\n"
+                 "of a CD geometry or a dimension of an N-dimensional geometry, which have no\n"
+                 "region numbers of their own.\n",
                  use.c_str(), name.c_str(), sim_geom_name.c_str());
     }
 
