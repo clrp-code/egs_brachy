@@ -1094,7 +1094,10 @@ activity of the second, you would set the following source input:
 \endverbatim
 
 egs_brachy uses these weights to assign the initial statistical weight of the
-particles originating in a source.  If the `source weights` input is missing
+particles originating in a source.  With particle recycling (see \ref
+recycling), every history is used at all the sources: it is started with the
+mean weight of the sources, and each copy of a particle gets the weight of the
+source that it is placed at.  If the `source weights` input is missing
 all sources are given equal weighting.  If the number of inputs for source
 weights is less than the number of sources, the missing inputs will be assumed
 to be 1.  See

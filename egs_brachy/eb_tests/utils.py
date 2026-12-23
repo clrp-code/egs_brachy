@@ -141,11 +141,13 @@ def compare_3ddose_files(f1, f2, max_percent_diff=None):
 
 
 
-def run_changed_input(inp, name, changes):
+def doses_of_changed_input(inp, name, changes, ext='.phantom.3ddose'):
     """Run egs_brachy, in the current directory, on the input text inp after
     each (old, new) of changes is applied to it. Returns the exit code, the
-    output and whether a dose file was written. The files of the run, and the
-    working directory that a stopped run leaves behind, are removed."""
+    output and the contents of the dose file with the extension ext, as
+    returned by read3ddose, or None if it was not written. The files of the
+    run, and the working directory that a stopped run leaves behind, are
+    removed."""
 
     import glob
     import os
@@ -162,12 +164,21 @@ def run_changed_input(inp, name, changes):
         p = Popen('egs_brachy -i ' + name, shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE)
         out, err = p.communicate(timeout=600)
         text = out.decode('utf-8', 'replace') + err.decode('utf-8', 'replace')
-        return p.returncode, text, os.path.exists(name + '.phantom.3ddose')
+        doses = read3ddose(name + ext) if os.path.exists(name + ext) else None
+        return p.returncode, text, doses
     finally:
         for f in glob.glob(name + '.*'):
             os.remove(f)
         for d in glob.glob('egsrun_*_%s_*' % name):
             shutil.rmtree(d)
+
+
+def run_changed_input(inp, name, changes):
+    """Run the changed input. Returns the exit code, the output and whether a
+    dose file was written."""
+
+    code, text, doses = doses_of_changed_input(inp, name, changes)
+    return code, text, doses is not None
 
 
 def stops_with(inp, name, changes, message):

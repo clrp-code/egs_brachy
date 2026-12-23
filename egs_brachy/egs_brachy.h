@@ -127,6 +127,7 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool is_phsp_source;
 
     vector<EGS_Float> source_weights;
+    EGS_Float mean_source_weight; ///< mean of source_weights
     vector<EGS_Float> source_weights_input; ///< the source weights as given in the input; empty if there are none
     EB_RunSpectrum run_spectrum;  ///< the spectrum of the simulation source, as found in the input
 
@@ -327,6 +328,7 @@ public:
         run_mode(RM_NORMAL),
         escoring(),
         recycle_opts(0),
+        mean_source_weight(1),
         active_source(0),
         phsp(0),
         phsp_hist_start(0),
@@ -587,6 +589,14 @@ public:
     int howManyJobsDone();
 
 protected:
+
+    /*! \brief The weight that a history is started with
+     *
+     * This is the weight of the active source. With particle recycling, unless
+     * it is a superposition run, the particles that leave the source are used
+     * at every source location, whichever source is active: they start with the
+     * mean weight of the sources, which is not 0 when that of a source is. */
+    EGS_Float historyWeight();
 
     void addRecycledParticlesToStack(EGS_Particle *p, bool new_hist=false);
     void copyParticleToSourceLoc(EGS_Particle *p, int source, bool kill_orig, bool rotate, EGS_Float new_wt);

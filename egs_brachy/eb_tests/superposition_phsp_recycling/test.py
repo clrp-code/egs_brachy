@@ -14,6 +14,10 @@ location present for that history instead of the active one, so half the
 histories were transported with the wrong seed present and scored with the
 volume of a voxel without its seed: the dose of voxel 0 was 12% low.
 
+The two runs are repeated with a weight of 0 for the second source. The copies
+got their weight from a division by that of the active source, so all doses
+were "nan".
+
 """
 
 import glob
@@ -39,10 +43,9 @@ RECYCLING = """:start variance reduction:
 DOSE_FILES = (".lower.3ddose", ".lower.edep.3ddose")
 MAX_DOSE_DIFF = 1E-5 # relative
 
-EXPECTED = {
-    'doses_scored': True,
-    'doses_agree': True,
-}
+WEIGHTS = ("1 1", "1 0")
+
+EXPECTED = dict((w, {'doses_scored': True, 'doses_agree': True}) for w in WEIGHTS)
 
 
 def cleanup():
@@ -53,13 +56,13 @@ def cleanup():
             pass
 
 
-def run_from_phsp(header, n_particles, recycle):
+def run_from_phsp(header, n_particles, weights, recycle):
     """Run the superposition input with all the particles of the phase space
     as the source and return the doses of its dose files"""
 
     with open(USE_TEMPLATE) as f:
         inp = f.read().replace("HEADER_FILE", header).replace("NCASE", "%d" % n_particles)
-    inp = inp.replace("RECYCLING", RECYCLING if recycle else "")
+    inp = inp.replace("RECYCLING", RECYCLING if recycle else "").replace("WEIGHTS", weights)
 
     cleanup()
     with open(USE_INP+".egsinp", "w") as f:
@@ -84,24 +87,22 @@ def compare_results(egslst, inp_name):
     header = "%s.phsp%s" % (inp_name, IAEAPhaseSpace.header_ext)
     n_particles = IAEAPhaseSpace(header).num_particles()
 
-    try:
-        direct = run_from_phsp(header, n_particles, recycle=False)
-        recycled = run_from_phsp(header, n_particles, recycle=True)
-    finally:
-        cleanup()
+    actual = {}
+    for weights in WEIGHTS:
+        try:
+            direct = run_from_phsp(header, n_particles, weights, recycle=False)
+            recycled = run_from_phsp(header, n_particles, weights, recycle=True)
+        finally:
+            cleanup()
 
-    doses_scored = len(direct) == 4 and len(recycled) == 4 and min(direct) > 0
-    max_dose_diff = None
-    if doses_scored:
-        max_dose_diff = max(abs(d2/d1 - 1) for d1, d2 in zip(direct, recycled))
+        doses_scored = len(direct) == 4 and len(recycled) == 4 and min(direct) > 0
+        actual[weights] = {
+            'doses_scored': doses_scored,
+            # false for a dose that is not a number
+            'doses_agree': doses_scored and all(abs(d2/d1 - 1) < MAX_DOSE_DIFF for d1, d2 in zip(direct, recycled)),
+            'doses': {'direct': direct, 'recycled': recycled},
+        }
 
-    actual = {
-        'doses_scored': doses_scored,
-        'doses_agree': max_dose_diff is not None and max_dose_diff < MAX_DOSE_DIFF,
-        'max_dose_diff': max_dose_diff,
-        'doses': {'direct': direct, 'recycled': recycled},
-    }
-
-    passed = actual['doses_scored'] and actual['doses_agree']
+    passed = all(a['doses_scored'] and a['doses_agree'] for a in actual.values())
 
     return passed, actual, EXPECTED
