@@ -58,6 +58,7 @@ MIXTURES = {
     # and O of the epoxy their values in compounds, which is what is wanted.
     "PD(35)_C64H95N3O18(65)",
     "PD(50)_C64H95N3O18(50)",
+    "PD(70)_C64H95N3O18(30)",
     "Pt70Ir30",
     "Pt75Ir25",
     "Pt90Ir10",
