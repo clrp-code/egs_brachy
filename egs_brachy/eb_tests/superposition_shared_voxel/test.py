@@ -6,11 +6,18 @@ corrected volume has both seeds taken off, and the uncorrected volume none:
 egs_brachy used the uncorrected one, and the dose was that of a run without
 volume correction, 2.609E-13, instead of 2.609E-13 * 0.5/0.4665 = 2.796E-13.
 
+The part of the dose uncertainty that comes from the volume must be that of the
+volume with one seed taken off as well. A second run with few points in the
+volume correction checks it. egs_brachy reported that of the volume with both
+seeds taken off, 1.17% instead of 0.55%.
+
 """
 
+import math
+import os
 import re
 
-from eb_tests.utils import extract_all_doses
+from eb_tests.utils import extract_all_doses, run_changed_input
 
 EGSINP = "superposition_shared_voxel.egsinp"
 TIME_LIMIT_S_PER_MHZ = 4/2993. # s / MHz
@@ -29,6 +36,26 @@ expected_doses = {
 # a dose passes if it is within N_SIGMA of the expected dose, where sigma
 # is the uncertainty reported by the run being tested
 N_SIGMA = 4
+
+NOMINAL_VOLUME = 0.5
+SHAPE_VOLUME = 4/3.*math.pi*0.21**3
+
+
+def volume_uncertainties(inp, name):
+    """uncertainty in % that the volume adds to the dose of the voxel, in a run
+    with few points in the volume correction, and its expected value"""
+
+    _, text, _ = run_changed_input(inp, name, [("(cm^-3) = 1E6", "(cm^-3) = 1E3")])
+    points = re.search(r"Number of source points used += +(\d+)", text)
+    row = re.search(r"^ +0 +0 +(\S+)\(\S+\) \+/- .*?\( *\S+%, +(\S+)%\)", text, re.M)
+    if not (points and row):
+        return 0., 1.
+
+    # the points in a seed follow a binomial distribution
+    seed = (NOMINAL_VOLUME - float(row.group(1)))/2
+    p = seed/SHAPE_VOLUME
+    unc = SHAPE_VOLUME*math.sqrt(p*(1 - p)/int(points.group(1)))/(NOMINAL_VOLUME - seed)
+    return float(row.group(2)), 100*unc
 
 
 def compare_results(egslst, inp_name):
@@ -53,5 +80,10 @@ def compare_results(egslst, inp_name):
                       % (kind, region, dose, 100*unc, exp))
                 passed = False
 
-    expected = {"finished": True, "placements": expected_placements, "doses": expected_doses}
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), EGSINP)) as f:
+        actual["volume uncertainty"], expected_unc = volume_uncertainties(f.read(), inp_name + "_changed")
+    passed = passed and abs(actual["volume uncertainty"] - expected_unc) < 0.03*expected_unc
+
+    expected = {"finished": True, "placements": expected_placements, "doses": expected_doses,
+                "volume uncertainty": expected_unc}
     return passed, actual, expected

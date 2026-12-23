@@ -1205,11 +1205,12 @@ double VolumeCorrector::correctGeneralVolumesVoxelRays() {
                     }
 
                     double unc = 0;
+                    double abs_unc = frac_unc*reg_vol;
+                    phantom->setExtraUncertainty(reg, abs_unc);
                     bool voxel_covered = corrected_vol / reg_vol <= (1. - opts->covered_threshold);
                     if (voxel_covered || zero_dose) {
                         corrected_vol = 0;
                     } else {
-                        double abs_unc = frac_unc*reg_vol;
                         unc = sqrt(abs_unc*abs_unc + prev_abs_unc*prev_abs_unc)/corrected_vol;
                     }
                     if (zero_dose) {
@@ -1471,8 +1472,10 @@ double VolumeCorrector::correctPhantomVolumesForSources() {
         }
     }
     for (map<pair<PhantRegT, int>, EGS_I64>::const_iterator sh = source_hits.begin(); sh != source_hits.end(); ++sh) {
-        double volume = source_opts->bounds_volume*double(sh->second)/source_opts->npoints;
-        phantoms[sh->first.first.first]->setSourceVolume(sh->first.first.second, sh->first.second, volume);
+        double fraction = double(sh->second)/source_opts->npoints;
+        double volume = source_opts->bounds_volume*fraction;
+        double unc = source_opts->bounds_volume*sqrt(fraction*(1. - fraction)/source_opts->npoints);
+        phantoms[sh->first.first.first]->setSourceVolume(sh->first.first.second, sh->first.second, volume, unc);
     }
 
     return source_opts->bounds_volume*(double)n_in_source/source_opts->npoints;
@@ -1521,11 +1524,15 @@ void VolumeCorrector::applyVolumeCorrections(Options *opts, HitCounterT hit_coun
             vol_left = phantoms[phant_idx]->getVolumeLeft(phant_reg) - bounds_vol*double(hits)/npoints;
         }
 
+        double mean_hits = hits/npoints;
+        double var_hits = max(0., sq_hits/npoints - mean_hits*mean_hits);
+        if (opts == gen_opts) {
+            phantoms[phant_idx]->setExtraUncertainty(phant_reg, bounds_vol*sqrt(var_hits/npoints));
+        }
+
         /* consider a voxel coverd if corrected vol is 0.1% (default) or less of nominal volume */
         bool voxel_covered = corrected_vol / reg_vol <= (1. - opts->covered_threshold);
         if (!(voxel_covered || zero_dose)){
-            double mean_hits = hits/npoints;
-            double var_hits = max(0., sq_hits/npoints - mean_hits*mean_hits);
             unc = bounds_vol/corrected_vol*sqrt(var_hits/npoints);
             if (prev_abs_unc > 0) {
                 unc = sqrt(unc*unc + prev_abs_unc*prev_abs_unc/(corrected_vol*corrected_vol));
@@ -1620,7 +1627,7 @@ map<string, int> VolumeCorrector::loadFileVolumeCorrections() {
                              "A volume must be 0 or more.\n",
                              reg_vol.ir, phant_name.c_str(), fname.c_str(), reg_vol.vol);
                 }
-                phantoms[phant_idx]->setCorrectedVolume(reg_vol.ir, reg_vol.vol, reg_vol.unc);
+                phantoms[phant_idx]->setFileVolume(reg_vol.ir, reg_vol.vol, reg_vol.unc);
                 if (reg_vol.vol <= 0) {
                     // covered with every source taken off: sources at several
                     // locations can take up more than the region together

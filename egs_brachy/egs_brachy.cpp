@@ -845,6 +845,12 @@ int EB_Application::correctVolumes() {
             given[v].phantom->setGivenVolume(given[v].region, given[v].volume);
         }
 
+        if (superposition && nsources > 1) {
+            envelope_sources.presentNone();
+            warnSourceVolumesMissing();
+            envelope_sources.presentAll();
+        }
+
         delete vol_cor_inp;
 
     } else {
@@ -875,6 +881,37 @@ int EB_Application::correctVolumes() {
 
     return 0;
 
+}
+
+
+// Without a source volume correction, egs_brachy does not know how much of a
+// voxel the source that is present in a history takes up, see
+// EB_Phantom::getSuperpositionVolume. That does not matter for a phantom that
+// no source is in, e.g. outside of a needle or an eye plaque. No source is
+// present when this is called, so hasInactiveGeom is true for each region that
+// one can be in.
+void EB_Application::warnSourceVolumesMissing() {
+
+    string names;
+    for (size_t p=0; p < phantom_geoms.size(); p++) {
+        const set<int> &regions = phantom_geoms[p]->global_regions;
+        bool missing = false;
+        for (set<int>::const_iterator r = regions.begin(); r != regions.end() && !missing; ++r) {
+            missing = phantom_geoms[p]->sourceVolumesMissing(ginfo.phantomRegFromRegion(*r)) &&
+                      superpos_geom->hasInactiveGeom(*r - superpos_offset);
+        }
+        if (missing) {
+            names += (names.empty() ? "'" : ", '") + phantom_geoms[p]->geometry->getName() + "'";
+        }
+    }
+    if (names.empty()) {
+        return;
+    }
+    egsWarning("\nThe volumes of %s are corrected without a source volume correction. In a\n"
+               "superposition run, egs_brachy then uses the full volume of a voxel in every history\n"
+               "in which a source that can be in the voxel is absent. The dose is too low in a voxel\n"
+               "that also holds part of the source that is present, or of another object. Include a\n"
+               "source volume correction as well.\n", names.c_str());
 }
 
 

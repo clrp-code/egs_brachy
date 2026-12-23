@@ -10,11 +10,16 @@ to 20% too high. A first version of v2026a added the volume of the absent
 sources to the voxel, although the lumen fills that space, and scored 3% to 8%
 too low.
 
+No source is ever in a voxel, so the source volume correction can be left out: the
+doses must be the same, without the warning that is there for a phantom that a
+source can be in.
+
 """
 
+import os
 import re
 
-from eb_tests.utils import extract_all_doses
+from eb_tests.utils import doses_of_changed_input, extract_all_doses, read3ddose
 
 EGSINP = "superposition_needle_dwells.egsinp"
 TIME_LIMIT_S_PER_MHZ = 8/2993. # s / MHz
@@ -40,6 +45,8 @@ expected_doses = {
 # is the uncertainty reported by the run being tested
 N_SIGMA = 4
 
+SOURCE_CORRECTION = ":start source volume correction:\n correction type = correct\n"
+
 
 def compare_results(egslst, inp_name):
 
@@ -62,5 +69,15 @@ def compare_results(egslst, inp_name):
                   % (region, tlen, 100*tlen_unc, exp_tlen))
             passed = False
 
-    expected = {"finished": True, "placements": expected_placements, "doses": expected_doses}
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), EGSINP)) as f:
+        inp = f.read()
+    _, text, doses = doses_of_changed_input(
+        inp, inp_name + "_changed", [(SOURCE_CORRECTION, SOURCE_CORRECTION.replace("correct\n", "none\n"))])
+    actual["same doses without source correction"] = (
+        doses is not None and doses["doses"] == read3ddose(inp_name + ".phantom.3ddose")["doses"])
+    actual["warning"] = "corrected without a source volume correction" in text
+    passed = passed and actual["same doses without source correction"] and not actual["warning"]
+
+    expected = {"finished": True, "placements": expected_placements, "doses": expected_doses,
+                "same doses without source correction": True, "warning": False}
     return passed, actual, expected
