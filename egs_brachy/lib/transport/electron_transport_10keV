@@ -1,5 +1,14 @@
 ## Turns on electron transport in the source and in the phantom, with electron
 ## cutoff energy set to 10 keV; photon cutoff energy is 1 keV.
+##
+## For a source that emits photons, such as Ir-192 or Co-60, add this to the
+## 'variance reduction' block of the egsinp file. Without it the simulation can
+## take several times longer:
+##
+##     source range rejection = yes
+##
+## Leave it out for x-ray sources and for sources that emit electrons, since the
+## bremsstrahlung that the discarded electrons would make is lost.
 
 :start MC transport parameter:
     Global ECUT                    = 0.521

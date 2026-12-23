@@ -143,6 +143,7 @@
     split brem photons = 50 # uniform bremsstrahlung splitting
     bcse medium = W 100     # bremsstrahlung cross-section enhancement factor 
                             # of 100 in the tungsten target
+    source range rejection = no # the default: electrons in the target make the photons
 :stop variance reduction:
 
 #--------------------------------------------------------------------------

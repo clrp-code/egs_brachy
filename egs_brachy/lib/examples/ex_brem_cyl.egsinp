@@ -180,4 +180,5 @@
 
 :start variance reduction:
     split brem photons = 100	#uniform bremsstrahlung splitting.
+    source range rejection = no	#the default: electrons in the target make the photons.
 :stop variance reduction:

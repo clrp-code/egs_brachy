@@ -127,7 +127,7 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool is_phsp_source;
 
     vector<EGS_Float> source_weights;
-    EGS_Float mean_source_weight; ///< mean of source_weights
+    EGS_Float mean_source_weight; ///< mean of source_weights over the source locations
     vector<EGS_Float> source_weights_input; ///< the source weights as given in the input; empty if there are none
     EB_RunSpectrum run_spectrum;  ///< the spectrum of the simulation source, as found in the input
 
@@ -576,9 +576,14 @@ public:
     /*! \brief takes a phantom geometry name and returns the EB_Phantom object */
     EB_Phantom* getPhantomByName(string name);
 
-    /*! \brief Set source ecut/pcut if different from global ecut/pcut */
+    /*! \brief Set the cut-off energies and the range rejection of the region
+     * that a particle starts in, or enters: those of the sources can differ
+     * from the global ones */
     virtual void startNewParticle();
     virtual void enterNewRegion();
+
+    /*! \brief Set the range rejection of region ireg of the simulation geometry */
+    void setRangeRejection(int ireg);
 
     virtual int runSimulation();
 
