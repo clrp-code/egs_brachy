@@ -62,6 +62,7 @@
 #include "egs_scoring.h"
 #include "egs_transformations.h"
 #include "egs_autoenvelope/egs_autoenvelope.h" // required for Superposition mode
+#include "egs_gtransformed/egs_gtransformed.h"
 #include "egs_rz/egs_rz.h"
 #include "egs_spheres/egs_spheres.h"
 

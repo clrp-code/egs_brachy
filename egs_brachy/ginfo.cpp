@@ -179,13 +179,24 @@ bool isLattice(EGS_BaseGeometry *g, const vector<EGS_BaseGeometry::RegionPlaceme
            || g->getType().find(base + " with a hexagonal lattice of ") == 0;
 }
 
-// Find a geometry in g that holds the geometry with this name at more than one
-// position, NULL if there is none. The places in a CD geometry are taken to be
-// parts of the geometry at one position, one in each base region. A copy that
-// egs_gtransformed moves to another position in a CD geometry is not found.
-EGS_BaseGeometry *findRepeater(EGS_BaseGeometry *g, const string &name) {
+// Are the positions of the parts of g known, see childToParent? A repeater does
+// not tell where its copies are.
+bool knowsPositions(EGS_BaseGeometry *g) {
+    static const set<string> types = {
+        "EGS_EnvelopeGeometry", "EGS_SmartEnvelope", "EGS_AEnvelope", "EGS_ASwitchedEnvelope",
+        "EGS_UnionGeometry", "EGS_StackGeometry", "egs_cdgeometry"
+    };
+    return types.count(g->getType()) > 0;
+}
+
+// Find a geometry in g that holds the geometry with this name more than once,
+// NULL if there is none. With unknown_only, look only for those that do not tell
+// the positions. The places in a CD geometry are taken to be parts of the
+// geometry at one position, one in each base region: see GeomInfo::positionOf
+// for a copy that egs_gtransformed moves to another position in it.
+EGS_BaseGeometry *findRepeater(EGS_BaseGeometry *g, const string &name, bool unknown_only) {
     const vector<EGS_BaseGeometry::RegionPlacement> inside = g->getRegionPlacements();
-    const bool cd = g->getType() == "egs_cdgeometry";
+    const bool one_position = g->getType() == "egs_cdgeometry" || (unknown_only && knowsPositions(g));
     set<EGS_BaseGeometry *> seen, holders;
     int places = 0;
     for (const auto &child : inside) {
@@ -194,13 +205,13 @@ EGS_BaseGeometry *findRepeater(EGS_BaseGeometry *g, const string &name) {
         }
         places += holders.count(child.geometry);
     }
-    if ((places > 1 && !cd) || (isLattice(g, inside) && holders.count(inside[1].geometry))) {
+    if ((places > 1 && !one_position) || (isLattice(g, inside) && holders.count(inside[1].geometry))) {
         return g;
     }
     for (const auto &child : inside) {
         // look once in a child that a CD geometry has in several base regions
         if (holders.erase(child.geometry)) {
-            EGS_BaseGeometry *repeater = findRepeater(child.geometry, name);
+            EGS_BaseGeometry *repeater = findRepeater(child.geometry, name, unknown_only);
             if (repeater) {
                 return repeater;
             }
@@ -307,7 +318,7 @@ int findGeomInVec(EGS_BaseGeometry *geom, const vector<string> &geoms) {
 
 // Each placement has its own offset, even when the same geometry occurs
 // more than once. The region numbers are those used by egs++ for transport.
-void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
+void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit, const EGS_AffineTransform &to_sim) {
     const string &name = g->getName();
     int nreg = g->regions();
     // Check against the parent before indexing the global arrays. A misplaced
@@ -319,7 +330,7 @@ void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
     }
 
     GeomRegionInfo info = {g, name, g->getType(), {}, nreg,
-                           static_cast<int>(start), static_cast<int>(start + nreg - 1)};
+                           static_cast<int>(start), static_cast<int>(start + nreg - 1), to_sim};
     const size_t index = ordered_geom_data.size();
     ordered_geom_data.push_back(info);
     stopAtDynamic(g);
@@ -330,13 +341,15 @@ void GeomInfo::getGeomRegs(EGS_BaseGeometry *g, long long start, int limit) {
         noteHidden(g, name);
         return;
     }
-    for (const auto &child : g->getRegionPlacements()) {
+    const vector<EGS_BaseGeometry::RegionPlacement> placements = g->getRegionPlacements();
+    for (size_t i=0; i < placements.size(); i++) {
+        const EGS_BaseGeometry::RegionPlacement &child = placements[i];
         if (child.offset < 0) {
             egsFatal("GeomInfo: negative offset for '%s' in '%s'.\n",
                      child.geometry->getName().c_str(), name.c_str());
         }
         ordered_geom_data[index].children.push_back(child.geometry->getName());
-        getGeomRegs(child.geometry, start + child.offset, info.end + 1);
+        getGeomRegs(child.geometry, start + child.offset, info.end + 1, to_sim*childToParent(g, i));
     }
 }
 
@@ -354,16 +367,46 @@ void GeomInfo::noteHidden(EGS_BaseGeometry *g, const string &glib) {
 // A transformed copy (egs_gtransformed) has the regions of the geometry it
 // is a copy of, with the same volumes, but does not report the volumes.
 EGS_BaseGeometry *GeomInfo::volumeGeometry(EGS_BaseGeometry *g) {
-    while (true) {
-        const string &type = g->getType();
-        vector<EGS_BaseGeometry::RegionPlacement> inside = g->getRegionPlacements();
-        if (type.empty() || type[type.size()-1] != 'T' || inside.size() != 1 || inside[0].offset != 0
-                || inside[0].geometry->regions() != g->regions()
-                || inside[0].geometry->getType() + "T" != type) {
-            return g;
-        }
-        g = inside[0].geometry;
+    while (isTransformedCopy(g)) {
+        g = g->getRegionPlacements()[0].geometry;
     }
+    return g;
+}
+
+
+// The type of a transformed geometry is that of the geometry it is a copy of,
+// followed by a T.
+bool GeomInfo::isTransformedCopy(EGS_BaseGeometry *g) {
+    const string &type = g->getType();
+    if (type.empty() || type[type.size()-1] != 'T') {
+        return false;
+    }
+    vector<EGS_BaseGeometry::RegionPlacement> inside = g->getRegionPlacements();
+    return inside.size() == 1 && inside[0].offset == 0
+           && inside[0].geometry->regions() == g->regions()
+           && inside[0].geometry->getType() + "T" == type;
+}
+
+
+bool GeomInfo::positionOf(EGS_BaseGeometry *g, EGS_AffineTransform &to_sim) {
+    const EGS_Float tolerance = 1E-6; // cm, for points 1 cm from the origin
+    const EGS_Vector points[] = {EGS_Vector(0, 0, 0), EGS_Vector(1, 0, 0), EGS_Vector(0, 1, 0), EGS_Vector(0, 0, 1)};
+    bool found = false;
+    for (const auto &info : ordered_geom_data) {
+        if (info.geometry != g) {
+            continue;
+        }
+        for (int i=0; i < 4 && found; i++) {
+            if ((to_sim*points[i] - info.to_sim*points[i]).length() > tolerance) {
+                return false;
+            }
+        }
+        if (!found) {
+            to_sim = info.to_sim;
+            found = true;
+        }
+    }
+    return true;
 }
 
 
@@ -375,7 +418,7 @@ EGS_BaseGeometry *GeomInfo::volumeGeometry(EGS_BaseGeometry *g) {
 void GeomInfo::setGeometryIndexes(EGS_BaseGeometry *geom) {
 
     nreg_total = geom->regions();
-    getGeomRegs(geom, 0, nreg_total);
+    getGeomRegs(geom, 0, nreg_total, EGS_AffineTransform());
     ngeom = ordered_geom_data.size();
 
     for (size_t i=0; i < phantom_names.size(); i++) {
@@ -527,8 +570,8 @@ void GeomInfo::checkNumbered(const string &name, const string &use, bool once) {
 }
 
 
-string GeomInfo::repeaterOf(const string &name) {
-    EGS_BaseGeometry *repeater = findRepeater(ordered_geom_data[0].geometry, name);
+string GeomInfo::repeaterOf(const string &name, bool unknown_only) {
+    EGS_BaseGeometry *repeater = findRepeater(ordered_geom_data[0].geometry, name, unknown_only);
     return repeater ? repeater->getName() : "";
 }
 

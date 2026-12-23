@@ -215,12 +215,41 @@ There are three egs_brachy specific input keys that are required for the
    superposition run mode and must name the EGS_ASwitchedEnvelope
    geometry that contains the sources.
 
-A transformed copy of an EGS_XYZGeometry (an `egs_gtransformed` geometry, type EGS_XYZGeometryT) cannot be used as a phantom: egs_brachy does not know the volumes or the positions of the voxels of such a copy, and stops when one is requested as a phantom. Define the XYZ geometry at the position where it is needed, and use it as the phantom itself. A rotated grid cannot be defined this way.
+A transformed copy of an EGS_XYZGeometry (an `egs_gtransformed` geometry, type EGS_XYZGeometryT) cannot be used as a phantom, because egs++ does not give the volumes of its voxels, and egs_brachy stops when one is requested.
+To score dose in a shifted or rotated grid, use the copy in the simulation geometry and list the geometry that it is a copy of in `phantom geometries`:
+
+\verbatim
+    :start geometry:
+        name = rotated
+        library = egs_gtransformed
+        my geometry = phantom       # an EGS_XYZGeometry
+        :start transformation:
+            translation = 0 0 5
+            rotation = 0 0.5 0
+        :stop transformation:
+    :stop geometry:
+
+    phantom geometries = phantom    # not rotated
+    simulation geometry = rotated
+\endverbatim
+
+The same holds for a phantom that is part of a transformed geometry, or of a geometry that is inscribed with a transformation in an auto envelope. The volume corrections take the transformation into account. The bounds in the dose files and in the output are those of the phantom before the transformation.
+
+When the geometry is transformed, these inputs need the same transformation, because they are in the coordinates of the simulation geometry:
+
+- The locations of the sources. Move them with a `source coordinate transform` block (see \ref srccoord). A simulation that uses a phase space file needs the block as well.
+- The shape of the extra volume correction. A `sphere` is moved with its `midpoint`, a `box` or a `cylinder` with a `transformation` block.
+
+These stay as they are, because egs_brachy moves them to the locations of the sources:
+
+- The shape of the source volume correction, which holds a source at the origin.
+- The phase space files, which have the particles around a source at the origin.
 
 A phantom should be at one position in the simulation geometry, because
 egs_brachy has one volume and one dose for each of its voxels. egs_brachy stops
 when copies of a phantom are at several positions, for example:
- - the phantom, and a copy of it made with `egs_gtransformed` or a `replica` input
+ - the phantom and a copy of it made with `egs_gtransformed` or a `replica` input,
+   both in the simulation geometry
  - a phantom in an auto-envelope with several transformations
  - a phantom in a repeater (`EGS_XYZRepeater`, `EGS_RadialRepeater`) or a lattice
    (`egs_lattice`)
@@ -229,8 +258,9 @@ For the dose at each position, define a separate geometry there, and list them a
 in `phantom geometries`. For the mean dose in the copies, for example in voxels
 placed symmetrically around a source, give the volume of all copies together for
 each region of the phantom in a `phantom region volumes` block. egs_brachy then
-gives a warning and runs. The volumes of a lattice that is itself the phantom must
-also be those of all copies, because the copies have the same regions.
+gives a warning and runs, and the volume corrections do not change these volumes.
+The volumes of a lattice that is itself the phantom must also be those of all
+copies, because the copies have the same regions.
 
 A geometry in which a spectrum is scored must be at one position. Sources can be
 repeated.
@@ -1950,7 +1980,7 @@ file can still be understood without its egslst file:
 | Object | Content |
 |--------|---------|
 | `dose` | the dose file and type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, `"unit": "Gy"` if the doses are absolute (see \ref absdose), the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
-| `phantom` | the name, type, voxels, extent, and the density of each medium |
+| `phantom` | the name, type, voxels, extent, and the density of each medium. For a phantom that is part of a transformed geometry, also its position in the simulation geometry: a point of the phantom is multiplied by the rotation matrix, then shifted by the translation. `"at more than one position": true` takes its place for a phantom at several positions |
 | `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, geometry errors, stuck particles and energy balance, and the terms of the conversion to absolute dose if there is one |
 | `transport parameters` | the values in use, including defaults. Energies are in MeV, and Ecut includes the electron rest energy |
 | `variance reduction` | the techniques in use and their settings |

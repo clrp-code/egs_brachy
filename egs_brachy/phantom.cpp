@@ -128,6 +128,7 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
     needs_user_geoms = needsUserVolumes(geom->getType());
     source_volumes_known = false;
     min_volume_fraction = 0;
+    has_one_position = true;
     can_write_3ddose = canWrite3ddose(geom->getType());
 
     publisher->subscribe(this, NEW_HISTORY);
@@ -737,6 +738,20 @@ EB_JSONObject EB_Phantom::phantomMetadata() {
         range.push_back(geometry->getBound(dir, n));
         phantom.add("voxels along " + directions[d].first, n);
         phantom.add(directions[d].first + " range / cm", range);
+    }
+
+    // the ranges are those before the transformation of the geometry that holds the phantom
+    if (!has_one_position) {
+        phantom.add("at more than one position", true);
+    } else if (to_simulation.hasTranslation() || to_simulation.hasRotation()) {
+        const EGS_Vector &t = to_simulation.getTranslation();
+        const EGS_RotationMatrix &r = to_simulation.getRotation();
+        EB_JSONObject position;
+        position.add("rotation matrix by rows", vector<EGS_Float> {
+            r.xx(), r.xy(), r.xz(), r.yx(), r.yy(), r.yz(), r.zx(), r.zy(), r.zz()
+        });
+        position.add("translation / cm", vector<EGS_Float> {t.x, t.y, t.z});
+        phantom.add("position in the simulation geometry", position);
     }
 
     // number of voxels and lowest and highest density of each medium

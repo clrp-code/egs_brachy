@@ -52,6 +52,7 @@
 
 #include "egs_functions.h"
 #include "egs_input.h"
+#include "egs_transformations.h"
 #include "phantom.h"
 
 
@@ -72,8 +73,16 @@ struct GeomRegionInfo {
     int nreg; /*!< total number of regions in this geometry */
     int start; /*!< global start region number */
     int end; /*!< global end region number */
+    EGS_AffineTransform to_sim; /*!< from the coordinates of the geometry to those of the simulation geometry */
 
 };
+
+/*! \brief The transformation from the coordinates of a child of a geometry to
+ * those of the geometry. \a child is its index in getRegionPlacements().
+ *
+ * (The header of the auto envelope can only be included in egs_brachy.h, so
+ * this is defined in egs_brachy.cpp.) */
+EGS_AffineTransform childToParent(EGS_BaseGeometry *parent, size_t child);
 
 /*! \brief a container for organizing meta data about the geometries */
 class GeomInfo {
@@ -108,7 +117,7 @@ class GeomInfo {
     map<string, string> hidden_in_glib;
     void noteHidden(EGS_BaseGeometry *g, const string &glib);
 
-    void getGeomRegs(EGS_BaseGeometry *geom, long long start, int limit);
+    void getGeomRegs(EGS_BaseGeometry *geom, long long start, int limit, const EGS_AffineTransform &to_sim);
 
 public:
 
@@ -179,9 +188,10 @@ public:
     void checkNumbered(const string &name, const string &use, bool once = false);
 
     /*! \brief the name of a geometry that holds copies of the geometry
-     * \a name at several positions (an envelope with transformed copies, a
-     * repeater, a lattice), empty if there is none */
-    string repeaterOf(const string &name);
+     * \a name (an envelope with transformed copies, a repeater, a lattice),
+     * empty if there is none. With \a unknown_only, leave out the geometries
+     * whose copies positionOf compares. */
+    string repeaterOf(const string &name, bool unknown_only = false);
 
     /*! \brief Check the geometries of `source geometries`. Those without
      * regions of their own (a part of a source, or a geometry that is not
@@ -194,6 +204,16 @@ public:
      * (egs_gtransformed), the geometry it is a copy of, which has the same
      * regions with the same volumes. */
     EGS_BaseGeometry *volumeGeometry(EGS_BaseGeometry *g);
+
+    /*! \brief return true if the geometry is a transformed copy of another one
+     * (egs_gtransformed) */
+    static bool isTransformedCopy(EGS_BaseGeometry *g);
+
+    /*! \brief Get the transformation from the coordinates of the geometry \a g
+     * to those of the simulation geometry. It is the identity unless a geometry
+     * that holds \a g is transformed. Returns false if \a g is placed at more
+     * than one position. */
+    bool positionOf(EGS_BaseGeometry *g, EGS_AffineTransform &to_sim);
 
 
     /* \brief return true if global reg is inside a phantom object */
