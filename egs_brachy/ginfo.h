@@ -171,8 +171,14 @@ public:
     int localToGlobal(GeomRegT);
 
     /*! \brief stop if the geometry \a name, used for \a use, is not placed in
-     * the simulation geometry, or if \a once and it is placed more than once */
+     * the simulation geometry, or if \a once and it is placed more than once
+     * or in a lattice */
     void checkNumbered(const string &name, const string &use, bool once = false);
+
+    /*! \brief the name of a geometry that holds copies of the geometry
+     * \a name at several positions (an envelope with transformed copies, a
+     * repeater, a lattice), empty if there is none */
+    string repeaterOf(const string &name);
 
     /*! \brief Check the geometries of `source geometries`. Those without
      * regions of their own (a part of a source, or a geometry that is not

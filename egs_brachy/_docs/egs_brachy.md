@@ -216,6 +216,28 @@ There are three egs_brachy specific input keys that are required for the
    geometry that contains the sources.
 
 A transformed copy of an EGS_XYZGeometry (an `egs_gtransformed` geometry, type EGS_XYZGeometryT) cannot be used as a phantom: egs_brachy does not know the volumes or the positions of the voxels of such a copy, and stops when one is requested as a phantom. Define the XYZ geometry at the position where it is needed, and use it as the phantom itself. A rotated grid cannot be defined this way.
+
+A phantom should be at one position in the simulation geometry, because
+egs_brachy has one volume and one dose for each of its voxels. egs_brachy stops
+when copies of a phantom are at several positions, for example:
+ - the phantom, and a copy of it made with `egs_gtransformed` or a `replica` input
+ - a phantom in an auto-envelope with several transformations
+ - a phantom in a repeater (`EGS_XYZRepeater`, `EGS_RadialRepeater`) or a lattice
+   (`egs_lattice`)
+
+For the dose at each position, define a separate geometry there, and list them all
+in `phantom geometries`. For the mean dose in the copies, for example in voxels
+placed symmetrically around a source, give the volume of all copies together for
+each region of the phantom in a `phantom region volumes` block. egs_brachy then
+gives a warning and runs. The volumes of a lattice that is itself the phantom must
+also be those of all copies, because the copies have the same regions.
+
+A geometry in which a spectrum is scored must be at one position. Sources can be
+repeated.
+
+egs_brachy does not simulate motion, and stops when the simulation geometry
+contains a dynamic geometry (`egs_dynamic_geometry`).
+
 Other phantom geometry types could be added in future provided they implement the
 getBound, getNRegDir, and getMass methods of the EGS_BaseGeometry class.
 

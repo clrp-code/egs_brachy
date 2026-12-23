@@ -247,6 +247,11 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     int createPhantoms();
 
 
+    /*! \brief stop if copies of a phantom are at several positions, unless
+     * the input gives the volume of each of its regions. \a given has these
+     * regions for each phantom. */
+    void checkPhantomPositions(const map<string, set<int> > &given);
+
     /*! \brief run the volume correction routines */
     int correctVolumes();
 
