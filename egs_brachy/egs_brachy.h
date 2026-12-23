@@ -248,10 +248,23 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     int createPhantoms();
 
 
+    /*! \brief the volume that the input gives for a region of a phantom */
+    struct GivenVolume {
+        EB_Phantom *phantom;
+        int region;
+        EGS_Float volume;
+    };
+
+    /*! \brief read the `phantom region volumes` blocks */
+    void readGivenVolumes(EGS_Input *vol_cor_inp, vector<GivenVolume> &given);
+
     /*! \brief stop if copies of a phantom are at several positions, unless
-     * the input gives the volume of each of its regions. \a given has these
-     * regions for each phantom. */
-    void checkPhantomPositions(const map<string, set<int> > &given);
+     * the input gives the volume of each of its regions */
+    void checkPhantomPositions(const vector<GivenVolume> &given);
+
+    /*! \brief warn about the regions of a phantom that need a volume from the
+     * input and have none, except those in which no dose is scored anyway */
+    void warnRegionsWithoutVolume(EB_Phantom *phant);
 
     /*! \brief run the volume correction routines */
     int correctVolumes();

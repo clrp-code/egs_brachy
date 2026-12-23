@@ -1701,26 +1701,33 @@ To create your own volcor text files, create a text file in the format:
 \verbatim
 
 NRECORDS
-REG_NUM_1 REG_1_VOLUME
-REG_NUM_2 REG_2_VOLUME
+REG_NUM_1 REG_1_VOLUME REG_1_UNCERTAINTY
+REG_NUM_2 REG_2_VOLUME REG_2_UNCERTAINTY
 ...
-REG_NUM_3 REG_3_VOLUME
+REG_NUM_N REG_N_VOLUME REG_N_UNCERTAINTY
 
 \endverbatim
 
-for example the following file:
+The volumes are in cm^3 and the uncertainties are relative (0.001 is 0.1%); give
+0 for a volume that is known exactly. For example the following file:
 
 \verbatim
 
 3
-5 0.5
-13 1.0
-1000 2.5
+5 0.5 0
+13 1.0 0.001
+1000 2.5 0.002
 
 \endverbatim
 
 would set regions 5, 13 and 1000 to volumes 0.5 cm^3, 1 cm^3, 2.5 cm^3 of
-whichever phantom it was assigned to.
+whichever phantom it was assigned to. The path of the file can contain environment
+variables such as `$EGS_HOME`.
+
+The region numbers are those of the regions in the phantom, starting at 0, not
+those in the simulation geometry. egs\_brachy stops when a number is not that of
+a region of the phantom or is in the file twice, which usually means that the file was
+made for another phantom.
 
 \subsubsection supervc Volume corrections in superposition runs
 
@@ -1803,8 +1810,16 @@ respectively in a phantom called `my_phantom` you would do:
 \endverbatim
 
 if you try to calculate dose in a geometry type that doesn't support automatic
-volume calculations without including a `phantom region volumes` block,
-       egs\_brachy will print a warning and terminate.
+volume calculations without including a `phantom region volumes` block or a
+volume correction file for it, egs\_brachy will print a message and terminate.
+Without any `volume correction` block, the simulation runs, with a warning that no
+dose is scored in that phantom.
+
+The region numbers are those of the regions in the phantom, starting at 0. egs\_brachy
+stops when a number is not that of a region of the phantom or is given twice. A
+composite geometry such as a CD geometry can leave some numbers unused; these are
+not regions either. In a geometry type that needs its volumes from the input, no
+dose is scored in a region without a volume, and a warning lists these regions.
 
 \subsection outputfiles Output files
 
