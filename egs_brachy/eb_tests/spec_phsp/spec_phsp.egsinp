@@ -95,7 +95,7 @@
         :start shape:
 
             name = target
-            type = cylinder
+            library = egs_cylinder_shape
             radius = 0.5641917075 # 1cm^2 area
             height = 0.0001
             midpoint = 0 0 -0.99995

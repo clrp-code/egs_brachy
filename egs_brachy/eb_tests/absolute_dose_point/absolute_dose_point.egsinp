@@ -43,7 +43,7 @@
             :start region discovery:
                 density of random points (cm^-3) = 1E6
                 :start shape:
-                    type = sphere
+                    library = egs_sphere_shape
                     radius = 0.001
                     midpoint = 0 0 0
                 :stop shape:
@@ -63,7 +63,7 @@
         name = point_source
         charge = 0
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             position = 0 0 0
             radius = 0.0000001
         :stop shape:

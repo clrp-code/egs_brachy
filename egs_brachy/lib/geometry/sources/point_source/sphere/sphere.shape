@@ -2,7 +2,7 @@
 # for the sphere source model
 :start shape:
 
-    type = sphere
+    library = egs_sphere_shape
     position = 0 0 0
     radius = 0.0000001
 

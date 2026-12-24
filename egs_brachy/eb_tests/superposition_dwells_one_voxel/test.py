@@ -58,9 +58,9 @@ def volume_uncertainties(name):
         f.write("1\n0 0 0\n")
 
     ratios = {}
-    few_points = ("(cm^-3) = 1E6\n        :start shape:\n            type = sphere\n            radius = 0.21\n"
+    few_points = ("(cm^-3) = 1E6\n        :start shape:\n            library = egs_sphere_shape\n            radius = 0.21\n"
                   "        :stop shape:\n    :stop source volume",
-                  "(cm^-3) = 1E5\n        :start shape:\n            type = sphere\n            radius = 0.21\n"
+                  "(cm^-3) = 1E5\n        :start shape:\n            library = egs_sphere_shape\n            radius = 0.21\n"
                   "        :stop shape:\n    :stop source volume")
     try:
         for run, changes, sources in (("calculated", [], 1),

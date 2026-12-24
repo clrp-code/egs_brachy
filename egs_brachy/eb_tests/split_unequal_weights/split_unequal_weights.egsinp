@@ -67,7 +67,7 @@
             :start region discovery:
                 density of random points (cm^-3) = 1E6
                 :start shape:
-                    type = sphere
+                    library = egs_sphere_shape
                     radius = 0.051
                 :stop shape:
             :stop region discovery:
@@ -86,7 +86,7 @@
         library = egs_isotropic_source
         charge = -1
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.0001
         :stop shape:
         :start spectrum:

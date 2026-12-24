@@ -92,7 +92,7 @@
                 action = discover
                 density of random points (cm^-3) = 1E6
                 :start shape:
-                    type = cylinder
+                    library = egs_cylinder_shape
                     radius = 0.071
                     height = 0.43
                 :stop shape:
@@ -111,7 +111,7 @@
         correction type = correct
         density of random points (cm^-3) = 1E6
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 0.082 0.082 0.402
         :stop shape:
     :stop source volume correction:
@@ -124,7 +124,7 @@
         library = egs_isotropic_source
         charge = 0
         :start shape:
-            type = cylinder
+            library = egs_cylinder_shape
             radius = 0.03
             height = 0.3
         :stop shape:

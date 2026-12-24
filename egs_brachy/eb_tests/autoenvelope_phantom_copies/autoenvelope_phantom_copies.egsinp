@@ -60,7 +60,7 @@
                 action = discover
                 density of random points (cm^-3) = 1000
                 :start shape:
-                    type = box
+                    library = egs_box_shape
                     box size = 0.4
                 :stop shape:
             :stop region discovery:
@@ -100,7 +100,7 @@
         library = egs_isotropic_source
         charge = 0
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.001
         :stop shape:
         :start spectrum:

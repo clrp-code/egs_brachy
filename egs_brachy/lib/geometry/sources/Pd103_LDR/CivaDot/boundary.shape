@@ -3,7 +3,7 @@
 # (r_max = 0.139 cm, z from -0.019 to 0.0596 cm) with a 0.001 cm margin.
 # A box, not a cylinder, so that the Sobol sequence is used.
 :start shape:
-    type = box
+    library = egs_box_shape
     box size = 0.280000 0.280000 0.080600
     :start transformation:
         translation = 0 0 0.020300

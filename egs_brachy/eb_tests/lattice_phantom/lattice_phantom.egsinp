@@ -84,7 +84,7 @@
         library = egs_isotropic_source
         charge = 0
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.001
         :stop shape:
         :start spectrum:

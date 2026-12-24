@@ -101,7 +101,7 @@
         # A box around the applicator. The voxels it touches are the ones
         # that get corrected.
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 3.7 3.7 14.1
             :start transformation:
                 translation = 0 0 0.9

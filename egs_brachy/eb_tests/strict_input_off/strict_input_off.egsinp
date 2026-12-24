@@ -73,7 +73,7 @@
                 action = discover
                 density of random points (cm^-3) = 1E6
                 :start shape:
-                    type = box
+                    library = egs_box_shape
                     box size = 0.005
                 :stop shape:
                 :start rng definition:
@@ -100,7 +100,7 @@
                 action = discover
                 density of random points (cm^-3) = 1E6
                 :start shape:
-                    type = sphere
+                    library = egs_sphere_shape
                     radius = 0.0025
                 :stop shape:
                 :start rng definition:
@@ -170,7 +170,7 @@
         correction type = none
         density of random points (cm^-3) = 1E6
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.0025
         :stop shape:
         :start rng definition:
@@ -192,7 +192,7 @@
 
         :start shape:
 
-            type = sphere
+            library = egs_sphere_shape
             position = 0 0 0
             radius = 0.0000001
 

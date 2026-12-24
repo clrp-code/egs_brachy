@@ -2,7 +2,7 @@
 # for the eshell source model
 :start shape:
 
-    type = sphere
+    library = egs_sphere_shape
     position = 0 0 0
     radius = 0.00001
 
