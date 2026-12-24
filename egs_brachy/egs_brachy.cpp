@@ -1206,13 +1206,23 @@ int EB_Application::initRunControl() {
     int format = run_control->getInput("egsdat file format", format_choices, 0);
     output_egsdat_format = format == 0 ? "text" : "gzip";
 
+    // A uniform run can be requested with -u or in the input: egs_brachy needs
+    // its own run control object for both
+    vector<string> rco_types;
+    rco_types.push_back("simple");
+    rco_types.push_back("uniform");
+    rco_types.push_back("balanced");
+    string library;
+    bool uniform_input = n_parallel > 0 && run_control->getInput("library", library) != 0 &&
+                         run_control->getInput("rco type", rco_types, 2) == 1;
+
     if (run) {
         delete run;
     }
     if (simple_run) {
         run = new EGS_RunControl(this);
     }
-    else if (uniform_run) {
+    else if (uniform_run || uniform_input) {
         run = new EB_UniformRunControl(this, output_egsdat_format);
     }
     else {
@@ -3449,8 +3459,8 @@ int EB_Application::combineResults() {
 
     // Combine the phase space files of the jobs whose results were added.
     // This is only done for the final results: by the last job of a parallel
-    // run, or when combining the results of a finished run (no job index),
-    // and not each time a watcher job combines the jobs finished so far.
+    // run, or when combining the results of a finished run (no job index).
+    // A watcher job does it again if it combines the results more than once.
     if (phsp && (final_job || i_parallel == 0)) {
         if (ok) {
             phsp->combine(jobs_added);
@@ -3745,31 +3755,57 @@ int EB_UniformRunControl::finishSimulation() {
     if (err < 0) {
         return err;
     }
-    /* Check and wait for all jobs to finish */
-    if (watcher_job) {
-        int interval = 0, njobs_done = 0, njobs_done_old= 0;
-        while (interval < check_intervals) {
-            rco_sleep(milliseconds);
-            if (check_egsdat) {
-                njobs_done = app->howManyJobsDone();
-                //egsInformation("\n-> Finished %d jobs...\n",njobs_done);
-                if (njobs_done == npar - 1) {
-                    watcher_job=false;//don't enter this after all jobs done!
-                    break;
-                }
-                // Only combine if new jobs finished
-                if (njobs_done_old < njobs_done) {
-                    egsInformation("=> Combining %d jobs ...\n",njobs_done);
-                    app->combinePartialResults();
-                }
-                njobs_done_old = njobs_done;
-            }
-            interval++;
-        }
+    /*I am not a watcher job, do not combine results yet!*/
+    if (!watcher_job) {
+        return 0;
+    }
+
+    // A watcher job waits here twice, unless all the jobs finish during the
+    // first wait: before its own results are written, and after the results of
+    // all the jobs finished by then, including its own, were combined.
+    // Combining results replaces those in memory, so during the first wait the
+    // finished jobs are only counted. During the second one the results are
+    // combined and written at the first check, and again each time that more
+    // jobs have finished.
+    bool combined = app->isFinalJob();
+    if (combined && !app->canCombineAgain()) {
         return 1;
     }
-    /*I am not a watcher job, do not combine results yet!*/
-    return 0;
+    int njobs_expected = combined ? npar : npar - 1;
+    int njobs_done = 0;
+    bool failed = false;
+
+    /* Check and wait for all jobs to finish */
+    for (int interval = 0; interval < check_intervals; interval++) {
+        rco_sleep(milliseconds);
+        if (!check_egsdat) {
+            continue;
+        }
+        int njobs = app->howManyJobsDone();
+        if (failed || njobs > njobs_done) {
+            if (combined) {
+                egsInformation("=> Combining %d jobs ...\n",njobs);
+                failed = app->combinePartialResults() != 0;
+            } else {
+                egsInformation("=> %d of the %d other jobs finished\n",njobs,njobs_expected);
+            }
+        }
+        // a file that cannot be read may not be complete yet: try again at the
+        // next check
+        if (failed) {
+            continue;
+        }
+        njobs_done = njobs;
+        if (njobs_done >= njobs_expected) {
+            watcher_job=false;//don't enter this after all jobs done!
+            break;
+        }
+    }
+    if (failed) {
+        egsFatal("\nThe results of all the finished jobs could not be combined, because of the errors above.\n"
+                 "The files with combined results, if there are any, are from an earlier combination.\n");
+    }
+    return 1;
 }
 
 /* Input definitions for the egs_view input editor (autocompletion, tooltips
