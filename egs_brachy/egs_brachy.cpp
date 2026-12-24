@@ -3322,6 +3322,35 @@ int EB_Application::readData() {
 }
 
 
+// Highest job number looked for when combining, as in egs_application.cpp when
+// the number of jobs is not known
+static const int MAX_JOB_NUMBER = 8192;
+
+// Print a message and a list of increasing job numbers, with consecutive ones
+// as ranges: "2, 5-9". The list is printed line by line because egsWarning has
+// a buffer of limited size.
+static void warnAboutJobs(const string &message, const vector<int> &jobs) {
+    egsWarning("%s\n", message.c_str());
+    string line;
+    for (size_t i=0; i < jobs.size(); ++i) {
+        size_t last = i;
+        while (last+1 < jobs.size() && jobs[last+1] == jobs[last]+1) {
+            ++last;
+        }
+        string range = to_string(jobs[i]);
+        if (last > i) {
+            range += "-" + to_string(jobs[last]);
+        }
+        if (line.size() + range.size() > 70) {
+            egsWarning("\t%s\n", line.c_str());
+            line.clear();
+        }
+        line += (line.empty() ? "" : " ") + range + (last+1 < jobs.size() ? "," : "");
+        i = last;
+    }
+    egsWarning("\t%s\n", line.c_str());
+}
+
 int EB_Application::combineResults() {
     /* Adapted from egs_application.cpp::combineResults */
     egsInformation(
@@ -3334,8 +3363,21 @@ int EB_Application::combineResults() {
     int ndat = 0;
     bool ok = true;
     vector<int> jobs_added;
+    vector<int> jobs_missing;
+    vector<int> jobs_outside;
     n_jobs_combined = 0;
-    for (int j=1; j<500; j++) {
+
+    // The jobs of the run are only known if their number is given on the
+    // command line (-P). The files of other jobs are added all the same: they
+    // can be jobs that were run later to add histories.
+    bool range_known = n_parallel > 0;
+    int last_parallel = first_parallel + n_parallel - 1;
+    int last_found = 0;
+    int last_job = range_known ? max(MAX_JOB_NUMBER, last_parallel) : MAX_JOB_NUMBER;
+
+    for (int j=1; j <= last_job; j++) {
+
+        bool in_range = !range_known || (j >= first_parallel && j <= last_parallel);
 
         bool use_gz = output_egsdat_format == "gzip";
         string name("%s_w%d.egsdat");
@@ -3360,6 +3402,10 @@ int EB_Application::combineResults() {
         if (opened) {
             int err = addState(*data);
             ++ndat;
+            last_found = j;
+            if (!in_range) {
+                jobs_outside.push_back(j);
+            }
             if (!err) {
                 EGS_I64 ncase = run->getNdone();
                 EGS_Float cpu = run->getCPUTime();
@@ -3373,8 +3419,25 @@ int EB_Application::combineResults() {
                 ok = false;
                 egsWarning("%2d %-30s error %d\n",ndat,buf,err);
             }
-        } else {
-            egsWarning("Could not open following file for calculation = combine:\n\t%s\n", dfile.c_str());
+        } else if (in_range) {
+            jobs_missing.push_back(j);
+        }
+    }
+
+    // Without the number of jobs, those after the last file may not exist
+    while (!range_known && jobs_missing.size() > 0 && jobs_missing.back() > last_found) {
+        jobs_missing.pop_back();
+    }
+    string files = egsJoinPath(output_dir, output_file + "_w*.egsdat") + (output_egsdat_format == "gzip" ? ".gz" : "");
+    if (ndat == 0) {
+        egsWarning("No egsdat file to combine could be opened:\n\t%s\n", files.c_str());
+    } else {
+        if (jobs_missing.size() > 0) {
+            warnAboutJobs("The combined results do not include these jobs, whose egsdat file could not be opened (" + files + "):", jobs_missing);
+        }
+        if (jobs_outside.size() > 0) {
+            warnAboutJobs("The combined results include these jobs, which are outside the range of this run (" +
+                          to_string(first_parallel) + "-" + to_string(last_parallel) + "):", jobs_outside);
         }
     }
     if (ndat > 0) {

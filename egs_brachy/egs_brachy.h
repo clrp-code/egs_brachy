@@ -384,6 +384,13 @@ public:
         pevent_pub.subscribe(&latch_control, PARTICLE_ESCAPING_SOURCE);
         pevent_pub.subscribe(&latch_control, PARTICLE_ESCAPED_SOURCE);
 
+        // EGS_Application only reads the first job number for a run that is one
+        // of the jobs, but a run that combines them needs it as well
+        string first_job;
+        if (n_parallel > 0 && i_parallel == 0 && getArgument(argc, argv, "-f", "--first-job", first_job)) {
+            first_parallel = max(1, atoi(first_job.c_str()));
+        }
+
         origin.setCode();
 
         // now, since the file can be edited during the run

@@ -108,6 +108,32 @@ for simulations with a large number of regions defined.
 
 Detailed descriptions of the standard input options are available in [PIRS-898](https://nrc-cnrc.github.io/EGSnrc/doc/pirs898/common.html).
 
+\subsubsection combinejobs Combining parallel jobs
+
+With `calculation = combine`, egs\_brachy adds up the results of the jobs of a
+parallel run, which it reads from the files `<output name>_wN.egsdat` (or
+`.egsdat.gz`) for job numbers `N` up to 8192. Give the number of jobs on the
+command line, for example
+
+\verbatim
+egs_brachy -i my_input -P 200
+\endverbatim
+
+and, if the first job is not number 1, its number with `-f`.
+
+The results are written even if some jobs have no file, with the histories of
+the other jobs only. The log then lists the numbers of the missing jobs. Without
+`-P`, jobs missing after the last file cannot be listed, since egs\_brachy does
+not know that there were more jobs. With the default run control, a job that
+started when no histories were left has no file either: it is listed, but
+nothing is missing from the results.
+
+All the files that are found are added, including those of jobs outside the
+range given with `-P` and `-f`, such as jobs run later to add histories or files
+left by an earlier run with more jobs. The log lists these jobs as well.
+
+If a file is found but cannot be read, no results are written.
+
 \subsubsection strictinput Unknown inputs
 
 At the start of a simulation, egs\_brachy compares the names in the input file
