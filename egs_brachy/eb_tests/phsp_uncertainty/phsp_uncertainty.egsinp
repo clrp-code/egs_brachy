@@ -1,0 +1,116 @@
+# A phase space with fewer particles than histories, for the phsp_uncertainty
+# test.
+#
+# A point source of 30 keV photons in a titanium shell that absorbs about two
+# thirds of them. Nearly all the photons that leave it score in each of the two
+# spherical shells of the phantom.
+
+:start run control:
+    ncase = 50000
+:stop run control:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.012
+    AP = 0.001
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_spheres
+        radii = 0.5 1 1.5
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = seed
+        library = egs_spheres
+        radii = 0.05 0.1
+        :start media input:
+            media = WATER_0.998 Ti
+            set medium = 1 1
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = phantom_and_seed
+        library = egs_genvelope
+        base geometry = phantom
+        inscribed geometries = seed
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+
+    simulation geometry = phantom_and_seed
+
+:stop geometry definition:
+
+:start volume correction:
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+        name = photons
+        library = egs_isotropic_source
+        charge = 0
+        :start shape:
+            type = sphere
+            radius = 0.001
+        :stop shape:
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.03
+        :stop spectrum:
+    :stop source:
+
+    simulation source = photons
+
+:stop source definition:
+
+:start scoring options:
+
+    score energy deposition = no
+
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+
+    current result phantom region = phantom 1
+
+    :start spectrum scoring:
+        type = fluence in region
+        particle type = photon
+        minimum energy = 0.001
+        maximum energy = 0.031
+        number of bins = 1
+        geometry = phantom
+        scoring region = 1
+        output format = csv
+        file extension = fluence
+    :stop spectrum scoring:
+
+    :start phsp scoring:
+        access mode = write
+        kill after scoring = no
+    :stop phsp scoring:
+
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 33 97
+:stop rng definition:

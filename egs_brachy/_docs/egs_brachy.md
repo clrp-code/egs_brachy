@@ -1265,7 +1265,15 @@ section enhancement (e.g. around a miniature x-ray tube), where one electron
 writes many photons.  egs\_brachy flags the first particle written from each
 history, and `eb_iaeaphsp_source` (like `iaea_phsp_source`) delivers the
 particles of a history together, so that uncertainties are calculated from the
-independent histories.  Phase space files scored by earlier versions of
+independent histories.  These are the original histories that the particles read
+from the file stand for, including those that wrote no particle to it.  Their
+number is printed as `Independent histories` at the end of the run.  If a run
+reads only a small part of the file, the uncertainties are too large in regions
+where a large part of the particles score, e.g. in a large voxel near the source:
+they include the variation of the number of particles per original history, which
+is known from the whole file.
+
+Phase space files scored by earlier versions of
 egs\_brachy do not record which particles belong together when they hold
 particles with a weight below 1: `eb_iaeaphsp_source` then treats every
 particle as an independent history and warns that uncertainties are
@@ -2093,7 +2101,7 @@ simulation. The simulation is the same in all the files of a run:
 | Object | Content |
 |--------|---------|
 | `phantom` | the name, type, voxels, extent, and the density of each medium. For a phantom that is part of a transformed geometry, also its position in the simulation geometry: a point of the phantom is multiplied by the rotation matrix, then shifted by the translation. `"at more than one position": true` takes its place for a phantom at several positions |
-| `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, geometry errors, stuck particles and energy balance, and the terms of the conversion to absolute dose if there is one |
+| `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, independent histories (which the uncertainties are calculated with), geometry errors, stuck particles and energy balance, and the terms of the conversion to absolute dose if there is one |
 | `transport parameters` | the values in use, including defaults. Energies are in MeV, and Ecut includes the electron rest energy |
 | `variance reduction` | the techniques in use and their settings |
 | `volume correction` | the type, method, settings, CPU time and random number generator of each correction that was calculated, and the names of the files for volumes that were read from files |
@@ -2259,7 +2267,8 @@ DOSRZnrc, ...):
    \ref varweight).
 4. *Recycled particles count as histories* in the normalization (table above),
    although the uncertainties are calculated from the independent histories
-   only.
+   only: `Nhist`, or `Nused * Norig / Nphsp` for a phase space source (`Nused`
+   if that is larger and the file does not tell which particles belong together).
 
 The `source->getFluence()` value is printed next to the number of effective
 histories at the end of the run for reference.

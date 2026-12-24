@@ -529,8 +529,8 @@ void EB_Phantom::getCurrentScore(int ireg, double &sum, double &sum2) {
 
 }
 
-double EB_Phantom::getTlenNorm(int ireg) {
-    double eff_hist_norm = (double)effective_histories/cur_history;
+double EB_Phantom::getTlenNorm(EGS_I64 histories) {
+    double eff_hist_norm = (double)effective_histories/histories;
     return 1.60217662E-10*nsources*dose_scale/eff_hist_norm;
 }
 
