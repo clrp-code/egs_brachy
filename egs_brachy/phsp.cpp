@@ -90,6 +90,18 @@ static IAEA_I32 openIAEA(IAEA_I32 *source_id, const string &root, IAEA_I32 acces
     return result;
 }
 
+/* the metadata file of the phase space with root name \a root */
+static string metadataFile(const string &root) {
+    return root + ".json";
+}
+
+/* delete the metadata file of a phase space that was deleted or replaced */
+static void removeMetadata(const string &root) {
+    if (!readMetadata(metadataFile(root), "phase space").empty()) {
+        remove(metadataFile(root).c_str());
+    }
+}
+
 static void removePhsp(const string &root) {
     remove((root + ".IAEAheader").c_str());
     remove((root + ".IAEAphsp").c_str());
@@ -99,7 +111,7 @@ static void removePhsp(const string &root) {
 PHSPControl::PHSPControl(EGS_Input *inp, EGS_AffineTransform *trans, EGS_AdvancedApplication *the_app, Publisher *pub):
     id(-1), app(the_app), is_open(false), is_finished(false), combine_done(false),
     delete_job_files(false),
-    num_written(0), num_total(0), num_orig(0), num_orig_at_open(0), n_combined(0),
+    num_written(0), num_total(0), num_orig(0), num_orig_at_open(0), num_before(0), n_combined(0),
     cur_history(0), last_written_history(-1), transform(trans), boundary_step(1E-4) {
 
     string dir;
@@ -263,6 +275,14 @@ void PHSPControl::initSource() {
         if (num_orig_at_open < 0) {
             num_orig_at_open = 0;
         }
+        IAEA_I64 n_particles = 0;
+        IAEA_I32 particle_type = ALL_TYPES;
+        iaea_get_max_particles(&id, &particle_type, &n_particles);
+        readMetadataBefore(fname, n_particles);
+    }
+    if (num_before == 0) {
+        // of a file that this run replaces, also if the run does not finish
+        removeMetadata(fname);
     }
 
     // we're not currently writing any extra parameters
@@ -318,6 +338,67 @@ void PHSPControl::checkAppendable() {
     }
 }
 
+void PHSPControl::readMetadataBefore(const string &root, IAEA_I64 n_particles) {
+
+    num_before = n_particles;
+    metadata_before = "";
+    if (num_before <= 0) {
+        return;
+    }
+    const string text = readMetadata(metadataFile(root), "phase space");
+    const string before = to_string((long long)num_before);
+    const string particles = metadataMember(text, "particles");
+    if (particles == before) {
+        metadata_before = text;
+    } else if (combine_done && particles == to_string((long long)num_total) &&
+               metadataMember(text, "particles before this run") == before) {
+        // the same results are combined again
+        metadata_before = metadataMember(text, "metadata before this run");
+        if (metadata_before == "null") {
+            metadata_before = "";
+        }
+    }
+    // Otherwise the file has changed since, e.g. in a run without metadata files
+}
+
+IAEA_I64 PHSPControl::particlesBefore(const string &root, IAEA_I64 n_particles) const {
+
+    const string text = readMetadata(metadataFile(root), "phase space");
+    const string before = metadataMember(text, "particles before this run");
+    if (metadataMember(text, "particles") != to_string((long long)n_particles) || before.empty() || before == "null") {
+        // a job only adds to an earlier file in append mode
+        return mode == APPEND ? -1 : 0;
+    }
+    return atoll(before.c_str());
+}
+
+void PHSPControl::outputMetadata(const string &root, const EB_MetadataWriter &metadata_writer) {
+
+    const string name = root.substr(root.find_last_of("/\\") + 1);
+
+    EB_JSONObject phase_space;
+    phase_space.add("header file", name + ".IAEAheader");
+    phase_space.add("content", "particles that leave the source, in the coordinates of the source");
+    phase_space.add("particles", (EGS_I64)num_total);
+    phase_space.add("original histories", (EGS_I64)num_orig);
+    if (combine_done) {
+        phase_space.add("job files combined", n_combined);
+    }
+    phase_space.add("boundary step / cm", boundary_step);
+    phase_space.add("kill after scoring", kill_after_scoring);
+    if (num_before >= 0) {
+        phase_space.add("particles before this run", (EGS_I64)num_before);
+    } else {
+        phase_space.addUnknown("particles before this run");
+    }
+    if (!metadata_before.empty()) {
+        phase_space.addJSON("metadata before this run", metadata_before);
+    } else if (num_before != 0) {
+        phase_space.addUnknown("metadata before this run");
+    }
+    metadata_writer.writeTo(metadataFile(root), "phase space", name + ".IAEAphsp", phase_space);
+}
+
 void PHSPControl::openIfNeeded() {
     if (!is_open && !is_finished) {
         initSource();
@@ -362,6 +443,8 @@ int PHSPControl::combine(const vector<int> &jobs) {
     n_combined = 0;
     num_total = 0;
     num_orig = 0;
+    num_before = 0;
+    metadata_before = "";
 
     // The job files are in the directory given by the user or, once each job
     // has finished and moved its output there, in the output directory of
@@ -427,6 +510,7 @@ int PHSPControl::combine(const vector<int> &jobs) {
     iaea_set_extra_numbers(&out_id, &n_extra_float, &n_extra_int);
 
     IAEA_I64 n_orig_total = 0;
+    IAEA_I64 n_before_total = 0; // particles from earlier runs, or -1 if unknown
     int n_existing_merged = 0;
     string failure;
 
@@ -502,6 +586,10 @@ int PHSPControl::combine(const vector<int> &jobs) {
         if (keep_existing && j == 0) {
             n_existing_merged = 1;
         }
+
+        // the particles that are not from this run
+        IAEA_I64 n_before = is_job_file ? particlesBefore(roots[j], n_particles) : n_particles;
+        n_before_total = n_before < 0 || n_before_total < 0 ? -1 : n_before_total + n_before;
     }
 
     // When the combined file accumulates the particles of deleted job files
@@ -532,6 +620,7 @@ int PHSPControl::combine(const vector<int> &jobs) {
 
     iaea_set_total_original_particles(&out_id, &n_orig_total);
     num_orig = n_orig_total;
+    readMetadataBefore(combined_fname, n_before_total);
 
     egsInformation("=======================================================================\n");
     egsInformation("%2s %-40s particles=%-12lld histories=%-12lld\n\n", "", "Total",
@@ -561,6 +650,7 @@ int PHSPControl::combine(const vector<int> &jobs) {
             for (size_t j = keep_existing ? 1 : 0; j < roots.size(); j++) {
                 deleted = remove((roots[j] + ".IAEAheader").c_str()) == 0 && deleted;
                 deleted = remove((roots[j] + ".IAEAphsp").c_str()) == 0 && deleted;
+                removeMetadata(roots[j]);
             }
             if (deleted) {
                 egsInformation("The phase space files of the jobs were deleted\n\n");
@@ -579,7 +669,7 @@ int PHSPControl::combine(const vector<int> &jobs) {
 }
 
 
-void PHSPControl::outputResults() {
+void PHSPControl::outputResults(const EB_MetadataWriter &metadata_writer) {
 
     string sep(80, '=');
 
@@ -595,6 +685,7 @@ void PHSPControl::outputResults() {
         egsInformation("\nTotal Particles         : %lld", (long long)num_total);
         egsInformation("\nOriginal histories      : %lld", (long long)num_orig);
         egsInformation("\nBoundary Step (cm)      : %.2G\n", boundary_step);
+        outputMetadata(combined_fname, metadata_writer);
         return;
     }
 
@@ -622,8 +713,11 @@ void PHSPControl::outputResults() {
         // histories has nothing to combine: do not leave its empty file
         if (app->getIparallel() > 0 && num_total == 0 && num_orig == 0) {
             removePhsp(fname);
+            removeMetadata(fname);
             egsInformation("\nThe empty phase space file of this job was deleted\n");
+            return;
         }
     }
+    outputMetadata(fname, metadata_writer);
 
 }

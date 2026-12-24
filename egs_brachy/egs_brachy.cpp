@@ -1525,6 +1525,8 @@ void EB_Application::initOutputFiles(EGS_Input *inp) {
 
     inp->getInput("record initial particle positions", record_n_init);
 
+    metadata_writer.setEnabled(inp->getInput("output metadata files", yn_choices, 1) == 1);
+
 }
 
 void EB_Application::initPHSPScoring(EGS_Input *inp) {
@@ -2637,14 +2639,16 @@ EB_JSONObject EB_Application::resultsReadMetadata() {
     if (!same_input) {
         egsWarning(
             "\nThe input of the results in the egsdat files differs from the input of this run,\n"
-            "apart from the run control block. The settings in the log and in the json files are\n"
-            "those of this run.\n"
+            "apart from the run control block. The settings in the log%s are\n"
+            "those of this run.\n",
+            metadata_writer.isEnabled() ? " and in the json files" : ""
         );
     }
     if (!same_code) {
         egsWarning(
             "\nThe results in the egsdat files are from another version of egs_brachy or EGSnrc_CLRP\n"
-            "than this run. 'results read' in the json files has the versions.\n"
+            "than this run.%s\n",
+            metadata_writer.isEnabled() ? " 'results read' in the json files has the versions." : ""
         );
     }
     return read;
@@ -2779,8 +2783,10 @@ void EB_Application::outputResults() {
         );
     }
 
+    metadata_writer.setSimulation(simulationMetadata());
+
     if (phsp) {
-        phsp->outputResults();
+        phsp->outputResults(metadata_writer);
     }
 
     if (escoring) {
@@ -2793,7 +2799,7 @@ void EB_Application::outputResults() {
         vector<BaseSpectrumScorer *>::iterator it = spectrum_scorers.begin();
         for (; it != spectrum_scorers.end(); it++) {
             (*it)->setEffectiveHistories(effective_histories);
-            (*it)->outputResults(root);
+            (*it)->outputResults(root, metadata_writer);
         }
     }
 
@@ -2809,13 +2815,17 @@ void EB_Application::outputResults() {
         out.close();
         egsInformation("\nInitial Particle Positions\n%s\n",sep.c_str());
         egsInformation("%d Initial particle positions written to .pinit file\n", p_init_locs.size());
+
+        EB_JSONObject positions;
+        positions.add("content", "x, y and z in cm of the first particles started, in the simulation geometry");
+        positions.add("positions", (int)p_init_locs.size());
+        metadata_writer.write(".pinit", "initial particle positions", positions);
     }
 
     timing_blocks.addTimer("egs_brachy::outputPhantomResults");
-    EB_JSONObject metadata = simulationMetadata();
     for (vector<EB_Phantom *>::iterator p = phantom_geoms.begin(); p != phantom_geoms.end(); p++) {
         (*p)->setEffectiveHistories(effective_histories);
-        (*p)->setMetadata(metadata);
+        (*p)->setMetadataWriter(&metadata_writer);
         bool output_vc = find(output_volcor_phantoms.begin(), output_volcor_phantoms.end(),
                               (*p)->geometry->getName()) != output_volcor_phantoms.end();
         string dd_format = output_3ddose_files ? output_dose_format : "";
@@ -3928,6 +3938,7 @@ extern "C" {
         scorePtr->addSingleInput("output volume correction files for phantoms", false, "The names of the phantoms to write a file of corrected region volumes for.");
         scorePtr->addSingleInput("volume correction file format", false, "Whether the volume correction files are written as text or gzipped. Defaults to text.", eb_file_formats);
         scorePtr->addSingleInput("record initial particle positions", false, "The number of initial particle positions to write to a .pinit file. Defaults to 0.");
+        scorePtr->addSingleInput("output metadata files", false, "Whether to write a JSON file beside each output file except the egsdat file, which describes the file and the run that it comes from. Defaults to yes.", eb_yes_no);
         scorePtr->addSingleInput("current result phantom region", false, "The phantom name and region number used for the result shown after each batch and for the statistical accuracy sought. Defaults to region 0 of the first phantom.");
         scorePtr->addSingleInput("dose scaling factor", false, "A constant factor applied to all the dose files. Defaults to 1.");
         scorePtr->addSingleInput("scale xcc", false, "A medium name and a factor to scale its xcc (multiple scattering) parameter by. This input can be repeated.");

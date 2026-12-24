@@ -257,6 +257,11 @@ public:
 
     EGS_Vector getRandomPoint();
 
+    /*! \brief metadata on the generator that the correction uses */
+    EB_JSONObject describeRNG() {
+        return rngMetadata(voxel_rays ? getRayRNG() : rng);
+    }
+
     /*! \brief generator for the positions of rays
      *
      * A Sobol generator (the default for a box) can not be used for this: it
@@ -310,6 +315,8 @@ struct Results {
     int method; /*!< 0 = random points, 1 = voxel rays */
     int rays_per_edge; /*!< voxel rays: rays per voxel edge in each subset */
     int ray_subsets; /*!< voxel rays: number of subsets */
+    bool zero_dose; /*!< the dose of the voxels is set to zero, not their volume corrected */
+    EB_JSONObject rng; /*!< the random number generator, which is not the one of the simulation */
 
     map<int, vector<int> > regions_corrected;
 
@@ -322,14 +329,14 @@ struct Results {
         bounds_volume(0),
         other_volume(0),
         covered_threshold_pct(0),
-        method(0), rays_per_edge(0), ray_subsets(0) {};
+        method(0), rays_per_edge(0), ray_subsets(0), zero_dose(false) {};
 
     Results(Options *opts):
         success(0),
         status(""),
         time(0),
         other_volume(0),
-        method(0), rays_per_edge(0), ray_subsets(0) {
+        method(0), rays_per_edge(0), ray_subsets(0), zero_dose(opts->mode == ZERO_DOSE) {
         density = opts->density;
         npoints =  opts->npoints;
         bounds_volume = opts->bounds_volume;
@@ -341,6 +348,7 @@ struct Results {
     EB_JSONObject metadata() const {
         EB_JSONObject result;
         if (success == 1) {
+            result.add("correction type", zero_dose ? "zero dose" : "correct");
             result.add("method", method == 1 ? "voxel rays" : "random points");
             if (method == 1) {
                 result.add("rays per voxel edge", rays_per_edge);
@@ -354,6 +362,7 @@ struct Results {
             result.add("bounding shape volume / cm^3", bounds_volume, EB_JSONObject::RESULT_DIGITS);
             result.add("corrected for volume / cm^3", other_volume, EB_JSONObject::RESULT_DIGITS);
             result.add("CPU time / s", time, EB_JSONObject::RESULT_DIGITS);
+            result.add("random number generator", rng);
         }
         return result;
     }
@@ -558,6 +567,7 @@ public:
 
         results.success = 1;
         results.status = "Completed";
+        results.rng = source_opts->describeRNG();
         timer.stopTimer();
 
         return results;
@@ -602,6 +612,7 @@ public:
         results.time = (end_time-start_time)/(double)CLOCKS_PER_SEC;
         results.status = "Completed";
         results.success = 1;
+        results.rng = gen_opts->describeRNG();
 
         timer.stopTimer();
         return results;

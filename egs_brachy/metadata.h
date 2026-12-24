@@ -33,7 +33,7 @@
 */
 
 /*! \file metadata.h
- *  \brief Metadata of the dose files, written as JSON
+ *  \brief Metadata of the output files, written as JSON
  * */
 
 #ifndef EB_METADATA_
@@ -46,6 +46,8 @@
 
 #include "egs_functions.h"
 #include "egs_rndm.h"
+
+class EGS_Application;
 
 /*! \brief Builds the text of a JSON object, one member per line */
 class EB_JSONObject {
@@ -88,6 +90,11 @@ public:
     /*! \brief Add a list of objects */
     void add(const string &name, const vector<EB_JSONObject> &objects);
 
+    /*! \brief Add an object from its JSON text, e.g. from readMetadata() */
+    void addJSON(const string &name, const string &text) {
+        addRaw(name, text);
+    }
+
     /*! \brief Add a value that is not known, written as null */
     void addUnknown(const string &name) {
         addRaw(name, "null");
@@ -111,6 +118,64 @@ private:
     int n_members;
 
 };
+
+/*! \brief Writes a metadata file beside each output file of a run, except the
+ * egsdat file, which holds the origin of its results itself.
+ *
+ * The format is "egs_brachy KIND metadata", and the object named KIND
+ * describes the output file, e.g. "spectrum". The rest is the same for all the
+ * files of a run (setSimulation()), except for the phantom. */
+class EB_MetadataWriter {
+
+public:
+
+    explicit EB_MetadataWriter(const EGS_Application *application): app(application), enabled(true) {}
+
+    /*! \brief Turn the metadata files on or off. When they are off, an earlier
+     * metadata file is deleted when its output file is written: it does not
+     * describe the new one. */
+    void setEnabled(bool on) {
+        enabled = on;
+    }
+    bool isEnabled() const {
+        return enabled;
+    }
+
+    /*! \brief Set what is the same for all the output files of the run */
+    void setSimulation(const EB_JSONObject &metadata) {
+        simulation = metadata;
+    }
+
+    /*! \brief Write the metadata of an output file.
+     *
+     * \param extension what follows the output name of the run in the name of the file
+     * \param kind what the file is
+     * \param description the members of the object KIND, after the name of the file
+     * \param phantom the metadata of the phantom, if the file is about one */
+    void write(const string &extension, const string &kind, const EB_JSONObject &description,
+               const EB_JSONObject &phantom = EB_JSONObject()) const;
+
+    /*! \brief As write(), for an output file that is not in the directory of
+     * the run: the metadata of the file with the name \a file, without its
+     * directory, are written to \a json_file */
+    void writeTo(const string &json_file, const string &kind, const string &file, const EB_JSONObject &description,
+                 const EB_JSONObject &phantom = EB_JSONObject()) const;
+
+private:
+
+    const EGS_Application *app;
+    bool enabled;
+    EB_JSONObject simulation;
+
+};
+
+/*! \brief Read a metadata file of this kind that egs_brachy wrote. Returns an
+ * empty text if there is none, or if it is not complete. */
+string readMetadata(const string &json_file, const string &kind);
+
+/*! \brief The JSON text of a member of the object that describes the file, from
+ * the text that readMetadata() returns. Empty if there is no such member. */
+string metadataMember(const string &metadata, const string &name);
 
 /*! \brief Metadata on the release and the commits that egs_brachy was compiled from */
 EB_JSONObject codeMetadata();

@@ -235,7 +235,7 @@ double BaseSpectrumScorer::getParticleEnergy(const EGS_Particle *p) const {
     return (p->E - rest_mass);
 }
 
-int BaseSpectrumScorer::outputResults(string rootname) {
+int BaseSpectrumScorer::outputResults(string rootname, const EB_MetadataWriter &metadata_writer) {
 
     string fname;
     if (format == "csv") {
@@ -260,7 +260,35 @@ int BaseSpectrumScorer::outputResults(string rootname) {
     outputTotal();
     egsInformation("%s\n",sep.c_str());
 
+    EB_JSONObject spectrum;
+    const string columns = "energy in MeV, value and its absolute uncertainty";
+    if (format == "csv") {
+        spectrum.add("content", columns + ", at the middle of each bin");
+    } else if (format == "xmgr") {
+        spectrum.add("content", "plot for Grace: " + columns + ", at the edges and the middle of each bin");
+    } else {
+        spectrum.add("content", "spectrum file for a source: energy in MeV and relative probability");
+        spectrum.add("egsnrc format mode", egsnrc_mode);
+    }
+    addMetadata(spectrum);
+    if (format != "egsnrc") {
+        spectrum.add("unit", getUnit());
+    }
+    spectrum.add("particle", getParticleName());
+    spectrum.add("minimum energy / MeV", e_min);
+    spectrum.add("maximum energy / MeV", e_max);
+    spectrum.add("number of bins", nbins);
+    metadata_writer.write(fname.substr(rootname.size()), "spectrum", spectrum);
+
     return 0;
+}
+
+void BaseSpectrumScorer::addRegionMetadata(EB_JSONObject &spectrum, EGS_BaseGeometry *geometry, int region,
+        EGS_Float volume) const {
+    spectrum.add("geometry", geometry->getName());
+    spectrum.add("region", region);
+    spectrum.add("region volume / cm^3", volume, EB_JSONObject::RESULT_DIGITS);
+    spectrum.add("effective histories", eff_history);
 }
 
 string BaseSpectrumScorer::outputCSV(string rootname) {
@@ -496,6 +524,12 @@ void SurfaceCountSpectrum::outputTotal() {
     egsInformation("Total counts      : %.5G \n", total_scored);
 }
 
+void SurfaceCountSpectrum::addMetadata(EB_JSONObject &spectrum) const {
+    spectrum.add("type", "surface count");
+    spectrum.add("quantity", "number of particles that leave the source in the energy range, divided by their total number");
+    spectrum.add("total number of particles in the energy range", total_scored);
+}
+
 
 /*********************************************************************************
  * Energy weighted surface spectrum */
@@ -529,6 +563,12 @@ void EnergyWeightedSurfaceSpectrum::outputTotal() {
     egsInformation("Scoring metric    : Energy weighted spectrum on surface of source\n") ;
     egsInformation("Total Radiant E   : %.5G MeV\n", total_scored);
 
+}
+
+void EnergyWeightedSurfaceSpectrum::addMetadata(EB_JSONObject &spectrum) const {
+    spectrum.add("type", "energy weighted surface");
+    spectrum.add("quantity", "energy of the particles that leave the source in the energy range, divided by their total energy");
+    spectrum.add("total energy of the particles in the energy range / MeV", total_scored, EB_JSONObject::RESULT_DIGITS);
 }
 
 /*********************************************************************************
@@ -574,6 +614,12 @@ void FluenceSpectrumInVoxel::outputTotal() {
 
 }
 
+void FluenceSpectrumInVoxel::addMetadata(EB_JSONObject &spectrum) const {
+    spectrum.add("type", "fluence in region");
+    spectrum.add("quantity", "fluence");
+    addRegionMetadata(spectrum, geometry, local_scoring_region, region_volume);
+}
+
 /*********************************************************************************
  * Energy fluence spectrum in Voxel */
 
@@ -615,4 +661,10 @@ void EnergyFluenceSpectrumInVoxel::outputTotal() {
     egsInformation("Region Volume     : %.3G cm^3\n", region_volume) ;
     egsInformation("Total E fluence   : %.5G MeV/cm^2\n", total_scored);
 
+}
+
+void EnergyFluenceSpectrumInVoxel::addMetadata(EB_JSONObject &spectrum) const {
+    spectrum.add("type", "energy fluence in region");
+    spectrum.add("quantity", "energy fluence");
+    addRegionMetadata(spectrum, geometry, local_scoring_region, region_volume);
 }

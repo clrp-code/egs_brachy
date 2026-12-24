@@ -45,6 +45,7 @@
 #include "egs_input.h"
 #include "egs_advanced_application.h"
 #include "egs_transformations.h"
+#include "metadata.h"
 #include "pubsub.h"
 #include "iaea_phsp.h"
 
@@ -82,6 +83,9 @@ class PHSPControl : public Subscriber {
     IAEA_I64 num_orig;    ///< Number of original histories of the completed file
     IAEA_I64 num_orig_at_open; ///< Original histories of the particles in the file when it was opened
 
+    IAEA_I64 num_before;   ///< Number of particles in the file before this run, or -1 if unknown
+    string metadata_before; ///< the metadata of the file before this run, empty if there are none
+
     string combined_fname;   ///< root name of the combined file of a parallel run
     int n_combined;          ///< number of job files combined
 
@@ -106,6 +110,17 @@ class PHSPControl : public Subscriber {
     /*! \brief stop if the existing file cannot be appended to because it
      * does not record which particles belong to the same history */
     void checkAppendable();
+
+    /*! \brief keep what is known of the \a n_particles particles (-1 if
+     * unknown) that the file with root name \a root has from earlier runs */
+    void readMetadataBefore(const string &root, IAEA_I64 n_particles);
+
+    /*! \brief how many of the \a n_particles particles of the file of a job
+     * are from earlier runs, according to its metadata, or -1 if unknown */
+    IAEA_I64 particlesBefore(const string &root, IAEA_I64 n_particles) const;
+
+    /*! \brief write the metadata of the file with root name \a root */
+    void outputMetadata(const string &root, const EB_MetadataWriter &metadata_writer);
 
     /*! \brief open the phase space file of this run if it is not open yet */
     void openIfNeeded();
@@ -166,9 +181,9 @@ public:
     }
 
 
-    /*! \brief output file name and number of particles written, and close
-     * the phase space file of this run if it is still open */
-    void outputResults();
+    /*! \brief output file name and number of particles written, close the
+     * phase space file of this run if it is still open, and write its metadata */
+    void outputResults(const EB_MetadataWriter &metadata_writer);
 
     /*! \brief receive PARTICLE_ESCAPED_SOURCE message */
     void update(EB_Message message, void *particle);

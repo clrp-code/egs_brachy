@@ -33,7 +33,7 @@
 */
 
 /*! \file metadata.cpp
- *  \brief Metadata of the dose files, written as JSON
+ *  \brief Metadata of the output files, written as JSON
  * */
 
 #include "metadata.h"
@@ -154,6 +154,104 @@ string EB_JSONObject::str() const {
         return "{}";
     }
     return "{\n    " + indent(members) + "\n}";
+}
+
+static bool endsWith(const string &text, const string &end) {
+    return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
+}
+
+/* The metadata of a dose file have the extension .json instead of .3ddose.
+ * Other files keep theirs, since a phantom can have several of them. */
+static string metadataExtension(string extension) {
+    const string removed[] = {".gz", ".3ddose"};
+    for (int i=0; i < 2; i++) {
+        if (endsWith(extension, removed[i])) {
+            extension.erase(extension.size() - removed[i].size());
+        }
+    }
+    return extension + ".json";
+}
+
+static string metadataFormat(const string &kind) {
+    return "egs_brachy " + kind + " metadata";
+}
+
+string readMetadata(const string &json_file, const string &kind) {
+    ifstream in(json_file.c_str());
+    ostringstream content;
+    if (!in || !(content << in.rdbuf())) {
+        return "";
+    }
+    // the last brace is the only one at the start of a line
+    const string text = content.str(), end = "\n}\n";
+    const string start = "{\n    \"format\": " + quote(metadataFormat(kind)) + ",\n";
+    if (text.compare(0, start.size(), start) != 0 || !endsWith(text, end)) {
+        return "";
+    }
+    return text.substr(0, text.size() - 1);
+}
+
+string metadataMember(const string &metadata, const string &name) {
+    // The object is the first one, and its members are indented by two levels.
+    // A line break inside of a value is escaped (see quote).
+    const string line = "\n        ";
+    const string start = line + quote(name) + ": ";
+    size_t first = metadata.find(start);
+    if (first == string::npos) {
+        return "";
+    }
+    first += start.size();
+    if (metadata[first] != '{') {
+        const string value = metadata.substr(first, metadata.find('\n', first) - first);
+        return endsWith(value, ",") ? value.substr(0, value.size() - 1) : value;
+    }
+    // an object, without its indentation
+    string value = metadata.substr(first, metadata.find(line + "}", first) + line.size() + 1 - first);
+    for (size_t i = value.find(line); i != string::npos; i = value.find(line, i + 1)) {
+        value.erase(i + 1, line.size() - 1);
+    }
+    return value;
+}
+
+void EB_MetadataWriter::write(const string &extension, const string &kind, const EB_JSONObject &description,
+                              const EB_JSONObject &phantom) const {
+
+    // An earlier file is in the output directory. The files of this run are in
+    // its temporary directory, and are moved there at the end.
+    const string json_file = app->constructIOFileName(metadataExtension(extension).c_str(), enabled);
+    writeTo(json_file, kind, app->getOutputFile() + extension, description, phantom);
+}
+
+void EB_MetadataWriter::writeTo(const string &json_file, const string &kind, const string &file,
+                                const EB_JSONObject &description, const EB_JSONObject &phantom) const {
+
+    if (!enabled) {
+        // not those of another file, e.g. X.3ddose when X.3ddose.gz is written
+        if (metadataMember(readMetadata(json_file, kind), "file") == quote(file)) {
+            remove(json_file.c_str());
+        }
+        return;
+    }
+
+    EB_JSONObject about;
+    about.add("file", file);
+    about.merge(description);
+
+    EB_JSONObject json;
+    json.add("format", metadataFormat(kind));
+    json.add("format version", 1);
+    json.add(kind, about);
+    if (!phantom.empty()) {
+        json.add("phantom", phantom);
+    }
+    json.merge(simulation);
+
+    ofstream out(json_file.c_str());
+    out << json.str() << "\n";
+    out.close();
+    if (!out) {
+        egsWarning("\nCould not write the metadata file %s\n", json_file.c_str());
+    }
 }
 
 /* The Makefile defines these macros for this file only. They can be missing or

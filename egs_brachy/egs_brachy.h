@@ -145,6 +145,8 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
 
     string output_egsdat_format; ///< text or gzip
 
+    EB_MetadataWriter metadata_writer; ///< writes a metadata file beside each output file
+
     bool output_3ddose_files; ///< false if run mode is 'volume correction only'
     string output_dose_format; ///< text or gzip
     bool output_egsphant; ///< true if user requests egsphant ouput
@@ -354,6 +356,7 @@ public:
         phsp_hist_start_set(false),
         score_edep(0),
         score_scat(0),
+        metadata_writer(this),
         output_3ddose_files(true),
         n_egsdat_read(0),
         n_jobs_combined(0),
@@ -572,7 +575,7 @@ public:
      * files, compared with those of this run. Reports differences in the log. */
     EB_JSONObject resultsReadMetadata();
 
-    /*! \brief What is the same for all the dose files. See EB_Phantom::setMetadata */
+    /*! \brief What is the same for all the output files. See EB_MetadataWriter */
     EB_JSONObject simulationMetadata();
     EB_JSONObject varianceReductionMetadata();
     EB_JSONObject volumeCorrectionMetadata();
