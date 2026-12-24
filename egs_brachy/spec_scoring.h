@@ -237,6 +237,7 @@ public:
  *      particle type      - which kind of particle to score
  *      minimum energy     - don't score any particles below this energy (defaults to 0.001 MeV)
  *      maximum energy     - don't score any particles above this energy (defaults to source->getEmax())
+ *                           (see allowForPhspRounding for a phase space source)
  *      number of bins     - number of scoring bins to use (bin width =  (E_max - E_min) / nbins
  *      output format      - xmgr, csv, or egsnrc (defaults to xmgr)
  *      egsnrc format mode - if esgnrc output format is chosen, which mode to use (see egs++ docs)
@@ -273,6 +274,7 @@ protected:
     int particle_type; /*!< What kind of particle are we interested in */
     EGS_I64 cur_history; /*!< keep track of the current history we are on  */
     EGS_Float eff_history; /*!< effective histories (for normalization), not a whole number with a phase space source */
+    int n_sources; /*!< number of sources (for normalization) */
 
     EGS_Float bin_width;
     EGS_Float total_scored;
@@ -295,6 +297,9 @@ protected:
 
     /*! \brief get index of bin that that E falls in */
     int getBin(EGS_Float E) const;
+
+    /*! \brief whether a particle of energy E is scored. See allowForPhspRounding */
+    bool isInEnergyRange(EGS_Float E) const;
 
     virtual string getTitle() const {
         return "EGS_Brachy: spectrum";
@@ -323,6 +328,17 @@ protected:
     /*! \brief set r & dr to result/uncertainty for given bin. Normalization
      * can be done in this routine */
     virtual void getResult(int bin, EGS_Float &r, EGS_Float &dr);
+
+    /*! \brief get the result of a bin per MeV, divided by the total of the
+     * spectrum. It is 0 if nothing was scored. */
+    void getSurfaceResult(int bin, EGS_Float &r, EGS_Float &dr);
+
+    /*! \brief get the result of a bin per MeV and per cm^2, per effective history
+     * of each source, as for the doses. It is 0 if nothing was scored. */
+    void getRegionResult(int bin, EGS_Float volume, EGS_Float &r, EGS_Float &dr);
+
+    /*! \brief the sum of all the bins, with the normalization of getRegionResult */
+    EGS_Float getRegionTotal(EGS_Float volume) const;
 
     /*! \brief Return name of particle we are scoring */
     string getParticleName() const {
@@ -361,6 +377,9 @@ public:
     EGS_ScoringArray *bins; /*!< \brief spectrum scoring array */
     EGS_Float e_min; /*!< \brief minimum spectrum energy to score */
     EGS_Float e_max; /*!< \brief maximum spectrum energy to score */
+    bool default_e_max; /*!< \brief true if e_max is the maximum energy of the source */
+    EGS_Float lowest_energy; /*!< \brief e_min, or just below it. See allowForPhspRounding */
+    EGS_Float highest_energy; /*!< \brief e_max, or just above it. See allowForPhspRounding */
 
     BaseSpectrumScorer(EGS_Input *input, EGS_BaseSource *src, GeomInfo *ginfo, Publisher *publisher);
 
@@ -384,6 +403,20 @@ public:
     virtual void score(EB_Message message, void *data=0) = 0;
 
     void setEffectiveHistories(EGS_Float effective_histories);
+
+    /*! \brief set the number of sources that the results are multiplied by */
+    void setNumberOfSources(int n);
+
+    /*! \brief allow for the rounding of the energies in a phase space file.
+     *
+     * The maximum energy in the header of an IAEA phase space has 4 significant
+     * digits, so the default maximum energy is raised to cover all the particles.
+     * The energies of the particles are in single precision. Those that are
+     * outside of the energy range only because of that are scored too. */
+    void allowForPhspRounding();
+
+    /*! \brief stop if there is no energy between the minimum and maximum energy */
+    void checkEnergyRange() const;
 
     /*! \brief, write the scored spectrum to file with filename, and its
      * metadata. Returns 0 on success, all other values indicate a failure */
@@ -584,7 +617,7 @@ class FluenceSpectrumInVoxel : public BaseSpectrumScorer {
     void outputTotal();
 
     string getUnit() const {
-        return "1/(cm^2 MeV) per effective history";
+        return "1/(cm^2 MeV) per effective history per source";
     }
 
     void addMetadata(EB_JSONObject &spectrum) const;
@@ -706,7 +739,7 @@ class EnergyFluenceSpectrumInVoxel : public BaseSpectrumScorer {
     void outputTotal();
 
     string getUnit() const {
-        return "MeV/(cm^2 MeV) per effective history";
+        return "MeV/(cm^2 MeV) per effective history per source";
     }
 
     void addMetadata(EB_JSONObject &spectrum) const;

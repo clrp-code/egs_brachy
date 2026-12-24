@@ -785,6 +785,19 @@ blocks.)
 **Note that for the 'fluence in region' and 'energy fluence in region' spectrum types, it is essential that
 the scoring region has no other overlapping geometries.**
 
+The two spectra on the surface of the source are per MeV, and divided by their
+total over the energy range. The two spectra in a region are per MeV and per
+cm^2. Like the doses, they are per effective history *per source* (see
+\ref dosenorm), i.e. they are multiplied by the number of sources. The dose
+scaling factor and the conversion to absolute dose do not apply to them.
+
+With a phase space source, the default maximum energy is 0.05% above the one in
+the header of the file, which IAEA phase space files give with only 4 significant
+digits. To set the maximum energy yourself, use a value above the energy of the
+highest line, not the rounded one from the header or the log.
+
+A maximum energy that is not above the minimum energy stops the run.
+
 Spectrum scoring input options are explained below.
 
 \verbatim
@@ -2070,7 +2083,7 @@ The other members of this object depend on the kind of file:
 | `dose` | the type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, `"unit": "Gy"` if the doses are absolute (see \ref absdose), the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
 | `voxel info` | the normalization of the doses in the file, as in `dose` |
 | `volume correction file` | the number of voxels in the file. Of these, the number with a volume set by the input (from a `phantom region volumes` block, or 0 with `correction type = zero dose`), and the number with a volume read from a file |
-| `spectrum` | the type of spectrum, the quantity and its unit, the particle, the energy range and the number of bins. For a surface spectrum, also the total number or energy of the particles in that energy range; for a spectrum in a region, the region, its volume and the number of effective histories. A spectrum in the `egsnrc` format has no unit, since a source only uses its relative values |
+| `spectrum` | the type of spectrum, the quantity and its unit, the particle, the energy range and the number of bins. For a surface spectrum, also the total number or energy of the particles in that energy range; for a spectrum in a region, the region, its volume and the numbers of effective histories and of sources. A spectrum in the `egsnrc` format has no unit, since a source only uses its relative values |
 | `phase space` | the header file, the number of particles and of original histories in the file, the boundary step, whether particles were killed after scoring, the number of job files combined, and what was in the file before the run (see below) |
 | `initial particle positions` | the number of positions |
 
