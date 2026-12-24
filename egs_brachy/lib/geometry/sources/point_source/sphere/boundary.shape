@@ -1,7 +1,7 @@
 # Shape to define the bounding volume for volume correction and region discovery
 :start shape:
 
-    type = sphere
+    library = egs_sphere_shape
     radius = 0.00011
     midpoint = 0 0 0
 

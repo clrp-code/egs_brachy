@@ -86,7 +86,7 @@
 
                 :start shape:
 
-                    type = cylinder
+                    library = egs_cylinder_shape
                     radius = 0.11
                     height = 0.11
 
@@ -107,7 +107,7 @@
 
         :start shape:
 
-            type = cylinder
+            library = egs_cylinder_shape
             radius = 0.11
             height = 0.11
 
@@ -129,7 +129,7 @@
         charge = 0
 
         :start shape:
-            type = point
+            library = egs_point_shape
             position = 0 0 0
         :stop shape:
 

@@ -112,7 +112,7 @@ typedef std::map<PhantRegT, EGS_I64> HitCounterT;
 
          :start shape:
 
-             type = sphere
+             library = egs_sphere_shape
              radius = 0.11
              midpoint = 0 0 0
 
@@ -127,7 +127,7 @@ typedef std::map<PhantRegT, EGS_I64> HitCounterT;
 
          :start shape:
 
-             type = box
+             library = egs_box_shape
              box size = 8
              midpoint = 0 0 0
 
@@ -154,7 +154,7 @@ typedef std::map<PhantRegT, EGS_I64> HitCounterT;
          ray subsets = 8           # optional (default 8)
 
          :start shape:
-             type = box
+             library = egs_box_shape
              box size = 8
          :stop shape:
 

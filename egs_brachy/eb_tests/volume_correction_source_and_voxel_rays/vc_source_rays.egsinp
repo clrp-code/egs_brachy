@@ -96,7 +96,7 @@
         density of random points (cm^-3) = 1E8
 
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.31
             midpoint = 0 0 0
         :stop shape:
@@ -108,7 +108,7 @@
         method = voxel rays
 
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 0.9
             :start transformation:
                 translation = 0.5 0.5 0.5
@@ -128,7 +128,7 @@
         charge = 0
 
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             position = 0 0 0
             radius = 0.0000001
         :stop shape:

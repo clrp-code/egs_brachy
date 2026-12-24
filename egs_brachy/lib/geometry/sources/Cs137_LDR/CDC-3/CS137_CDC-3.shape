@@ -5,19 +5,19 @@
     library = egs_shape_collection
 
  :start shape:
-    type = sphere
+    library = egs_sphere_shape
     radius = 0.055
 	midpoint = 0, 0, -0.11 
  :stop shape:
  
  :start shape:
-    type = sphere
+    library = egs_sphere_shape
     radius = 0.055
 	midpoint = 0, 0, 0 
  :stop shape:
  
  :start shape:
-    type = sphere
+    library = egs_sphere_shape
     radius = 0.055
 	midpoint = 0, 0, 0.11 
  :stop shape:

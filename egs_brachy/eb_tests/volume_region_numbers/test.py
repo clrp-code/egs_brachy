@@ -41,7 +41,7 @@ SOURCE_CORRECTION = """    :start source volume correction:
         correction type = correct
         density of random points (cm^-3) = 1E7
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.041
         :stop shape:
     :stop source volume correction:

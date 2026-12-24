@@ -84,7 +84,7 @@
                 action = discover
                 density of random points (cm^-3) = 1E5
                 :start shape:
-                    type = sphere
+                    library = egs_sphere_shape
                     radius = 0.21
                 :stop shape:
             :stop region discovery:
@@ -144,7 +144,7 @@
         correction type = zero dose
         density of random points (cm^-3) = 1E6
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.21
         :stop shape:
     :stop source volume correction:
@@ -152,7 +152,7 @@
         correction type = none
         density of random points (cm^-3) = 1E5
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 0.48 0.48 0.28
             :start transformation:
                 translation = 0 0 -0.35
@@ -167,7 +167,7 @@
         library = egs_isotropic_source
         charge = 0
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.001
         :stop shape:
         :start spectrum:

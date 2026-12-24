@@ -42,7 +42,7 @@
     :start shape:
 
         # V = pi*0.017**2*0.216 = 0.00019611
-        type = cylinder
+        library = egs_cylinder_shape
         radius = 0.017
         height = 0.216
         midpoint = 0, 0, -0.125
@@ -68,7 +68,7 @@
 
     :start shape:
         # V = pi*0.017**2*0.216 = 0.00019611
-        type = cylinder
+        library = egs_cylinder_shape
         radius = 0.017
         height = 0.216
         midpoint = 0, 0, 0.125

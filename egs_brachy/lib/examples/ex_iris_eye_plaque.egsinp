@@ -125,7 +125,7 @@
 
         # the voxels this box touches are the ones that get corrected
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 2.6 2.6 3.0
         :stop shape:
     :stop extra volume correction:

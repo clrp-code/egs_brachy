@@ -133,7 +133,7 @@
 
         # the voxels this box touches are the ones that get corrected
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 4
         :stop shape:
 
@@ -150,7 +150,7 @@
         charge = 0
 
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             position = 0 0 0
             radius = 0.0000001
         :stop shape:

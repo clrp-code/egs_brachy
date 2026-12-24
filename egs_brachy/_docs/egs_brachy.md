@@ -271,7 +271,7 @@ The same holds for a phantom that is part of a transformed geometry, or of a geo
 When the geometry is transformed, these inputs need the same transformation, because they are in the coordinates of the simulation geometry:
 
 - The locations of the sources. Move them with a `source coordinate transform` block (see \ref srccoord). A simulation that uses a phase space file needs the block as well.
-- The shape of the extra volume correction. A `sphere` is moved with its `midpoint`, a `box` or a `cylinder` with a `transformation` block.
+- The shape of the extra volume correction. A sphere is moved with its `midpoint`, a box or a cylinder with a `transformation` block.
 
 These stay as they are, because egs_brachy moves them to the locations of the sources:
 
@@ -411,6 +411,21 @@ The bounding shape must enclose the whole source model;
 `boundary.shape` file in `lib/geometry/sources/` is a box enclosing the models
 in its directory with a 10 um margin. Prefer box shapes: the Sobol sequence is
 only used for box shapes.
+
+A box, a cylinder, a sphere or a point is given with the library of the shape,
+here and in every other `shape` block:
+
+| Shape    | Library                        | Before v2027      |
+|----------|--------------------------------|-------------------|
+| box      | `library = egs_box_shape`      | `type = box`      |
+| cylinder | `library = egs_cylinder_shape` | `type = cylinder` |
+| sphere   | `library = egs_sphere_shape`   | `type = sphere`   |
+| point    | `library = egs_point_shape`    | `type = point`    |
+
+The other inputs of the shapes are the same. Input files with `type` still work
+and give the same results; egs++ prints a message about the new input, once for
+each type of shape. Input files with these libraries need egs\_brachy v2027 or
+later.
 
 \subsubsection geomerrors Geometry errors
 
@@ -1131,7 +1146,7 @@ A sample `source overlap check` block looks like:
         # bounding shape to use for generating random points around source
         # (the library boundary.shape files are enclosing boxes)
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 0.082 0.082 0.452
         :stop shape:
 
@@ -1564,7 +1579,7 @@ for a clinical geometry example using `98`.
         total coverage threshold % = 98   # zero voxels with <= 2% uncorrected volume
 
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 4
         :stop shape:
 
@@ -1593,7 +1608,7 @@ The input block for this type of volume correction looks like:
         # shape which encloses the whole source: a box, so that Sobol is used
         # (the library boundary.shape files are such boxes)
         :start shape:
-            type = box
+            library = egs_box_shape
             box size = 0.082 0.082 0.452
         :stop shape:
 
@@ -1622,14 +1637,14 @@ the shape, so that the parts of the source outside of it are not taken off the
 voxel volumes. The volumes of the voxels that hold them are then too large, and
 their doses too low. egs\_brachy looks for such parts before the correction, and
 gives a warning with the names of the geometries and how far they reach outside
-the shape. This is done for shapes of type `box`, `cylinder` (without a `phi
-range`) and `sphere`, and does not change the results of the run.
+the shape. This is done for a box, a cylinder (without a `phi range`) and a
+sphere, and does not change the results of the run.
 
 \subsubsection genvc General purpose volume corrections
 
 The general purpose algorithm is similar, except any geometry region within
 the bounding shape will have its region volume corrected
-Currently the shape must be cylinder, sphere, or box type.
+Currently the shape must be a cylinder, a sphere or a box.
 
 If a source volume correction is also requested, the sources are left to it:
 the general purpose correction then only removes what else covers a voxel, and
@@ -1655,7 +1670,7 @@ The input block for the general purpose volume corrections is shown below:
         # x,y,z = +/- 2cm around origin
         :start shape:
 
-            type = box
+            library = egs_box_shape
             box size = 4
 
             :start transformation:
@@ -1711,7 +1726,7 @@ correction` block:
         # the voxels this box touches are the ones that get corrected
         :start shape:
 
-            type = box
+            library = egs_box_shape
             box size = 3.7 3.7 14.1
 
             :start transformation:
@@ -1740,7 +1755,7 @@ correction` block:
   random offset. The spread between them gives the uncertainty on each
   corrected volume, which is added to the uncertainty on the dose in the same
   way as for random points.
-- The bounding shape must be a `box`. It is placed with a `transformation`
+- The bounding shape must be a box. It is placed with a `transformation`
   input and may be rotated; a `midpoint` input is ignored for a box. The box
   only selects the voxels to look at: a voxel it touches is corrected for
   everything that covers it, inside the box or not. Sources in those voxels
@@ -1860,7 +1875,7 @@ printed uncertainty of the volume with every source taken off.
 
 \subsubsection rngvc Random Number Generator for volume corrections
 
-If a `box` shape is used as the volume correction shape,
+If a box is used as the volume correction shape,
 volume corrections will use a Sobol Quasi Random Number Generator by
 default. For all other shapes the regular Ranmar RNG will be used (the Sobol
  generator only works for Cartesian coordinate systems). The RNG can

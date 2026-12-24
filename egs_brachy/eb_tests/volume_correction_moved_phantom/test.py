@@ -96,7 +96,7 @@ INSCRIBED = """        name = water
                 action = discover
                 density of random points (cm^-3) = 1E4
                 :start shape:
-                    type = box
+                    library = egs_box_shape
                     box size = 4
                 :stop shape:
             :stop region discovery:
@@ -304,8 +304,8 @@ def compare_results(egslst, inp_name):
     actual["two positions, given volume, volumes of the other phantom"] = same_volumes(
         volumes_in(text, "phantom"), expected_volumes())
     actual["source shape moved, warning"] = runs_with(
-        inp, name, [("            type = sphere\n            radius = 0.105\n",
-                     "            type = sphere\n            midpoint = 1 2 -3\n            radius = 0.105\n")],
+        inp, name, [("            library = egs_sphere_shape\n            radius = 0.105\n",
+                     "            library = egs_sphere_shape\n            midpoint = 1 2 -3\n            radius = 0.105\n")],
         NO_SOURCE_POINT)
     extra = [(EXTRA_POSITION, EXTRA_POSITION[EXTRA_POSITION.index("        :stop shape"):])]
     actual["extra shape not moved, warning"] = runs_with(inp, name, extra, EXTRA_OUTSIDE)

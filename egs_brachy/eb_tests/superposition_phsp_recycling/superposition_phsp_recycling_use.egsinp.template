@@ -86,7 +86,7 @@
                 action = discover
                 density of random points (cm^-3) = 1E5
                 :start shape:
-                    type = sphere
+                    library = egs_sphere_shape
                     radius = 0.21
                 :stop shape:
             :stop region discovery:
@@ -115,7 +115,7 @@
         correction type = correct
         density of random points (cm^-3) = 1E6
         :start shape:
-            type = sphere
+            library = egs_sphere_shape
             radius = 0.21
         :stop shape:
     :stop source volume correction:

@@ -1,6 +1,6 @@
 :start shape:
 
-    type = cylinder
+    library = egs_cylinder_shape
     radius = 1.8
     height = 14
     midpoint = 0 0 0.9

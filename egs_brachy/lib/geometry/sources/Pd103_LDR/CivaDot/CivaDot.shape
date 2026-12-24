@@ -6,7 +6,7 @@
 
     # lower step: r = 0.030 cm, z from 0.0025 to 0.0082 cm
     :start shape:
-        type = cylinder
+        library = egs_cylinder_shape
         radius = 0.030
         height = 0.0057
         midpoint = 0 0 0.00535
@@ -14,7 +14,7 @@
 
     # upper step: r = 0.020 cm, z from 0.0082 to 0.0145 cm
     :start shape:
-        type = cylinder
+        library = egs_cylinder_shape
         radius = 0.020
         height = 0.0063
         midpoint = 0 0 0.01135
