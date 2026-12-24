@@ -1,0 +1,171 @@
+# Spectra around three sources, for the spec_limits_and_sources test.
+#
+# The sources are points of 35.492 keV photons in titanium shells. This energy
+# is rounded down to 4 digits in the header of the phase space.
+
+:start run control:
+    ncase = 60000
+:stop run control:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.012
+    AP = 0.001
+    UP = 1.500
+
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-planes = -3 -0.5 0.5 3
+        y-planes = -3 -1 1 3
+        z-planes = -1 1
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = seed
+        library = egs_spheres
+        radii = 0.05 0.06
+        :start media input:
+            media = WATER_0.998 Ti
+            set medium = 1 1
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = phantom_and_seeds
+        library = egs_autoenvelope
+        type = EGS_AEnvelope
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = seed
+            :start transformations:
+                :start transformation:
+                    translation = 0 -2 0
+                :stop transformation:
+                :start transformation:
+                    translation = 0 0 0
+                :stop transformation:
+                :start transformation:
+                    translation = 0 2 0
+                :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                action = discover
+                density of random points (cm^-3) = 1E6
+                :start shape:
+                    type = sphere
+                    radius = 0.061
+                :stop shape:
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+
+    simulation geometry = phantom_and_seeds
+
+:stop geometry definition:
+
+:start volume correction:
+:stop volume correction:
+
+:start source definition:
+
+    :start source:
+        name = photons
+        library = egs_isotropic_source
+        charge = 0
+        :start shape:
+            type = sphere
+            radius = 0.001
+        :stop shape:
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.035492
+        :stop spectrum:
+    :stop source:
+
+    :start transformations:
+        :start transformation:
+            translation = 0 -2 0
+        :stop transformation:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+        :start transformation:
+            translation = 0 2 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = photons
+
+:stop source definition:
+
+:start scoring options:
+
+    score energy deposition = no
+
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+
+    current result phantom region = phantom 5
+
+    # the maximum energy is that of the source
+    :start spectrum scoring:
+        type = energy fluence in region
+        particle type = photon
+        minimum energy = 0.001
+        number of bins = 4
+        geometry = phantom
+        scoring region = 5
+        output format = csv
+        file extension = energy_fluence
+    :stop spectrum scoring:
+
+    :start spectrum scoring:
+        type = fluence in region
+        particle type = photon
+        minimum energy = 0.001
+        number of bins = 4
+        geometry = phantom
+        scoring region = 5
+        output format = csv
+        file extension = fluence
+    :stop spectrum scoring:
+
+    :start spectrum scoring:
+        type = surface count
+        particle type = photon
+        minimum energy = 0.001
+        number of bins = 4
+        output format = csv
+        file extension = surface
+    :stop spectrum scoring:
+
+    :start phsp scoring:
+        access mode = write
+        kill after scoring = no
+    :stop phsp scoring:
+
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/low_energy_default
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 33 97
+:stop rng definition:

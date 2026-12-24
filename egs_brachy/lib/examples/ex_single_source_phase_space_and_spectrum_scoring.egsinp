@@ -128,9 +128,10 @@
     :start spectrum scoring:
         type = surface count     # options are surface count, 
                                  # energy weighted surface, 
+                                 # fluence in region,
                                  # energy fluence in region
         particle type = photon   # photon, electron, positron; 
-                                 # note 'energy fluence in region' type is only 
+                                 # note the two 'in region' types are only
                                  # compatible with photons
         minimum energy = 0.001   # defaults to 0.001 MeV
         maximum energy = 1.00    # defaults to max energy of initial source

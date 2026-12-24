@@ -146,6 +146,7 @@ BaseSpectrumScorer::BaseSpectrumScorer(EGS_Input *input, EGS_BaseSource *src, Ge
 
     cur_history = 0;
     eff_history = 0;
+    n_sources = 1;
     total_scored = 0;
     egsnrc_mode = 0;
 
@@ -154,10 +155,12 @@ BaseSpectrumScorer::BaseSpectrumScorer(EGS_Input *input, EGS_BaseSource *src, Ge
         e_min = 0.001;
     }
 
-    err = input->getInput("maximum energy", e_max);
-    if (err) {
+    default_e_max = input->getInput("maximum energy", e_max) != 0;
+    if (default_e_max) {
         e_max = source->getEmax();
     }
+    lowest_energy = e_min;
+    highest_energy = e_max;
 
     err = input->getInput("number of bins", nbins);
     if (err || nbins < 1) {
@@ -197,6 +200,7 @@ BaseSpectrumScorer::BaseSpectrumScorer(EGS_Input *input, EGS_BaseSource *src, Ge
         }
         if (egsnrc_mode < 0 || egsnrc_mode > 2) {
             egsWarning("Unsupported egsnrc spectrum output format mode. Defaulting to mode 0\n");
+            egsnrc_mode = 0;
         }
 
     }
@@ -221,8 +225,39 @@ void BaseSpectrumScorer::setEffectiveHistories(EGS_Float effh) {
     eff_history = effh;
 }
 
+void BaseSpectrumScorer::setNumberOfSources(int n) {
+    n_sources = n;
+}
+
+void BaseSpectrumScorer::allowForPhspRounding() {
+    // the largest relative rounding errors of a number with 4 significant
+    // digits, and of one in single precision
+    const EGS_Float four_digits = 5E-4;
+    const EGS_Float single_precision = 1.2E-7;
+    if (default_e_max) {
+        e_max *= 1 + four_digits;
+        bin_width = (e_max - e_min)/nbins;
+    }
+    lowest_energy = e_min*(1 - single_precision);
+    highest_energy = e_max*(1 + single_precision);
+}
+
+void BaseSpectrumScorer::checkEnergyRange() const {
+    if (!(e_max > e_min)) {
+        egsFatal("\n%s:\nthe maximum energy of the spectrum (%g MeV%s) is not above its minimum energy (%g MeV).\n",
+                 getTitle().c_str(), e_max, default_e_max ? ", from the source" : "", e_min);
+    }
+}
+
+bool BaseSpectrumScorer::isInEnergyRange(EGS_Float E) const {
+    return lowest_energy <= E && E <= highest_energy;
+}
+
 int BaseSpectrumScorer::getBin(EGS_Float E) const {
-    return min(nbins-1, (int)((E - e_min)/bin_width));
+    // an energy just outside of the range (see allowForPhspRounding) is in the
+    // first or last bin
+    EGS_Float bin = (E - e_min)/bin_width;
+    return bin < 0 ? 0 : bin < nbins ? (int)bin : nbins-1;
 }
 
 
@@ -289,6 +324,7 @@ void BaseSpectrumScorer::addRegionMetadata(EB_JSONObject &spectrum, EGS_BaseGeom
     spectrum.add("region", region);
     spectrum.add("region volume / cm^3", volume, EB_JSONObject::RESULT_DIGITS);
     spectrum.add("effective histories", eff_history);
+    spectrum.add("number of sources", n_sources);
 }
 
 string BaseSpectrumScorer::outputCSV(string rootname) {
@@ -432,6 +468,37 @@ void BaseSpectrumScorer::getResult(int i, EGS_Float &r, EGS_Float &dr) {
     bins->currentResult(i, r, dr);
 }
 
+void BaseSpectrumScorer::getSurfaceResult(int i, EGS_Float &r, EGS_Float &dr) {
+
+    r = dr = 0;
+    if (!(total_scored > 0)) {
+        return;
+    }
+    bins->currentResult(i, r, dr);
+    EGS_Float norm = bin_width * total_scored / cur_history;
+    r /= norm;
+    dr /= norm;
+
+}
+
+void BaseSpectrumScorer::getRegionResult(int i, EGS_Float volume, EGS_Float &r, EGS_Float &dr) {
+
+    r = dr = 0;
+    if (!(total_scored > 0)) {
+        return;
+    }
+    double eff_history_norm = eff_history / cur_history;
+    bins->currentResult(i, r, dr);
+    EGS_Float norm = bin_width * volume * eff_history_norm / n_sources;
+    r /= norm;
+    dr /= norm;
+
+}
+
+EGS_Float BaseSpectrumScorer::getRegionTotal(EGS_Float volume) const {
+    return total_scored > 0 ? total_scored*n_sources/(volume*eff_history) : 0;
+}
+
 int BaseSpectrumScorer::outputData(ostream *ofile) {
 
     // a whole number, as in earlier versions: it is set again before results are output
@@ -500,7 +567,7 @@ void SurfaceCountSpectrum::score(EB_Message message, void *data) {
 
         double energy = getParticleEnergy(p);
 
-        if (e_min <= energy && energy <= e_max && p->q == particle_type) {
+        if (isInEnergyRange(energy) && p->q == particle_type) {
             bins->score(getBin(energy), 1.);
             total_scored += 1.;
         }
@@ -509,12 +576,7 @@ void SurfaceCountSpectrum::score(EB_Message message, void *data) {
 }
 
 void SurfaceCountSpectrum::getResult(int i, EGS_Float &r, EGS_Float &dr) {
-
-    bins->currentResult(i, r, dr);
-    EGS_Float norm = bin_width * total_scored / cur_history;
-    r /= norm;
-    dr /= norm;
-
+    getSurfaceResult(i, r, dr);
 }
 
 void SurfaceCountSpectrum::outputTotal() {
@@ -541,7 +603,7 @@ void EnergyWeightedSurfaceSpectrum::score(EB_Message message, void *data) {
 
         double energy = getParticleEnergy(p);
 
-        if ((e_min <= energy) && (energy <= e_max) && (p->q == particle_type)) {
+        if (isInEnergyRange(energy) && p->q == particle_type) {
             bins->score(getBin(energy), energy*p->wt);
             total_scored += energy*p->wt;
         }
@@ -550,12 +612,7 @@ void EnergyWeightedSurfaceSpectrum::score(EB_Message message, void *data) {
 }
 
 void EnergyWeightedSurfaceSpectrum::getResult(int i, EGS_Float &r, EGS_Float &dr) {
-
-    bins->currentResult(i, r, dr);
-    EGS_Float norm = bin_width * total_scored / cur_history;
-    r /= norm;
-    dr /= norm;
-
+    getSurfaceResult(i, r, dr);
 }
 
 void EnergyWeightedSurfaceSpectrum::outputTotal() {
@@ -582,7 +639,7 @@ void FluenceSpectrumInVoxel::score(EB_Message message, void *data) {
         EGS_Particle *p= static_cast<EGS_Particle *>(data);
 
         bool in_scoring_region = p->ir == scoring_region;
-        bool in_energy_scoring_range = (e_min <= p->E) && (p->E <= e_max);
+        bool in_energy_scoring_range = isInEnergyRange(p->E);
         bool correct_particle =  p->q == particle_type;
 
         if (in_scoring_region && in_energy_scoring_range && correct_particle) {
@@ -595,13 +652,7 @@ void FluenceSpectrumInVoxel::score(EB_Message message, void *data) {
 }
 
 void FluenceSpectrumInVoxel::getResult(int i, EGS_Float &r, EGS_Float &dr) {
-
-    double eff_history_norm = eff_history / cur_history;
-    bins->currentResult(i, r, dr);
-    EGS_Float norm = bin_width * region_volume * eff_history_norm;
-    r /= norm;
-    dr /= norm;
-
+    getRegionResult(i, region_volume, r, dr);
 }
 
 void FluenceSpectrumInVoxel::outputTotal() {
@@ -610,7 +661,7 @@ void FluenceSpectrumInVoxel::outputTotal() {
     egsInformation("Scoring region (global)   : %d \n", scoring_region) ;
     egsInformation("Scoring region (local)    : %d of %s\n", local_scoring_region, geometry->getName().c_str());
     egsInformation("Region Volume     : %.3G cm^3\n", region_volume) ;
-    egsInformation("Total E fluence   : %.5G MeV/cm^2\n", total_scored);
+    egsInformation("Total fluence     : %.5G /cm^2 per effective history per source\n", getRegionTotal(region_volume));
 
 }
 
@@ -631,7 +682,7 @@ void EnergyFluenceSpectrumInVoxel::score(EB_Message message, void *data) {
         EGS_Particle *p= static_cast<EGS_Particle *>(data);
 
         bool in_scoring_region = p->ir == scoring_region;
-        bool in_energy_scoring_range = (e_min <= p->E) && (p->E <= e_max);
+        bool in_energy_scoring_range = isInEnergyRange(p->E);
         bool correct_particle =  p->q == particle_type;
 
         if (in_scoring_region && in_energy_scoring_range && correct_particle) {
@@ -644,13 +695,7 @@ void EnergyFluenceSpectrumInVoxel::score(EB_Message message, void *data) {
 }
 
 void EnergyFluenceSpectrumInVoxel::getResult(int i, EGS_Float &r, EGS_Float &dr) {
-
-    double eff_history_norm = eff_history / cur_history;
-    bins->currentResult(i, r, dr);
-    EGS_Float norm = bin_width * region_volume * eff_history_norm;
-    r /= norm;
-    dr /= norm;
-
+    getRegionResult(i, region_volume, r, dr);
 }
 
 void EnergyFluenceSpectrumInVoxel::outputTotal() {
@@ -659,7 +704,7 @@ void EnergyFluenceSpectrumInVoxel::outputTotal() {
     egsInformation("Scoring region (global)   : %d \n", scoring_region) ;
     egsInformation("Scoring region (local)    : %d of %s\n", local_scoring_region, geometry->getName().c_str());
     egsInformation("Region Volume     : %.3G cm^3\n", region_volume) ;
-    egsInformation("Total E fluence   : %.5G MeV/cm^2\n", total_scored);
+    egsInformation("Total E fluence   : %.5G MeV/cm^2 per effective history per source\n", getRegionTotal(region_volume));
 
 }
 

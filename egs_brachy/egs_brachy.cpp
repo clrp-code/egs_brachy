@@ -1768,6 +1768,10 @@ void EB_Application::initSpectrumScoring(EGS_Input *scoring_input) {
         BaseSpectrumScorer *scorer = BaseSpectrumScorer::getSpectrumScorer(spec_inp, source, &ginfo, &pevent_pub);
 
         if (scorer) {
+            if (is_phsp_source) {
+                scorer->allowForPhspRounding();
+            }
+            scorer->checkEnergyRange();
             spectrum_scorers.push_back(scorer);
             egsInformation("Added scorer with title: %s\n", scorer->getInfo().c_str());
         }
@@ -2799,6 +2803,7 @@ void EB_Application::outputResults() {
         vector<BaseSpectrumScorer *>::iterator it = spectrum_scorers.begin();
         for (; it != spectrum_scorers.end(); it++) {
             (*it)->setEffectiveHistories(effective_histories);
+            (*it)->setNumberOfSources(nsources);
             (*it)->outputResults(root, metadata_writer);
         }
     }
