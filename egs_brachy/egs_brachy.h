@@ -619,6 +619,19 @@ public:
 
     int howManyJobsDone();
 
+    /*! \brief Is this job combining the results of a parallel run? */
+    bool isFinalJob() const {
+        return final_job;
+    }
+
+    /*! \brief Can the results be combined a second time, with more jobs?
+     *
+     * Not if the phase space files of the jobs are deleted once combined: the
+     * new combined file would not have their particles. */
+    bool canCombineAgain() const {
+        return !phsp || !phsp->deletesJobFiles();
+    }
+
 protected:
 
     /*! \brief The weight that a history is started with
@@ -679,9 +692,14 @@ public:
     /*!  \brief Uses 'watcher' jobs to determine if the simulation has finished.
 
     If the current job is a 'watcher' job, it waits for some time before issuing
-    the signal to recombine all available parallel jobs. These 'watcher' jobs
-    can also produce intermediate results while waiting. If all jobs complete while
-    waiting, the 'watcher' job combines all results and exits.
+    the signal to recombine all available parallel jobs. While waiting, it logs
+    how many of the other jobs have finished. If all jobs complete while
+    waiting, the 'watcher' job combines all results and exits. If not, it
+    combines the jobs that have finished, is called a second time, and waits
+    again for the others. It then combines the results again each time that more
+    jobs have finished, unless the option to check for finished jobs is off.
+    There is no second wait if the phase space files of the jobs are deleted
+    once combined: they cannot be combined again.
 
     */
     int  finishSimulation();
@@ -702,7 +720,7 @@ protected:
     int    npar;
     int    ipar;
     int    ifirst;
-    bool   check_egsdat;// If true, and a 'watcher' job, produce intermediate results
+    bool   check_egsdat;// If true, a 'watcher' job checks which jobs have finished
     bool   watcher_job; // If true, job is a 'watcher'
 };
 

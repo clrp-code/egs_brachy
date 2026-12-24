@@ -154,6 +154,11 @@ public:
      * number of job files combined. */
     int combine(const vector<int> &jobs);
 
+    /*! \brief are the files of the jobs deleted once they are combined? */
+    bool deletesJobFiles() const {
+        return delete_job_files;
+    }
+
     /*! \brief true if the phase space file of this run still has to be
      * completed with finish() */
     bool needsFinish() const {
