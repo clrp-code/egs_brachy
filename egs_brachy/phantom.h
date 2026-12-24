@@ -136,8 +136,11 @@ private:
     void output3ddoseResults(string);
 
     /*! \brief write the metadata of a 3ddose file to a JSON file beside it */
-    void outputMetadata(const string &dose_file, const string &json_file, const string &type, const string &description,
-                        const EB_JSONObject &dose_summary);
+    void outputDoseMetadata(const string &extension, const string &type, const string &description,
+                            const EB_JSONObject &dose_summary);
+
+    /*! \brief metadata on the normalization of the doses in an output file */
+    EB_JSONObject normalizationMetadata(bool is_scatter=false);
 
     /*! \brief write input scoring array to 3ddose file*/
     void output3DDoses(ostream &out, EGS_ScoringArray *score, string type);
@@ -368,9 +371,9 @@ public:
     /*! \brief write voxel volumes to file */
     void writeVolumeCorrection(ostream &);
 
-    /*! \brief set the metadata of the simulation, which are written beside each 3ddose file */
-    void setMetadata(const EB_JSONObject &simulation) {
-        metadata = simulation;
+    /*! \brief set the object that writes the metadata files. It must be set before outputResults(). */
+    void setMetadataWriter(const EB_MetadataWriter *writer) {
+        metadata_writer = writer;
     }
 
     /*! \brief tell phantom to output its results. */
@@ -453,7 +456,8 @@ public:
     bool needs_user_geoms; ///< this phantom requires user specified geometries
     bool can_write_3ddose; ///< this phantom can output 3ddose files
 
-    EB_JSONObject metadata; ///< metadata of the simulation
+    const EB_MetadataWriter *metadata_writer; ///< see setMetadataWriter
+    EB_JSONObject phantom_metadata; ///< from phantomMetadata, the same for all the output files
 
 };
 

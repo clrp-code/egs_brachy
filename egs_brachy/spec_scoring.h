@@ -48,6 +48,7 @@
 #include "egs_interface2.h"
 #include "egs_scoring.h"
 #include "ginfo.h"
+#include "metadata.h"
 #include "pubsub.h"
 
 
@@ -341,6 +342,15 @@ protected:
         egsInformation("Total quantity scored: %.3g\n", total_scored);
     };
 
+    /*! \brief the unit of the values from getResult */
+    virtual string getUnit() const = 0;
+
+    /*! \brief add what is scored to the metadata of the spectrum file */
+    virtual void addMetadata(EB_JSONObject &spectrum) const = 0;
+
+    /*! \brief add the scoring region to the metadata of the spectrum file */
+    void addRegionMetadata(EB_JSONObject &spectrum, EGS_BaseGeometry *geometry, int region, EGS_Float volume) const;
+
 
 public:
 
@@ -375,9 +385,9 @@ public:
 
     void setEffectiveHistories(EGS_Float effective_histories);
 
-    /*! \brief, write the scored spectrum to file with filename. Returns 0
-     * on success, all other values indicate a failure */
-    int outputResults(string root_name);
+    /*! \brief, write the scored spectrum to file with filename, and its
+     * metadata. Returns 0 on success, all other values indicate a failure */
+    int outputResults(string root_name, const EB_MetadataWriter &metadata_writer);
 
     virtual string getInfo() const {
         return getTitle();
@@ -436,6 +446,12 @@ class SurfaceCountSpectrum : public BaseSpectrumScorer {
 
     void outputTotal();
 
+    string getUnit() const {
+        return "1/MeV";
+    }
+
+    void addMetadata(EB_JSONObject &spectrum) const;
+
     string getFileExtension() const {
         return fextension != "" ? fextension : "surfcount";
     }
@@ -493,6 +509,12 @@ class EnergyWeightedSurfaceSpectrum : public BaseSpectrumScorer {
     }
 
     void outputTotal();
+
+    string getUnit() const {
+        return "1/MeV";
+    }
+
+    void addMetadata(EB_JSONObject &spectrum) const;
 
     string getFileExtension() const {
         return fextension != "" ? fextension : "ewsurf";
@@ -560,6 +582,12 @@ class FluenceSpectrumInVoxel : public BaseSpectrumScorer {
     }
 
     void outputTotal();
+
+    string getUnit() const {
+        return "1/(cm^2 MeV) per effective history";
+    }
+
+    void addMetadata(EB_JSONObject &spectrum) const;
 
     string getFileExtension() const {
         return fextension != "" ? fextension : "voxelflu";
@@ -676,6 +704,12 @@ class EnergyFluenceSpectrumInVoxel : public BaseSpectrumScorer {
     }
 
     void outputTotal();
+
+    string getUnit() const {
+        return "MeV/(cm^2 MeV) per effective history";
+    }
+
+    void addMetadata(EB_JSONObject &spectrum) const;
 
     string getFileExtension() const {
         return fextension != "" ? fextension : "voxelflu";

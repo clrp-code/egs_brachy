@@ -112,7 +112,8 @@ EB_Phantom::EB_Phantom(EGS_Application *parent, EGS_BaseGeometry *geom, set<int>
     total_radiant_e(0),
     cur_history(0),
     publisher(pub),
-    geometry(geom), global_regions(global_regions) {
+    geometry(geom), global_regions(global_regions),
+    metadata_writer(0) {
 
     n_regions = geom->regions();
     scoring_norm_ready = false;
@@ -338,6 +339,10 @@ void EB_Phantom::setEffectiveHistories(EGS_Float neff) {
 /* call to tell phantom to output its results */
 void EB_Phantom::outputResults(int top_n, string output_3ddose, string output_egsphant, string output_voxinfo,
                                string output_volcor) {
+
+    if (metadata_writer->isEnabled()) {
+        phantom_metadata = phantomMetadata();
+    }
 
     if (output_voxinfo == "text" || output_voxinfo == "gzip") {
         outputVoxelInfo(output_voxinfo);
@@ -771,7 +776,15 @@ EB_JSONObject EB_Phantom::phantomMetadata() {
     phantom.add("name", geometry->getName());
     phantom.add("type", type);
     phantom.add("voxels", nreg);
-    phantom.add("mean voxel volume / cm^3", avgVoxelVol(), EB_JSONObject::RESULT_DIGITS);
+    bool volumes_known = true;
+    for (int ir=0; ir < nreg && volumes_known; ir++) {
+        volumes_known = getCorrectedVolume(ir) >= 0;
+    }
+    if (volumes_known) {
+        phantom.add("mean voxel volume / cm^3", avgVoxelVol(), EB_JSONObject::RESULT_DIGITS);
+    } else {
+        phantom.addUnknown("mean voxel volume / cm^3");
+    }
 
     // the bounds of the other types are not available or not correct
     vector<pair<string, int> > directions;
@@ -1010,49 +1023,38 @@ void EB_Phantom::output3ddoseResults(string format) {
             out.close();
         }
 
-        string json_extension = space2underscore("."+geometry->getName()) + sep + ".json";
-        outputMetadata(app->getOutputFile() + extension, app->constructIOFileName(json_extension.c_str(), true),
-                       type, descriptions[s], dose_summary);
+        outputDoseMetadata(extension, type, descriptions[s], dose_summary);
 
     }
 
 }
 
-void EB_Phantom::outputMetadata(const string &dose_file, const string &json_file, const string &type,
-                                const string &description, const EB_JSONObject &dose_summary) {
+EB_JSONObject EB_Phantom::normalizationMetadata(bool is_scatter) {
 
-    bool is_scatter = type != "tlen" && type != "edep";
+    EB_JSONObject norm;
+    // without the scaling factor, which can have any unit
+    norm.add("unit before scaling", is_scatter ? "1/g (Gy per radiant energy) per source" :
+             "Gy per effective history per source");
+    norm.add("dose scaling factor", dose_scale);
+    if (absolute_dose) {
+        norm.add("unit", "Gy");
+    }
+    norm.add("effective histories", effective_histories);
+    norm.add("number of sources", nsources);
+    if (is_scatter) {
+        norm.add("radiant energy / MeV", total_radiant_e, EB_JSONObject::RESULT_DIGITS);
+    }
+    return norm;
+}
+
+void EB_Phantom::outputDoseMetadata(const string &extension, const string &type, const string &description,
+                                    const EB_JSONObject &dose_summary) {
 
     EB_JSONObject dose;
-    dose.add("file", dose_file);
     dose.add("scoring", description);
-    // without the scaling factor, which can have any unit
-    dose.add("unit before scaling", is_scatter ? "1/g (Gy per radiant energy) per source" :
-             "Gy per effective history per source");
-    dose.add("dose scaling factor", dose_scale);
-    if (absolute_dose) {
-        dose.add("unit", "Gy");
-    }
-    dose.add("effective histories", effective_histories);
-    dose.add("number of sources", nsources);
-    if (is_scatter) {
-        dose.add("radiant energy / MeV", total_radiant_e, EB_JSONObject::RESULT_DIGITS);
-    }
-
-    EB_JSONObject json;
-    json.add("format", "egs_brachy dose metadata");
-    json.add("format version", 1);
+    dose.merge(normalizationMetadata(type != "tlen" && type != "edep"));
     dose.merge(dose_summary);
-    json.add("dose", dose);
-    json.add("phantom", phantomMetadata());
-    json.merge(metadata);
-
-    ofstream out(json_file.c_str());
-    out << json.str() << "\n";
-    out.close();
-    if (!out) {
-        egsWarning("\nCould not write the metadata file %s\n", json_file.c_str());
-    }
+    metadata_writer->write(extension, "dose", dose, phantom_metadata);
 }
 
 
@@ -1177,6 +1179,10 @@ void EB_Phantom::outputEGSPhant(string format) {
         writeEGSPhant(out);
         out.close();
     }
+
+    EB_JSONObject egsphant;
+    egsphant.add("content", "bounds, medium and density in g/cm^3 of the voxels");
+    metadata_writer->write(extension, "egsphant", egsphant, phantom_metadata);
 }
 
 EGS_Float EB_Phantom::avgVoxelVol() {
@@ -1245,6 +1251,12 @@ void EB_Phantom::outputVoxelInfo(string format) {
         writeVoxelInfo(out);
         out.close();
     }
+
+    EB_JSONObject voxel_info;
+    voxel_info.add("content", "volume, mass, density, medium and doses of each voxel; the first line names the columns. "
+                   "The uncertainties are relative, and the total ones include that of the volume");
+    voxel_info.merge(normalizationMetadata());
+    metadata_writer->write(extension, "voxel info", voxel_info, phantom_metadata);
 }
 
 void EB_Phantom::writeVolumeCorrection(ostream &out) {
@@ -1281,6 +1293,14 @@ void EB_Phantom::outputVolumeCorrection(string format) {
         writeVolumeCorrection(out);
         out.close();
     }
+
+    EB_JSONObject volumes;
+    volumes.add("content", "number of voxels in the file, then the region number in the phantom, the volume in cm^3 "
+                "and its relative uncertainty for each of them");
+    volumes.add("voxels", (int)corrected_volumes.size());
+    volumes.add("voxels with a volume set by the input", (int)given_volumes.size());
+    volumes.add("voxels with a volume read from a file", (int)file_volumes.size());
+    metadata_writer->write(extension, "volume correction file", volumes, phantom_metadata);
 }
 
 int EB_Phantom::outputData(ostream *ofile) {

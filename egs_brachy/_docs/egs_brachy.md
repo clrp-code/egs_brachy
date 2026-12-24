@@ -675,6 +675,11 @@ The 'scoring options' input block currently has the following keys:
    a .pinit file. You can use this file to visualize the initial particle positions
    using gnuplot for example.
 
+- 'output metadata files': (Optional) Controls whether a small JSON file is
+   written beside each output file, to say what the file is and how it was
+   generated. Options are 'yes' (default) and 'no'. See \ref metadatafiles
+   below.
+
 - 'current result phantom region': (Optional) Controls which phantom region is
   used for displaying results at the end of each batch and/or terminating the
   calculation if the required statistical uncertainty is reached. Defaults to
@@ -710,6 +715,8 @@ A sample 'scoring options' block looks like this:
 
     output volume correction files for phantoms = phantom1, phantom2
     volume correction file format = gzip # text or gzip
+
+    output metadata files = yes # 'yes' (default) or 'no'
 
     current result phantom region = phantom 123  # phant name and reg number
 
@@ -2011,27 +2018,73 @@ right:
   `absolute dose` block is never replaced by one from the library.
 
 The egslog file lists every term of the conversion and where it was read from.
-The dose metadata file records them in the `absolute dose` object of
+The metadata file of the dose records them in the `absolute dose` object of
 `simulation`, and has `"unit": "Gy"` in `dose`. The same factor applies to the
 energy deposition doses. Doses of electronic brachytherapy sources are not
 converted by this block.
 
-\subsubsection dosemetadata Dose metadata files
+\subsubsection metadatafiles Metadata files
 
-A small JSON file is written beside each 3ddose file, with the same name but
-the extension `.json` instead of `.3ddose` or `.3ddose.gz`. It records how the
-dose is normalized and which simulation and code it comes from, so that a dose
-file can still be understood without its egslst file:
+A small JSON file is written beside each output file of egs\_brachy, except the
+egsdat file. It says what the file is, and which simulation and code it comes
+from, so that the file can still be understood without its egslst file, also
+when it is copied to another directory or used in another simulation. To turn
+these files off:
+
+\verbatim
+:start scoring options:
+
+    #...
+    output metadata files = no
+
+:stop scoring options:
+\endverbatim
+
+The metadata file has the name of the output file, without `.gz`, followed by
+`.json`. In the name of a dose file, `.json` takes the place of `.3ddose`. For
+an input file `my_input.egsinp` and a phantom named `phantom`:
+
+| Output file | Metadata file | Object that describes the file |
+|-------------|---------------|--------------------------------|
+| `my_input.phantom.3ddose` | `my_input.phantom.json` | `dose` |
+| `my_input.phantom.edep.3ddose` (or `to`, `pr`, `ss`, `ms`) | `my_input.phantom.edep.json` | `dose` |
+| `my_input.phantom.egsphant` | `my_input.phantom.egsphant.json` | `egsphant` |
+| `my_input.phantom.voxels` | `my_input.phantom.voxels.json` | `voxel info` |
+| `my_input.phantom.volcor` | `my_input.phantom.volcor.json` | `volume correction file` |
+| `my_input.surfcount.agr` (and other spectra) | `my_input.surfcount.agr.json` | `spectrum` |
+| `my_input.phsp.IAEAphsp` and `.IAEAheader` | `my_input.phsp.json` | `phase space` |
+| `my_input.pinit` | `my_input.pinit.json` | `initial particle positions` |
+
+The metadata are written at the end of the run. The egsdat files, which only
+egs\_brachy reads, have none: they hold the input checksums and the code
+themselves. The files that egs++ and EGSnrc write, such as the log and particle
+tracks, have none either.
+
+Each metadata file starts with its `format`, e.g. `egs_brachy spectrum metadata`.
+It is followed by the object in the last column of the table, with the name of
+the output file in `file` and, except for doses, what it contains in `content`.
+The other members of this object depend on the kind of file:
 
 | Object | Content |
 |--------|---------|
-| `dose` | the dose file and type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, `"unit": "Gy"` if the doses are absolute (see \ref absdose), the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
+| `dose` | the type of scoring, the unit of the dose before the dose scaling factor is applied, the dose scaling factor, `"unit": "Gy"` if the doses are absolute (see \ref absdose), the number of effective histories and of sources (see \ref dosenorm), the maximum dose, the mean uncertainties, and the number of voxels with a volume correction |
+| `voxel info` | the normalization of the doses in the file, as in `dose` |
+| `volume correction file` | the number of voxels in the file. Of these, the number with a volume set by the input (from a `phantom region volumes` block, or 0 with `correction type = zero dose`), and the number with a volume read from a file |
+| `spectrum` | the type of spectrum, the quantity and its unit, the particle, the energy range and the number of bins. For a surface spectrum, also the total number or energy of the particles in that energy range; for a spectrum in a region, the region, its volume and the number of effective histories. A spectrum in the `egsnrc` format has no unit, since a source only uses its relative values |
+| `phase space` | the header file, the number of particles and of original histories in the file, the boundary step, whether particles were killed after scoring, the number of job files combined, and what was in the file before the run (see below) |
+| `initial particle positions` | the number of positions |
+
+The objects after that describe the phantom, for a file about one, and the
+simulation. The simulation is the same in all the files of a run:
+
+| Object | Content |
+|--------|---------|
 | `phantom` | the name, type, voxels, extent, and the density of each medium. For a phantom that is part of a transformed geometry, also its position in the simulation geometry: a point of the phantom is multiplied by the rotation matrix, then shifted by the translation. `"at more than one position": true` takes its place for a phantom at several positions |
 | `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, geometry errors, stuck particles and energy balance, and the terms of the conversion to absolute dose if there is one |
 | `transport parameters` | the values in use, including defaults. Energies are in MeV, and Ecut includes the electron rest energy |
 | `variance reduction` | the techniques in use and their settings |
-| `volume correction` | the method, its settings and the CPU time of each correction, if there are any |
-| `random number generator` | the type and the initial seeds |
+| `volume correction` | the type, method, settings, CPU time and random number generator of each correction that was calculated, and the names of the files for volumes that were read from files |
+| `random number generator` | the type and the initial seeds of the generator of the simulation. The volume corrections have their own |
 | `performance` | the CPU time, histories per CPU second and particle steps |
 | `code` | the release and the commits of egs\_brachy and EGSnrc\_CLRP, where they are known |
 | `results read` | the input checksums and code of results that were read from egsdat files, if there are any (see below) |
@@ -2071,7 +2124,27 @@ print(metadata["dose"]["effective histories"], metadata["dose"]["unit before sca
 \endverbatim
 
 The doses in the 3ddose file already include the normalization and the dose
-scaling factor. For the combined results of a parallel run, `simulation` has the
+scaling factor.
+
+A run that appends to a phase space does not replace what is known of the
+particles that are already in the file: `particles before this run` is their
+number, and `metadata before this run` holds the metadata file as it was before
+the run. It is `null` if there was no metadata file, or if its number of
+particles was not that of the phase space. For a new phase space, `particles
+before this run` is 0 and there is no `metadata before this run`. In a parallel
+run, both are in the metadata files of the jobs, which append to their own
+files. Those of the combined file have the total number, and the metadata of the
+combined file that it replaces. Either is `null` if it is not known, e.g. because
+the results were first combined without some of the jobs.
+
+With `output metadata files = no`, the metadata file of an earlier run with
+the same name is deleted when its output file is written again, because it would
+describe a file that no longer exists.
+
+Do not name a phantom `phsp` or `pinit`: the metadata file of its dose would have
+the same name as that of the phase space or of the initial particle positions.
+
+For the combined results of a parallel run, `simulation` has the
 number of jobs and the total numbers of geometry errors and stuck particles, and
 the seeds are in the files of the individual jobs.
 
