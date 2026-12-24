@@ -217,7 +217,9 @@ public:
     /*! \brief get current tlen score for region*/
     void getCurrentScore(int ireg, double &sum, double &sum2);
 
-    double getTlenNorm(int ireg);
+    /*! \brief get the factor from the mean tlen score per history to the dose,
+     * where the mean is over that number of histories */
+    double getTlenNorm(EGS_I64 histories);
 
     /*! \brief set dose scaling factor for output */
     void setDoseScale(EGS_Float);

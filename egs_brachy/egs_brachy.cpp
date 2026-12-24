@@ -2559,6 +2559,18 @@ void EB_Application::calcEffectiveHistories() {
     }
 }
 
+EGS_I64 EB_Application::independentHistories() const {
+
+    if (!is_phsp_source) {
+        return current_case;
+    }
+    // The original histories without a particle in the phase space count too:
+    // their score is 0. If the file does not tell which particles belong
+    // together, each particle is a history, and there can be more of them than
+    // original histories.
+    return max(current_case, (EGS_I64)(source->getFluence() + 0.5));
+}
+
 
 EB_JSONObject EB_Application::simulationMetadata() {
 
@@ -2575,6 +2587,7 @@ EB_JSONObject EB_Application::simulationMetadata() {
         simulation.add("absolute dose", absolute_dose.metadata());
     }
     simulation.add("histories", run->getNdone());
+    simulation.add("independent histories", independentHistories());
     simulation.add("source fluence", source->getFluence());
     simulation.add("geometry errors", geometryErrors());
     simulation.add("stuck particles discarded", n_stuck);
@@ -2752,6 +2765,7 @@ void EB_Application::outputResults() {
     if (recycle_opts) {
         egsInformation("Particles recycled  = %d\n", recycle_opts->nrecycle);
     }
+    egsInformation("Independent histories = %llu (for the uncertainties)\n", independentHistories());
     egsInformation("Effective histories  = %.5G\n", effective_histories);
     if (absolute_dose.requested) {
         egsInformation("Doses are absolute doses in Gy: doses per effective history per source\n"
@@ -2777,7 +2791,7 @@ void EB_Application::outputResults() {
 
     // tell scoring objects how many histories were actually run
     // (needed for parallel run normalization)
-    EGS_I64 hist_norm = run->getNdone();
+    EGS_I64 hist_norm = independentHistories();
     pevent_pub.notify(NEW_HISTORY, &hist_norm);
 
     if (!single_generator) {
@@ -2876,11 +2890,12 @@ void EB_Application::outputResults() {
 
 void EB_Application::getCurrentResult(double &sum, double &sum2, double &norm, double &count) {
 
-    count = current_case;
+    EGS_I64 histories = independentHistories();
+    count = histories;
     calcEffectiveHistories();
     gcr_phantom->setEffectiveHistories(effective_histories);
     gcr_phantom->getCurrentScore(gcr_phantom_reg, sum, sum2);
-    norm=gcr_phantom->getTlenNorm(gcr_phantom_reg);
+    norm=gcr_phantom->getTlenNorm(histories);
 
 }
 

@@ -332,6 +332,13 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
 
     void calcEffectiveHistories();
 
+    /*! \brief the number of statistically independent histories so far, which the
+     * uncertainties are calculated with. Unlike the effective histories, it does
+     * not count recycled particles. For a phase space source, these are the original
+     * histories of the part of the file that was read, or the particles read if the
+     * file does not tell which of them belong together and there are more of them. */
+    EGS_I64 independentHistories() const;
+
     bool isStuck();
 
 public:
