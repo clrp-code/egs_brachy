@@ -218,7 +218,7 @@ BaseSpectrumScorer::~BaseSpectrumScorer() {
 }
 
 void BaseSpectrumScorer::setEffectiveHistories(EGS_Float effh) {
-    eff_history = (EGS_I64)effh;
+    eff_history = effh;
 }
 
 int BaseSpectrumScorer::getBin(EGS_Float E) const {
@@ -406,7 +406,8 @@ void BaseSpectrumScorer::getResult(int i, EGS_Float &r, EGS_Float &dr) {
 
 int BaseSpectrumScorer::outputData(ostream *ofile) {
 
-    (*ofile) << cur_history << " " << eff_history << "\n";
+    // a whole number, as in earlier versions: it is set again before results are output
+    (*ofile) << cur_history << " " << (EGS_I64)eff_history << "\n";
     (*ofile) << total_scored << "\n";
     bool ok = bins->storeState(*ofile);
     if (!ok) {

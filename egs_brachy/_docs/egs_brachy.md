@@ -2309,7 +2309,7 @@ python3 -m pytest -n auto            # one test per processor (pytest-xdist)
 python3 -m pytest -m "not slow"      # leave out the long simulations
 python3 -m pytest -k seeds_in_xyz    # the tests with seeds_in_xyz in their name
 python3 -m pytest -k "Ir192_HDR"     # the source models of that directory
-python3 -m pytest -k "spec_"         # spec_absolute, spec_eflu and spec_vox
+python3 -m pytest -k "spec_"         # spec_absolute, spec_eflu, spec_phsp and spec_vox
 python3 -m pytest --durations=10     # also list the ten longest tests
 \endverbatim
 
