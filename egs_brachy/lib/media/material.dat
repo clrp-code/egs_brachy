@@ -1374,8 +1374,11 @@ bremsstrahlung correction = NRC
 
 # Used in the Pd well of directional Pd103 CivaDots source: Pd mixed with the
 # epoxy polymer C64H95N3O18, by mass. The nominal loading is 35% Pd
-# (Rivard, Brachytherapy 16, 421-432, 2017); 50% is the upper end of the
-# range of loadings.
+# (Rivard, Brachytherapy 16, 421-432, 2017); 50% is the loading of Aima et al.
+# (Med. Phys. 45, 3848, 2018).
+# Densities: 1.599 g/cm3 at 35% is from Rivard. The others are those of Pd
+# (12.02 g/cm3) and epoxy combined by volume, with 1.09 g/cm3 for the epoxy, the
+# value that gives 1.599 g/cm3 at 35%.
 medium = PD(35)_C64H95N3O18(65)
 rho = 1.599
 elements = PD, C, H, N, O
@@ -1387,6 +1390,13 @@ medium = PD(50)_C64H95N3O18(50)
 rho = 1.9987
 elements = PD, C, H, N, O
 mass fractions = 0.5, 0.32178, 0.04008, 0.01759, 0.12055
+bremsstrahlung correction = NRC
+
+
+medium = PD(70)_C64H95N3O18(30)
+rho = 2.9988
+elements = PD, C, H, N, O
+mass fractions = 0.7, 0.19307, 0.02405, 0.01055, 0.07233
 bremsstrahlung correction = NRC
 
 

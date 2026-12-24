@@ -1,5 +1,5 @@
 # Boundary of the source model(s) for region discovery and volume correction.
-# A box enclosing CivaDot_Pd35.geom and CivaDot_Pd50.geom
+# A box enclosing CivaDot_Pd35.geom, CivaDot_Pd50.geom and CivaDot_Pd70.geom
 # (r_max = 0.139 cm, z from -0.019 to 0.0596 cm) with a 0.001 cm margin.
 # A box, not a cylinder, so that the Sobol sequence is used.
 :start shape:

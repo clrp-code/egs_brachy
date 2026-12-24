@@ -2,15 +2,26 @@
 
 The CivaDot (CivaTech Oncology) is the element of the CivaSheet: a Pd-103
 disk shielded on one side by a gold disk, so that it irradiates one side
-only. The two models of this directory differ only in the Pd loading of the
+only. The three models of this directory differ only in the Pd loading of the
 active region:
 
 | File | Pd loading | Medium of the active region | Density (g/cm³) |
 |---|---|---|---|
 | `CivaDot_Pd35.geom` | 35% by mass, the nominal loading of Rivard (2017) | `PD(35)_C64H95N3O18(65)` | 1.599 |
 | `CivaDot_Pd50.geom` | 50% by mass, the loading of Aima et al. (2015, 2018) | `PD(50)_C64H95N3O18(50)` | 1.9987 |
+| `CivaDot_Pd70.geom` | 70% by mass | `PD(70)_C64H95N3O18(30)` | 2.9988 |
 
-Both use `CivaDot.shape` (the active region) and `boundary.shape`.
+All use `CivaDot.shape` (the active region) and `boundary.shape`.
+
+Rivard gives the density at 35% only, 1.599 g/cm³. The densities at 50% and 70%
+are those of Pd (12.02 g/cm³) and epoxy combined by volume. The density of the
+epoxy, 1.09 g/cm³, is the one that gives 1.599 g/cm³ at 35% with this rule. With
+the 1.06 g/cm³ that Rivard gives for the epoxy of the seal, the density at 70%
+would be 2.930 g/cm³, 2.3% lower.
+
+Rivard's data cover 65% and 80%, but not 70%. The model at 70% assumes that
+the loading is by mass, that the well has the same size and is full, and that
+the Pd is spread evenly in the same epoxy.
 
 ## Coordinates and TG-43 conventions
 
