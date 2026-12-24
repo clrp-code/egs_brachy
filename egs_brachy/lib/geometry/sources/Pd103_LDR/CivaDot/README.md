@@ -109,10 +109,12 @@ In this model that point is at z = +0.0145 cm. A point at (x, y, z) in
 their coordinates is at (x, y, z + 0.0145 cm) in these. Their reference
 point, 1 cm from their origin on the axis, is therefore at 1.0145 cm here.
 
-In their own geometry the Pd region is 0.008 cm high and the gold disk is
-centred 0.01 cm from the reference plane (0.0105 cm in the `egs_kerma`
-input), so the shift between the two origins is model-dependent: 0.0145 cm
-with Rivard's dimensions, about 0.0105 cm with Aima's.
+The distance between the two origins depends on the dimensions. It is
+0.0145 cm with Rivard's, as in this model. For their own source, Aima et al.
+(2018) give 0.0125 cm from the centre of the gold disk to their origin, so
+that is the shift to use to convert their published data. Two other values
+exist: Aima et al. (2015) give 0.01 cm, and the `egs_kerma` input has
+0.0105 cm.
 
 ## References
 
