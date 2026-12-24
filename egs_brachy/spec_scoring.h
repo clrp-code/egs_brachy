@@ -271,7 +271,7 @@ protected:
     int egsnrc_mode; /*!< egsnrc spectrum output format mode */
     int particle_type; /*!< What kind of particle are we interested in */
     EGS_I64 cur_history; /*!< keep track of the current history we are on  */
-    EGS_I64 eff_history; /*!< effective histories (for normalization) */
+    EGS_Float eff_history; /*!< effective histories (for normalization), not a whole number with a phase space source */
 
     EGS_Float bin_width;
     EGS_Float total_scored;
