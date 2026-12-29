@@ -56,6 +56,8 @@
 # MicroSelectron v2 -mHDR-V2r
 :start geometry definition:
 
+    # The core and the air around it. The steel around them is that of the
+    # capsule: steel here would stick out of the round end.
     :start geometry:
         name    = Ir_source
         library = egs_cones
@@ -64,30 +66,30 @@
 
         :start layer:
            thickness    = 0.0135
-           top radii    =  0.035 0.045
-           bottom radii =  0.035 0.045
-           media        = AIR_TG43 SS_AISI316L
+           top radii    =  0.035
+           bottom radii =  0.035
+           media        = AIR_TG43
         :stop layer:
 
         :start layer:
            thickness    = 0.34
-		   top radii = 0.03 0.035 0.045
-           bottom radii = 0.03 0.035 0.045
-           media        = Ir AIR_TG43 SS_AISI316L
+		   top radii = 0.03 0.035
+           bottom radii = 0.03 0.035
+           media        = Ir AIR_TG43
         :stop layer:
 
         :start layer:
             thickness    = 0.01
-		    top radii = 0.03 0.035 0.045
-            bottom radii = 0.03 0.031 0.041
-            media        = Ir AIR_TG43 SS_AISI316L
+		    top radii = 0.03 0.035
+            bottom radii = 0.03 0.031
+            media        = Ir AIR_TG43
         :stop layer:
 		
 		:start layer:
             thickness  = 0.0065
-		    top radii  =  0.031 0.041  
-            bottom radii =  0.026 0.039
-            media        = AIR_TG43 SS_AISI316L
+		    top radii  =  0.031
+            bottom radii =  0.026
+            media        = AIR_TG43
         :stop layer:
 
     :stop geometry:
