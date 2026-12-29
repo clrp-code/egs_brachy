@@ -46,6 +46,7 @@
 #include "egs_advanced_application.h"
 #include "egs_transformations.h"
 #include "metadata.h"
+#include "phsp_combine.h"
 #include "pubsub.h"
 #include "iaea_phsp.h"
 
@@ -77,6 +78,7 @@ class PHSPControl : public Subscriber {
     bool is_finished; ///< the phase space file of this run is complete: no more particles are written
     bool combine_done; ///< the files of the jobs of a parallel run were combined
     bool delete_job_files; ///< delete the files of the jobs once they are combined
+    PhspLock *run_lock; ///< held while a run that is not parallel writes its file
 
     IAEA_I64 num_written; ///< Number of particles written to phsp file
     IAEA_I64 num_total;   ///< Number of particles in the completed file
@@ -87,7 +89,7 @@ class PHSPControl : public Subscriber {
     string metadata_before; ///< the metadata of the file before this run, empty if there are none
 
     string combined_fname;   ///< root name of the combined file of a parallel run
-    int n_combined;          ///< number of job files combined
+    int n_combined;          ///< number of jobs whose particles are in the combined file
 
     EGS_I64 cur_history; ///< History the particles being scored belong to
     EGS_I64 last_written_history; ///< History of the last particle written
@@ -112,12 +114,36 @@ class PHSPControl : public Subscriber {
     void checkAppendable();
 
     /*! \brief keep what is known of the \a n_particles particles (-1 if
-     * unknown) that the file with root name \a root has from earlier runs */
-    void readMetadataBefore(const string &root, IAEA_I64 n_particles);
+     * unknown) that the file with root name \a root has from earlier runs.
+     * If the file can have particles of this run already, \a n_with_run is the
+     * number of particles that it has then, else -1. */
+    void readMetadataBefore(const string &root, IAEA_I64 n_particles, IAEA_I64 n_with_run);
 
     /*! \brief how many of the \a n_particles particles of the file of a job
      * are from earlier runs, according to its metadata, or -1 if unknown */
     IAEA_I64 particlesBefore(const string &root, IAEA_I64 n_particles) const;
+
+    /*! \brief read the number of particles and original histories in the header
+     * of the phase space with root name \a root. Returns false if the file is
+     * damaged or not complete. */
+    bool readCounts(const string &root, IAEA_I64 &particles, IAEA_I64 &histories);
+
+    /*! \brief copy the next \a n particles of the source \a from to the source
+     * \a to, or skip them if \a to is negative. Returns false if this fails. */
+    bool copyParticles(IAEA_I32 from, IAEA_I32 to, IAEA_I64 n);
+
+    /*! \brief write a combined file with root name \a root from the \a blocks
+     * of the existing combined file for which \a keep is true, and the
+     * \a files for which \a add is true. Returns false if this fails, and what is
+     * in the file in \a list. */
+    bool writeCombined(const string &root, const vector<PhspBlock> &blocks, const vector<bool> &keep,
+                       const vector<PhspJobFile> &files, const vector<bool> &add, PhspList &list);
+
+    /*! \brief root name of the phase space of a job in the directory \a dir */
+    string jobFile(const string &dir, int job) const;
+
+    /*! \brief are there results (an egsdat file) of the job? */
+    bool hasResults(int job) const;
 
     /*! \brief write the metadata of the file with root name \a root */
     void outputMetadata(const string &root, const EB_MetadataWriter &metadata_writer);
@@ -139,6 +165,10 @@ public:
 
     /*! \brief PHSP Control constructor */
     PHSPControl(EGS_Input *inp, EGS_AffineTransform *trans, EGS_AdvancedApplication *app, Publisher *pub);
+
+    ~PHSPControl() {
+        delete run_lock;
+    }
 
     /*! \brief set the history that particles scored from now on belong to.
      *
@@ -162,17 +192,20 @@ public:
     /*! \brief combine the phase space files of the jobs \a jobs of a
      * parallel run into a single file.
      *
-     * The particles of all the job files are copied to one file named after
-     * the combined run, with the sum of the original histories of the jobs in
-     * its header. The first particle of each job file starts a new history.
-     * The job files are kept unless their deletion was requested. Returns the
-     * number of job files combined. */
+     * The particles of the job files are copied to one file named after the
+     * combined run, with the sum of the original histories of the jobs in its
+     * header. The first particle of each job file starts a new history. The
+     * job files are kept unless their deletion was requested.
+     *
+     * If there is a combined file already, it can be the only one with the
+     * particles of some jobs. A list beside it (see PhspList) tells which jobs
+     * are in it. The particles of a job file are only added if they are not in
+     * it. In write mode, the particles of a job are replaced if the job has a
+     * new file, and those of jobs without results are not kept.
+     *
+     * Returns the number of these jobs whose particles are in the combined
+     * file, or 0 if the files were not combined. */
     int combine(const vector<int> &jobs);
-
-    /*! \brief are the files of the jobs deleted once they are combined? */
-    bool deletesJobFiles() const {
-        return delete_job_files;
-    }
 
     /*! \brief true if the phase space file of this run still has to be
      * completed with finish() */

@@ -23,7 +23,9 @@ appends to them, and the combined file is written again from them. Its metadata
 must have the number of particles from the first run and the metadata of the
 first run, also when the results are combined again. The jobs are run one after
 the other for this, so that the last one always combines them all. If the
-metadata file of a job is missing, neither is known.
+metadata file of a job is missing, the list of the jobs in the combined file still
+has the number of its particles from the first run. Without the list, neither is
+known.
 
 For the parallel run, the results are combined again with calculation =
 combine once all the jobs have ended, since the job that combines the results
@@ -61,10 +63,10 @@ EXPECTED = {
     'metadata_agree': [True]*4,
     'runs_in_metadata': 4,
     'kept_job_files': {
-        'histories': [N_HISTORIES, 2*N_HISTORIES, 2*N_HISTORIES, 2*N_HISTORIES],
-        'metadata_agree': [True]*4,
-        'particles_before': ["none", "those of the first run", "those of the first run", None],
-        'runs_in_metadata': [1, 2, 2, 1],
+        'histories': [N_HISTORIES] + [2*N_HISTORIES]*4,
+        'metadata_agree': [True]*5,
+        'particles_before': ["none"] + ["those of the first run"]*3 + [None],
+        'runs_in_metadata': [1, 2, 2, 2, 1],
     },
 }
 
@@ -134,21 +136,24 @@ def write_input(inp, calculation=None, delete=False):
 
 def parallel_runs_with_kept_job_files(inp):
     """Run the input twice as parallel jobs that append to their files, combine
-    the results again, and once more without the metadata file of a job"""
+    the results again, without the metadata file of a job, and without the list
+    of the jobs"""
 
     cleanup()
     combined = APPEND_INP + ".phsp" + HEADER_EXT
     actual = {'histories': [], 'metadata_agree': [], 'particles_before': [], 'runs_in_metadata': []}
     first = None
 
-    for step in ("run", "run", "combine", "combine without the metadata of a job"):
+    for step in ("run", "run", "combine", "without the metadata of a job", "without the list"):
         if step == "run":
             write_input(inp)
             for job in range(1, N_JOBS + 1):
                 run("-P %d -j %d -u" % (N_JOBS, job)).communicate(timeout=TIMEOUT_S)
         else:
-            if step != "combine":
+            if step == "without the metadata of a job":
                 os.remove(APPEND_INP + "_w1.phsp.json")
+            elif step == "without the list":
+                os.remove(APPEND_INP + ".phsp.jobs")
             write_input(inp, calculation="combine")
             run().communicate(timeout=TIMEOUT_S)
 
