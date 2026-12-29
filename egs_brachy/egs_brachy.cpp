@@ -1581,6 +1581,9 @@ int EB_Application::initVarianceReduction() {
             single_generator = true;
             egsInformation("    Overriding requested 'single generator = no' parameter. Setting to 'yes'\n");
         }
+        if (recycle_opts->rotate) {
+            checkSourceSymmetry();
+        }
         egsInformation("\n");
 
         delete ri;
@@ -1689,6 +1692,50 @@ int EB_Application::initVarianceReduction() {
     timing_blocks.stopTimer();
     return 0;
 
+}
+
+void EB_Application::checkSourceSymmetry() {
+
+    // the particles are generated in the first source
+    if (run_mode == RM_SUPERPOSITION) {
+        superpos_geom->setActiveByIndex(0);
+    }
+
+    // a source that differs from its rotation only in a very small part is
+    // taken to be symmetric
+    const int npaths = 10000;
+    const EGS_Float max_changed = 0.01;
+
+    SourceSymmetry symmetry(geometry, &ginfo, source_transforms[0]);
+    const EGS_Float changed = symmetry.changedPaths(npaths);
+
+    if (changed < 0) {
+        egsWarning("\nParticle recycling: no source geometry was found at the first source location, so it is\n"
+                   "not known if the source is symmetric about its axis.\n");
+        return;
+    }
+
+    const bool symmetric = changed <= max_changed;
+    egsInformation("    Source symmetric about its axis      = %s\n", symmetric ? "yes" : "no");
+    if (symmetric) {
+        return;
+    }
+
+    egsWarning("\nParticle recycling: the recycled particles are rotated by a random angle about the z axis\n"
+               "of the source, and the source geometries are not symmetric about this axis (%.0f%% of the\n"
+               "straight paths through them change with the rotation). The dose is then an average over all\n"
+               "angles of the source, not the dose of the source as it is placed.\n", 100*changed);
+
+    if (recycle_opts->allow_asymmetric) {
+        return;
+    }
+
+    egsFatal("\nSimulation stopped. For the dose of the source as it is placed, use these inputs in the\n"
+             "particle recycling block:\n"
+             "    times to reuse recycled particles = 1\n"
+             "    rotate recycled particles = no\n"
+             "For the average over all angles, use:\n"
+             "    allow asymmetric source = yes\n");
 }
 
 int EB_Application::initRussianRoulette(EGS_Input *scoring_options) {
@@ -4013,6 +4060,7 @@ extern "C" {
         auto recyclePtr = vrPtr->addBlockInput("particle recycling");
         recyclePtr->addSingleInput("times to reuse recycled particles", false, "The number of times a particle escaping the source is reused at each source location. Defaults to 1.");
         recyclePtr->addSingleInput("rotate recycled particles", false, "Whether each reused particle is rotated by a random angle about the z-axis. Enforced when particles are reused more than once. Defaults to no.", eb_yes_no);
+        recyclePtr->addSingleInput("allow asymmetric source", false, "Whether recycled particles can be rotated if the source geometries are not symmetric about the z-axis. The dose is then an average over all angles of the source. Defaults to no: the simulation stops.", eb_yes_no);
 
         // The editor looks up a nested block without a library by its title
         // alone and finds the egs++ block of that title first, so the inputs

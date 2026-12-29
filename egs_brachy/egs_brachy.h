@@ -514,6 +514,11 @@ public:
     /*! \brief initialze all variance reduction parameters */
     int initVarianceReduction();
 
+    /*! \brief Check that the source is symmetric about its axis, for recycled
+     * particles that are rotated about it. Stops the simulation if it is not,
+     * unless the user allows it. */
+    void checkSourceSymmetry();
+
     /*! \brief Initialize Russian roulette variance reduction if requested */
     int initRussianRoulette(EGS_Input *);
 

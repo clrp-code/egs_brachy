@@ -70,8 +70,63 @@ public:
 
     int nrecycle;
     bool rotate;
+    bool allow_asymmetric; ///< rotate even if the source is not the same after a rotation about its axis
 
     void printInfo();
+
+};
+
+
+/*! \brief Compares a source with itself after rotations about its axis.
+ *
+ * Recycled particles are rotated about the z axis of the source, but the source
+ * is not. The dose is only that of the source as it is placed if the source is
+ * the same after any such rotation.
+ *
+ * This is tested with random straight paths through the source, each compared
+ * with the same path after a rotation by a random angle: the lengths in each
+ * medium, multiplied by the relative density, have to be the same. A path ends
+ * where it leaves the source geometries for the first time, since that is where
+ * particles are recycled.
+ *
+ * Only the geometry is tested, not where the particles of the source start or
+ * their directions.
+ */
+class SourceSymmetry {
+
+    typedef map<int, EGS_Float> Lengths; ///< the length in each medium
+
+    EGS_BaseGeometry *geometry;          ///< the simulation geometry
+    GeomInfo *ginfo;
+    const EGS_AffineTransform *location; ///< from the coordinates of the source to those of the simulation geometry
+    EGS_RandomGenerator *rng;            ///< not that of the simulation, which has to give the same random numbers with and without the test
+
+    EGS_Vector randomDirection();
+
+    /*! \brief Add the lengths from the point \a x, in the source region \a ireg, to
+     * the point where the path leaves the source. \a total is the distance.
+     * Returns false if the path does not leave the source. */
+    bool follow(EGS_Vector x, const EGS_Vector &u, int ireg, Lengths &lengths, EGS_Float &total);
+
+    /*! \brief Get the lengths of the path through the point \a x in the
+     * direction \a u, both in the coordinates of the source, and the distances
+     * to its two ends. Returns false if \a x is not in the source. */
+    bool path(EGS_Vector x, EGS_Vector u, Lengths &lengths, EGS_Float &ahead, EGS_Float &behind);
+
+    /*! \brief Find a point in the source: its origin or, if there is no source
+     * region there, a point in the closest one. Returns false if there is none. */
+    bool findStart(EGS_Vector &start);
+
+    static bool sameLengths(Lengths &a, Lengths &b);
+
+public:
+
+    SourceSymmetry(EGS_BaseGeometry *geom, GeomInfo *info, const EGS_AffineTransform *source_location);
+    ~SourceSymmetry();
+
+    /*! \brief Get the fraction of \a npaths random paths that is not the same
+     * after the rotation, or -1 if no source is found. */
+    EGS_Float changedPaths(int npaths);
 
 };
 
