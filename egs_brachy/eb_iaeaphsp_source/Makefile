@@ -17,7 +17,7 @@ link2_libs = iaea_phsp egspp
 
 lib_objects = $(ABS_DSO)eb_iaeaphsp_source.$(obje)
 
-common_h2 = $(addprefix $(HEN_HOUSE)egs++$(DSEP), $(common_h)) $(HEN_HOUSE)pieces$(DSEP)egs_config1.h
+common_h2 = $(addprefix $(HEN_HOUSE)egs++$(DSEP), $(common_h)) $(HEN_HOUSE)lib$(DSEP)$(my_machine)$(DSEP)egs_config1.h
 
 INC2 = -I$(HEN_HOUSE)lib$(DSEP)$(my_machine) -I$(HEN_HOUSE)egs++ \
        -I$(HEN_HOUSE)$(DSEP)egs++$(DSEP)sources$(DSEP)iaea_phsp \
@@ -25,7 +25,8 @@ INC2 = -I$(HEN_HOUSE)lib$(DSEP)$(my_machine) -I$(HEN_HOUSE)egs++ \
        -I..
 
 my_deps = $(common_source_deps)
-extra_dep = $(addprefix $(HEN_HOUSE)egs++$(DSEP), $(my_deps)) eb_iaeaphsp_source.cpp eb_iaeaphsp_source.h
+extra_dep = $(addprefix $(HEN_HOUSE)egs++$(DSEP), $(my_deps)) eb_iaeaphsp_source.cpp eb_iaeaphsp_source.h \
+            $(HEN_HOUSE)iaea_phsp$(DSEP)iaea_phsp.h $(HEN_HOUSE)iaea_phsp$(DSEP)iaea_config.h
 
 $(ABS_DSO)$(libpre)$(library)$(libext): $(lib_objects)
 	$(CXX) $(INC2) $(DEFS) $(opt) $(shared) $(lib_link1) $(lib_objects) $(extra) $(lib_link2)
