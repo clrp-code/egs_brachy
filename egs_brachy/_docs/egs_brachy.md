@@ -963,35 +963,48 @@ whose header holds the sum of the original histories of the jobs.  Use this
 combined file as the source of later simulations.  The files are in the
 `phsp output directory` or, by default, with the other output files of the run.
 
-- By default the job files are kept, and the combined file is written again
-  from the job files each time the results are combined, whatever the
-  `access mode`.  The `access mode` applies to the files of the jobs: with
-  `append`, a later run with the same output name adds its particles to the
-  job files, and the combined file holds the particles of all the runs.  The
-  phase space then takes twice the disk space.
-- With `delete job files after combining = yes`, the job files are deleted once
-  the combined file holds their particles.  With `access mode = append`, an
-  existing combined file is then kept and the particles and histories of the
-  job files are added to it; with `write`, the combined file is replaced.  The
-  job files are only deleted if the files of all the jobs whose results are
-  combined were copied.  In append mode, if the file of one of these jobs is
-  missing or incomplete, nothing is combined or deleted (the combined file
-  must never hold particles of job files that are still there, which would be
-  added a second time): combine the results again with `calculation = combine`
-  once all the jobs have ended.
+- By default the job files are kept, so the phase space takes twice the disk
+  space.  With `delete job files after combining = yes`, they are deleted once
+  the combined file holds their particles.
+- With `access mode = append`, the particles of later runs with the same output
+  name are added to those of the earlier runs.  If the job files are kept, the
+  jobs also add them to their own files.
+- With `access mode = write`, the combined file holds the particles of the jobs
+  whose results are combined, and no others.  The new particles of a job replace
+  its earlier ones.
 - The job that combines the results at the end of a parallel run does not wait
   for the other jobs to finish writing their output.  If a job is left out
   (the list of combined files is printed in the log), combine the results
-  again with `calculation = combine`.
+  again with `calculation = combine`.  This adds the particles of that job to
+  the combined file, also if the files of the other jobs were deleted.
+- With the uniform run control (`-u`, or `rco type = uniform`), the last job
+  waits for the others.  If some of them end after it has combined the results, it
+  combines the phase space files once more, when all the jobs have ended or at
+  its last check.
+- `<output name>.phsp.jobs`, beside the combined file, is the list of the jobs
+  whose particles are in it.  Keep the two together: once the job files are
+  deleted, nothing else tells which jobs are in the combined file.  A combined
+  file from an earlier version of egs_brachy has no list.
+- The particles of a job file are only added if they are not in the combined
+  file.  It is therefore safe to combine the results more than once.  Note that a
+  job that is run again with the same random number seeds writes the same
+  particles, which are not added.
+- Only one run at a time writes to the combined file: the others wait for it.
+  This includes a run that is not parallel and has the same output name.  While a
+  run writes to the file, there is a file `<output name>.phsp_combining.lock`.  Some
+  file systems of clusters do not support this.  The log then has a warning, and
+  the job files are not deleted.
+- A combined file that can be the only one with the particles of some jobs is
+  not replaced.  This is the case if it is damaged, or if it has no list and
+  there is no file of some of the jobs.  The log then says what to do, and all
+  the files are left as they are.
 - A relative `phsp output directory` is relative to the directory the jobs are
   started from: start all the jobs, and any later `calculation = combine`,
   from the same directory, or give an absolute path.
 - Only the files of the jobs whose results are combined are used.  If the
-  phase space file of one of these jobs is missing, or its size does not match
-  its header, a warning is printed and its particles and histories are left
-  out of the combined file, which remains correctly normalized.  If a job file
-  cannot be read at all, the files are not combined and an existing combined
-  file is left as it is.
+  phase space file of one of these jobs is missing, or is not complete, a warning
+  is printed and its particles and histories are left out of the combined file,
+  which remains correctly normalized.  An incomplete file is not deleted.
 - Do not concatenate job files by hand: the number of original histories in
   the header would be wrong, and with it the normalization of doses calculated
   from the file.

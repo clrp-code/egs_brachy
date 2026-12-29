@@ -138,6 +138,7 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     int active_source;
 
     PHSPControl *phsp;
+    bool combine_phsp; ///< combine the phase space files of the jobs with their results
     EGS_Float phsp_hist_start; ///< histories done before the first shower of this run (phsp scoring)
     bool phsp_hist_start_set;
 
@@ -361,6 +362,7 @@ public:
         mean_source_weight(1),
         active_source(0),
         phsp(0),
+        combine_phsp(true),
         phsp_hist_start(0),
         phsp_hist_start_set(false),
         score_edep(0),
@@ -641,12 +643,14 @@ public:
         return final_job;
     }
 
-    /*! \brief Can the results be combined a second time, with more jobs?
-     *
-     * Not if the phase space files of the jobs are deleted once combined: the
-     * new combined file would not have their particles. */
-    bool canCombineAgain() const {
-        return !phsp || !phsp->deletesJobFiles();
+    bool scoresPhaseSpace() const {
+        return phsp != 0;
+    }
+
+    /*! \brief Combine the phase space files of the jobs too when their results
+     * are combined? They are by default. */
+    void setCombinePhaseSpaces(bool combine) {
+        combine_phsp = combine;
     }
 
 protected:

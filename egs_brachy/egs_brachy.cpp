@@ -3563,9 +3563,11 @@ int EB_Application::combineResults() {
     // Combine the phase space files of the jobs whose results were added.
     // This is only done for the final results: by the last job of a parallel
     // run, or when combining the results of a finished run (no job index).
-    // A watcher job does it again if it combines the results more than once.
+    // A watcher job does it again when all the jobs have finished.
     if (phsp && (final_job || i_parallel == 0)) {
-        if (ok) {
+        if (ok && !combine_phsp) {
+            egsInformation("The phase space files are combined when all the jobs have finished, or at the last check\n\n");
+        } else if (ok) {
             phsp->combine(jobs_added);
         } else {
             egsWarning("The phase space files of the jobs were not combined because of the errors above\n");
@@ -3717,11 +3719,6 @@ int EB_Application::addState(istream &data) {
 }
 /* end of stop/restart functionality  ****************************************/
 
-bool fileExists(const string &name) {
-    struct stat buffer;
-    return (stat(name.c_str(), &buffer) == 0);
-}
-
 int EB_Application::howManyJobsDone() {
 
     char buf[512];
@@ -3869,14 +3866,14 @@ int EB_UniformRunControl::finishSimulation() {
     // Combining results replaces those in memory, so during the first wait the
     // finished jobs are only counted. During the second one the results are
     // combined and written at the first check, and again each time that more
-    // jobs have finished.
+    // jobs have finished. The whole phase space file is copied each time that
+    // files are added to it, which can take minutes: this is only done when all
+    // the jobs have finished, or at the last check.
     bool combined = app->isFinalJob();
-    if (combined && !app->canCombineAgain()) {
-        return 1;
-    }
     int njobs_expected = combined ? npar : npar - 1;
     int njobs_done = 0;
     bool failed = false;
+    bool phsp_left = false;
 
     /* Check and wait for all jobs to finish */
     for (int interval = 0; interval < check_intervals; interval++) {
@@ -3885,10 +3882,13 @@ int EB_UniformRunControl::finishSimulation() {
             continue;
         }
         int njobs = app->howManyJobsDone();
-        if (failed || njobs > njobs_done) {
+        bool last_check = njobs >= njobs_expected || interval == check_intervals - 1;
+        if (failed || njobs > njobs_done || (last_check && phsp_left)) {
             if (combined) {
                 egsInformation("=> Combining %d jobs ...\n",njobs);
+                app->setCombinePhaseSpaces(last_check);
                 failed = app->combinePartialResults() != 0;
+                phsp_left = app->scoresPhaseSpace() && !last_check;
             } else {
                 egsInformation("=> %d of the %d other jobs finished\n",njobs,njobs_expected);
             }
