@@ -70,18 +70,10 @@ static bool fileHasData(const string &path) {
     return stat(path.c_str(), &info) == 0 && info.st_size > 0;
 }
 
-/* An index of the source arrays of the IAEA routines that they never give to
- * a source: they hand out indices 0 to MAX_NUM_SOURCES - 2. */
-static const IAEA_I32 IAEA_SPARE_SLOT = MAX_NUM_SOURCES - 1;
-
 /*! \brief open the IAEA phase space with root name \a root, returning the
  * result of iaea_new_source (negative on failure).
  *
- * \a source_id must hold a valid index of the source arrays of the IAEA
- * routines that no open source uses. iaea_new_source only sets the id when it
- * gives the source a new slot: when it reuses the slot of a source that was
- * destroyed, it stores the source at the index it was passed. Passing an
- * index that is not valid (e.g. -1) would make it write out of bounds. */
+ * \a source_id is set to the id of the source, or to -1 on failure. */
 static IAEA_I32 openIAEA(IAEA_I32 *source_id, const string &root, IAEA_I32 access) {
     vector<char> name(root.begin(), root.end());
     name.push_back('\0');
@@ -257,10 +249,6 @@ void PHSPControl::initSource() {
         }
     }
 
-    // iaea_new_source does not set the id when it reuses the slot of a
-    // source that was destroyed, but stores the source at the index it is
-    // passed: pass it an index that no source uses
-    id = IAEA_SPARE_SLOT;
     IAEA_I32 iaea_idx;
     iaea_new_source(&id, hname, &open_mode, &iaea_idx, fname.size());
 
@@ -302,7 +290,7 @@ void PHSPControl::checkAppendable() {
     // weight below 1 (see EB_IAEASource::checkHistoryFlags). Appending
     // flagged particles to it would give a file that a source can neither
     // group in histories nor recognize as an old file.
-    IAEA_I32 check_id = IAEA_SPARE_SLOT, result;
+    IAEA_I32 check_id = -1, result;
     if (openIAEA(&check_id, fname, READ) < 0) {
         egsFatal("PHSPControl:: failed to read the existing phase space %s.* to append to it\n", fname.c_str());
     }
@@ -493,16 +481,11 @@ int PHSPControl::combine(const vector<int> &jobs) {
         names.insert(names.begin(), final_name + ".phsp (existing)");
     }
 
-    // Indices to pass to the IAEA routines for the two sources used here
-    // (see openIAEA): the spare index for the combined file, and for the job
-    // files the index of the phase space scored by this job, now closed, or
-    // failing that the last index the routines hand out.
-    IAEA_I32 out_id = IAEA_SPARE_SLOT;
-    IAEA_I32 in_id = (id >= 0 && id != IAEA_SPARE_SLOT && !is_open) ? id : MAX_NUM_SOURCES - 2;
+    // the ids of the combined file and of the job file being read
+    IAEA_I32 out_id = -1, in_id = -1;
     IAEA_I32 result;
 
     if (openIAEA(&out_id, tmp_fname, WRITE) < 0) {
-        // (a source that failed to open must not be destroyed)
         egsWarning("PHSPControl::combine: failed to create %s.*: files not combined\n", tmp_fname.c_str());
         return 0;
     }
