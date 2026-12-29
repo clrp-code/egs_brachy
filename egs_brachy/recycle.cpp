@@ -80,14 +80,18 @@ const EGS_Float FAR_AWAY = 1e30;
 const int MAX_STEPS = 100000;
 
 // Two paths are the same if their lengths in each medium are the same within
-// this distance, in cm. The largest difference found for the symmetric sources
-// of the library is below 1e-7 cm, from rounding.
-const EGS_Float LENGTH_TOLERANCE = 1e-4;
+// this distance, in cm. For the symmetric sources of the library, the lengths
+// differ by less than 1e-7 cm, from rounding. The tolerance is larger because the
+// positions in the source transformations can be rounded, to 4 decimals for
+// example, and those of the source geometry not. A gold foil of 5 um on one side
+// of a seed still changes more than 1% of the paths.
+const EGS_Float LENGTH_TOLERANCE = 3e-3;
 
 }
 
 SourceSymmetry::SourceSymmetry(EGS_BaseGeometry *geom, GeomInfo *info, const EGS_AffineTransform *source_location) :
-    geometry(geom), ginfo(info), location(source_location), rng(EGS_RandomGenerator::defaultRNG()) {}
+    geometry(geom), ginfo(info), location(source_location), rng(EGS_RandomGenerator::defaultRNG()),
+    distance_to_source(0) {}
 
 SourceSymmetry::~SourceSymmetry() {
     delete rng;
@@ -172,6 +176,7 @@ bool SourceSymmetry::findStart(EGS_Vector &start) {
         }
     }
 
+    distance_to_source = closest;
     return closest < FAR_AWAY;
 }
 

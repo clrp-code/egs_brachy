@@ -100,6 +100,7 @@ class SourceSymmetry {
     GeomInfo *ginfo;
     const EGS_AffineTransform *location; ///< from the coordinates of the source to those of the simulation geometry
     EGS_RandomGenerator *rng;            ///< not that of the simulation, which has to give the same random numbers with and without the test
+    EGS_Float distance_to_source;        ///< from the origin of the source to the closest source region, 0 if the origin is in one
 
     EGS_Vector randomDirection();
 
@@ -127,6 +128,13 @@ public:
     /*! \brief Get the fraction of \a npaths random paths that is not the same
      * after the rotation, or -1 if no source is found. */
     EGS_Float changedPaths(int npaths);
+
+    /*! \brief Get the distance in cm from the origin of the source to the
+     * closest source region that was found by changedPaths(), or 0 if the
+     * origin is in a source region. */
+    EGS_Float distanceToSource() const {
+        return distance_to_source;
+    }
 
 };
 

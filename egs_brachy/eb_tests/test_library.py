@@ -204,10 +204,22 @@ SOURCE_INPUT = """
     muen for media = WATER_0.998
 :stop scoring options:
 
+# the source is compared with itself after rotations about its axis
+:start variance reduction:
+    :start particle recycling:
+        times to reuse recycled particles = 2
+        allow asymmetric source = yes
+    :stop particle recycling:
+:stop variance reduction:
+
 include file = $EGS_HOME/egs_brachy/lib/transport/{transport}
 """
 
 SOURCE_GEOMS = sorted(glob.glob(os.path.join(SOURCES_DIR, "*", "*", "*.geom")))
+
+# the start of the names of the source models that are not symmetric about
+# their axis: a simulation with particle recycling stops, unless it is allowed
+ASYMMETRIC_SOURCES = ("CivaString_", "CivaThin_")
 
 
 def shape_of(geom):
@@ -241,9 +253,13 @@ def test_source_model_runs(geom, sandbox, tmp_path):
         spectrum=spectrum_of(geom),
         transport="high_energy_default" if nuclide_dir == "Co60_HDR" else "low_energy_default",
     )
-    run_text(sandbox, text, tmp_path)
+    out = run_text(sandbox, text, tmp_path)
     dose = read3ddose("eb_test_run.smoke_phantom.3ddose")
     assert max(dose["doses"]) > 0, "no dose was scored outside of the source"
+
+    symmetric = re.search(r"Source symmetric about its axis += (\w+)", out)
+    model = os.path.basename(os.path.dirname(geom))
+    assert symmetric and symmetric.group(1) == ("no" if model.startswith(ASYMMETRIC_SOURCES) else "yes")
 
 
 # --- phantoms and eye plaques ----------------------------------------------

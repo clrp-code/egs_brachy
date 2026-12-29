@@ -123,10 +123,12 @@
         :stop inscribed geometry:
     :stop geometry:
 
-    # Only the source inside of the shield is a source geometry, not the shield.
-    # Particles are recycled where they leave the source geometries, and rotated
-    # by a random angle: with the shield in this list, its direction would be lost.
-    source geometries = seed
+    # The shield is in this list because the source volume correction only takes the
+    # volume of the source geometries off that of the voxels. Particle recycling
+    # cannot be used with it: the recycled particles are rotated by a random angle
+    # where they leave the source geometries, so the direction of the shield would
+    # be lost.
+    source geometries = shielded_source, seed
 
     phantom geometries = phantom
 
@@ -139,7 +141,8 @@
 #-------------------------------------------------------------------------------
 :start volume correction:
 
-    # the volume of the shield is removed from that of the voxels
+    # The volume of the source and its shield is taken off that of the voxels. The
+    # shape has to enclose the shield.
     :start source volume correction:
         correction type = correct
         density of random points (cm^-3) = 1E6

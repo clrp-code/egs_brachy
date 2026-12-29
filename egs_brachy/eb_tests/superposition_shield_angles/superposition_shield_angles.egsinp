@@ -20,7 +20,7 @@
 :start geometry definition:
 
     # The voxels of 1 cm^3 at both sides of the source, in x and in y, do not
-    # touch the shield.
+    # touch the shield. A part of the shield is in the voxel at the centre.
     :start geometry:
         name = phantom
         library = egs_ndgeometry
@@ -112,12 +112,24 @@
         :stop inscribed geometry:
     :stop geometry:
 
-    source geometries = seed
+    source geometries = shielded_source, seed
     phantom geometries = phantom
     simulation geometry = phantom_w_source
     source envelope geometry = phantom_w_source
 
 :stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E7
+        :start shape:
+            library = egs_cylinder_shape
+            radius = 0.251
+            height = 1.202
+        :stop shape:
+    :stop source volume correction:
+:stop volume correction:
 
 :start source definition:
     :start source:
