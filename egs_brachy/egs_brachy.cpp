@@ -3416,6 +3416,8 @@ int EB_Application::readData() {
             return 1;
         }
         err = readDataHelper(gz_data_in);
+        delete gz_data_in; // closes the file: it can be moved after this
+        gz_data_in = 0;
     } else {
 
         if (data_in) {
@@ -3428,6 +3430,8 @@ int EB_Application::readData() {
             return 1;
         }
         err = readDataHelper(data_in);
+        delete data_in; // closes the file: it can be moved after this
+        data_in = 0;
     }
 
     timing_blocks.stopTimer();
@@ -3803,25 +3807,36 @@ EB_UniformRunControl::EB_UniformRunControl(EB_Application *a, string egsdat_form
 
 int EB_UniformRunControl::startSimulation() {
 
+    // The watcher jobs count the egsdat files in the output directory to know
+    // how many jobs have finished: the file of an earlier run of this job must
+    // not be there during the simulation.
+    const bool counted = check_egsdat && npar > 0;
+    string extension(".egsdat");
+    extension += (output_egsdat_format == "gzip" ? ".gz" : "");
+    const string dat_file = app->constructIOFileName(extension.c_str(), false);
 
-    /* Check run completion based on *egsdat files requires erasing
-       existing files from previous runs.
-     */
-    bool use_gz = output_egsdat_format == "gzip";
-    string name("%s_w%d.egsdat");
-    name += (use_gz ? ".gz" : "");
+    // a new simulation does not need the earlier results
+    if (counted && resume == 0 && remove(dat_file.c_str()) == 0) {
+        egsWarning("EB_UniformRunControl: %s deleted\n", dat_file.c_str());
+    }
 
-    if (check_egsdat) {
-        char buf[512];
-        sprintf(buf,name.c_str(),app->getFinalOutputFile().c_str(), ipar);
-        string datFile = egsJoinPath(app->getOutputDir(),buf);
-        if (remove(datFile.c_str()) == 0) {
-            egsWarning("EB_UniformRunControl: %s deleted\n",
-                       datFile.c_str());
+    int err = EGS_RunControl::startSimulation();
+
+    // The simulation continues from the results in the file, which have been
+    // read. Move the file to the working directory, where this run writes its
+    // own: it is replaced at the end of the first batch, and is still there if
+    // the run is stopped before. It is left in place if the results are only
+    // analyzed or combined (err > 0), or could not be read (err < 0).
+    if (counted && resume != 0 && err == 0) {
+        const string run_file = app->constructIOFileName(extension.c_str(), true);
+        if (run_file != dat_file && rename(dat_file.c_str(), run_file.c_str()) != 0) {
+            egsWarning("\nEB_UniformRunControl: failed to move %s to\n%s\n"
+                       "A watcher job can count this job as finished before it ends.\n\n",
+                       dat_file.c_str(), run_file.c_str());
         }
     }
 
-    return EGS_RunControl::startSimulation();
+    return err;
 }
 
 void EB_UniformRunControl::describeRCO() {
