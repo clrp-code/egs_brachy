@@ -96,6 +96,11 @@ class PhspRecords {
 
 public:
 
+    /*! \brief bytes of a particle in the files that egs_brachy writes: the
+     * type, with the sign of w, then the energy, with the flag of a new history
+     * as its sign, x, y, z, u, v and the weight */
+    static const size_t RECORD_LENGTH = 1 + 7*sizeof(float);
+
     /*! \brief open the phase space with root name \a root, which has \a n particles */
     PhspRecords(const string &root, IAEA_I64 n);
 

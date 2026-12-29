@@ -105,10 +105,7 @@ PhspRecords::PhspRecords(const string &root, IAEA_I64 n):
     }
 }
 
-/* bytes of a particle in the files that egs_brachy writes: the type, with the
- * sign of w, then the energy, with the flag of a new history as its sign, x, y,
- * z, u, v and the weight */
-static const size_t RECORD_LENGTH = 1 + 7*sizeof(float);
+const size_t PhspRecords::RECORD_LENGTH;
 
 /* The w of a direction is 0 once it is read if u^2+v^2 is rounded to 1, so if it
  * is above 1 - 6e-8 */
@@ -321,8 +318,10 @@ vector<PhspBlock> findJobs(const string &root, IAEA_I64 particles, IAEA_I64 hist
             }
             PhspRecords job_file(files[f].root, files[f].particles);
             const IAEA_I64 n = compared.matching(i, files[f].particles, job_file);
-            // if all particles are identical, each file is taken once
-            if (n > n_found || (n == n_found && n > 0 && matched[found] && !matched[f])) {
+            // if all particles are identical, take each file once
+            const bool first_time = n_found > 0 && matched[found] && !matched[f];
+            const bool again = n_found > 0 && !matched[found] && matched[f];
+            if (n > 0 && (first_time || (n > n_found && !again))) {
                 n_found = n;
                 found = f;
             }
@@ -456,9 +455,9 @@ PhspLock::PhspLock(const string &file): file_name(file), descriptor(-1) {
             } while (result != 0 && errno == EINTR);
         }
         if (result != 0) {
+            // do not delete the file: another process can have locked it
             close(descriptor);
             descriptor = -1;
-            remove(file.c_str());
             return;
         }
 

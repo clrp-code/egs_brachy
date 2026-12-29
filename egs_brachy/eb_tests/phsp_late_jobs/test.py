@@ -32,7 +32,8 @@ combined with those of job 2:
 
 - the list of the jobs in the combined file is lost: in write mode it is then not
   known if the particles of the other jobs are in the combined file
-- the combined file is damaged, or its header is empty
+- the combined file is damaged, or its header is empty. A run that is not
+  parallel must not write to this file either
 - the file of job 2 is not complete
 - the process that combined the results was stopped before it was done
 - the disk is full
@@ -110,6 +111,8 @@ for expected in (EXPECTED['append'], EXPECTED['write']):
     expected.update({
         'damaged': 'not changed',
         'header damaged': 'not changed',
+        'damaged, then another run': 'not changed',
+        'header damaged, then another run': 'not changed',
         'late job not complete': 'not changed',
         'stopped before the job files were deleted': 'late job added',
         'stopped after the header of the job file was deleted': 'late job added',
@@ -124,7 +127,10 @@ for expected in (EXPECTED['append'], EXPECTED['write']):
 
 def remove(pattern):
     for f in glob.glob(pattern):
-        os.remove(f)
+        if os.path.isdir(f):
+            shutil.rmtree(f) # left by a run that stopped
+        else:
+            os.remove(f)
 
 
 def start(name, job=None, n_jobs=3, **options):
@@ -335,6 +341,16 @@ def problems(n_bytes):
                 return "did not wait"
         process.wait(timeout=TIMEOUT_S)
 
+    def another_run():
+        # appends to the file; the input to combine the results is written again
+        with open(LATE_INP + ".egsinp") as f:
+            text = f.read()
+        write_input(text.replace("    calculation = combine\n", "").replace("mode = write", "mode = append"))
+        run(LATE_INP)
+        write_input(text)
+        # a run that stops leaves this file, which is empty and has no effect
+        remove(LATE_INP + ".phsp_combining.lock")
+
     def not_locked():
         # a directory cannot be opened to lock it
         os.mkdir(LATE_INP + ".phsp_combining.lock")
@@ -346,6 +362,8 @@ def problems(n_bytes):
         ('list lost', list_lost, combined),
         ('damaged', damaged, combined),
         ('header damaged', header_damaged, combined),
+        ('damaged, then another run', damaged, another_run),
+        ('header damaged, then another run', header_damaged, another_run),
         ('late job not complete', not_complete, combined),
         ('stopped before the job files were deleted', before_deletion, combined),
         ('stopped after the header of the job file was deleted', during_deletion, combined),

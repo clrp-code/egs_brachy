@@ -254,6 +254,13 @@ void PHSPControl::initSource() {
         if (fileHasData(fname + ".IAEAheader") && fileExists(fname + ".IAEAphsp")) {
             checkAppendable();
         } else {
+            // A run that was stopped leaves an empty header. The particles of a
+            // combined file, which has a list, are not from such a run.
+            if (fileHasData(fname + ".IAEAphsp") && fileExists(PhspList::fileName(fname))) {
+                egsFatal("PHSPControl:: cannot append to the phase space %s.*:\n"
+                         "its header is missing or empty. The file has the combined particles of a parallel\n"
+                         "run. To score a new phase space, move it to another place.\n", fname.c_str());
+            }
             open_mode = WRITE;
         }
     }
@@ -311,6 +318,17 @@ void PHSPControl::checkAppendable() {
     IAEA_I32 particle_type = ALL_TYPES;
     iaea_get_max_particles(&check_id, &particle_type, &n_particles);
     const IAEA_I64 n_check = n_particles < 100000 ? n_particles : 100000;
+
+    // the new particles would be after those that are not in the header
+    IAEA_I32 size_result;
+    iaea_check_file_size_byte_order(&check_id, &size_result);
+    if (size_result != 0) {
+        egsFatal("PHSPControl:: cannot append to the phase space %s.*:\n"
+                 "the size of the .IAEAphsp file does not match its header, for example because a run\n"
+                 "that wrote to it was stopped. The header has %lld particles, which are the first %lld\n"
+                 "bytes of the file. To append to these, cut the file to this size.\n", fname.c_str(),
+                 (long long)n_particles, (long long)n_particles*(long long)PhspRecords::RECORD_LENGTH);
+    }
 
     IAEA_I64 n_split = 0, n_split_flagged = 0;
     for (IAEA_I64 i = 0; i < n_check; i++) {
@@ -873,8 +891,9 @@ int PHSPControl::combine(const vector<int> &jobs) {
         }
         // a run that does not use the lock can have written to it
         IAEA_I64 n_now = 0, n_now_orig = 0;
-        const bool readable_now = readCounts(combined_fname, n_now, n_now_orig);
-        if (readable_now != readable || n_now != n_existing || n_now_orig != n_existing_orig) {
+        const bool exists_now = fileHasData(combined_fname + ".IAEAheader") || fileHasData(combined_fname + ".IAEAphsp");
+        const bool readable_now = exists_now && readCounts(combined_fname, n_now, n_now_orig);
+        if (exists_now != exists || readable_now != readable || n_now != n_existing || n_now_orig != n_existing_orig) {
             remove(PhspList::fileName(newPhspName(combined_fname)).c_str());
             removePhsp(newPhspName(combined_fname));
             egsWarning("PHSPControl::combine: the phase space files were not combined. Another run wrote to\n"
@@ -979,8 +998,6 @@ void PHSPControl::outputResults(const EB_MetadataWriter &metadata_writer) {
         }
         iaea_destroy_source(&id, &result);
         is_open = false;
-        delete run_lock;
-        run_lock = 0;
 
         // A parallel job that started once the other jobs had run all the
         // histories has nothing to combine: do not leave its empty file
@@ -992,5 +1009,8 @@ void PHSPControl::outputResults(const EB_MetadataWriter &metadata_writer) {
         }
     }
     outputMetadata(fname, metadata_writer);
+
+    delete run_lock;
+    run_lock = 0;
 
 }

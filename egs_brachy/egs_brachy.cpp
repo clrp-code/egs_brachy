@@ -2876,7 +2876,8 @@ void EB_Application::outputResults() {
 
     metadata_writer.setSimulation(simulationMetadata());
 
-    if (phsp) {
+    // not if the phase spaces are combined later than the doses
+    if (phsp && combine_phsp) {
         phsp->outputResults(metadata_writer);
     }
 
