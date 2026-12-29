@@ -1,0 +1,160 @@
+# A source with a shield on one side, at two positions with two angles each, in
+# one superposition run: see test.py
+
+:start run control:
+    ncase = 8E5
+:stop run control:
+
+:start run mode:
+    run mode = superposition
+:stop run mode:
+
+:start media definition:
+    AE = 0.512
+    UE = 2.012
+    AP = 0.001
+    UP = 1.500
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start geometry definition:
+
+    # The voxels of 1 cm^3 at both sides of the source, in x and in y, do not
+    # touch the shield.
+    :start geometry:
+        name = phantom
+        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-planes = -10, -1.4, -0.4, 0.4, 1.4, 10
+        y-planes = -10, -1.4, -0.4, 0.4, 1.4, 10
+        z-planes = -10, -0.5, 0.5, 10
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = seed
+        library = egs_glib
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Ir192_HDR/MBDCA-WG/MBDCA-WG.geom
+    :stop geometry:
+
+    # half a cylinder of tungsten alloy (x > 0) with an air channel for the
+    # source, 1.2 cm long and with a radius of 0.25 cm
+    :start geometry:
+        name = radii
+        library = egs_cylinders
+        type = EGS_ZCylinders
+        radii = 0.06 0.25
+    :stop geometry:
+    :start geometry:
+        name = ends
+        library = egs_planes
+        type = EGS_Zplanes
+        positions = -0.6 0.6
+    :stop geometry:
+    :start geometry:
+        name = sides
+        library = egs_iplanes
+        axis = 0 0 0   0 0 1
+        angles = 90
+    :stop geometry:
+    :start geometry:
+        name = shield
+        library = egs_ndgeometry
+        dimensions = radii ends sides
+        :start media input:
+            media = AIR_TG43 WATER_0.998 DENSIMET_D176
+            set medium = 1 1
+            set medium = 3 2
+        :stop media input:
+    :stop geometry:
+    :start geometry:
+        name = shielded_source
+        library = egs_genvelope
+        base geometry = shield
+        inscribed geometries = seed
+    :stop geometry:
+
+    :start geometry:
+        name = phantom_w_source
+        library = egs_autoenvelope
+        type = EGS_ASwitchedEnvelope
+        base geometry = phantom
+        :start inscribed geometry:
+            inscribed geometry name = shielded_source
+            :start transformations:
+            :start transformation:
+                rotation = 0 0 0
+                translation = 0 0 -0.3
+            :stop transformation:
+            :start transformation:
+                rotation = 0 0 1.5707963268
+                translation = 0 0 -0.3
+            :stop transformation:
+            :start transformation:
+                rotation = 0 0 3.1415926536
+                translation = 0 0 0.3
+            :stop transformation:
+            :start transformation:
+                rotation = 0 0 4.7123889804
+                translation = 0 0 0.3
+            :stop transformation:
+            :stop transformations:
+            :start region discovery:
+                density of random points (cm^-3) = 1E5
+                :start shape:
+                    library = egs_cylinder_shape
+                    radius = 0.251
+                    height = 1.202
+                :stop shape:
+            :stop region discovery:
+        :stop inscribed geometry:
+    :stop geometry:
+
+    source geometries = seed
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+    source envelope geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start source definition:
+    :start source:
+        name = the_source
+        library = egs_isotropic_source
+        charge = 0
+        include file = $EGS_HOME/egs_brachy/lib/geometry/sources/Ir192_HDR/MBDCA-WG/MBDCA-WG.shape
+        :start spectrum:
+            type = tabulated spectrum
+            spectrum file = $EGS_HOME/egs_brachy/lib/spectra/Ir192_NNDC_2.6_line.spectrum
+        :stop spectrum:
+    :stop source:
+    :start transformations:
+        :start transformation:
+            rotation = 0 0 0
+            translation = 0 0 -0.3
+        :stop transformation:
+        :start transformation:
+            rotation = 0 0 1.5707963268
+            translation = 0 0 -0.3
+        :stop transformation:
+        :start transformation:
+            rotation = 0 0 3.1415926536
+            translation = 0 0 0.3
+        :stop transformation:
+        :start transformation:
+            rotation = 0 0 4.7123889804
+            translation = 0 0 0.3
+        :stop transformation:
+    :stop transformations:
+    simulation source = the_source
+    source weights = 4 3 2 1
+:stop source definition:
+
+:start scoring options:
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:
+
+include file = $EGS_HOME/egs_brachy/lib/transport/high_energy_default

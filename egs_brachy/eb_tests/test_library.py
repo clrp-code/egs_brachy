@@ -495,6 +495,9 @@ NOT_POSITION_FILES = {
     # positions in the coordinates of a patient's CT, far from the origin:
     # run by the example ex_PeppaBreastHDR192Ir
     "PeppaBreastHDR192Ir_MBDCA-WG_srcPosnRotn",
+    # several angles at the same position, only for superposition: run by the
+    # example ex_hdr_rotating_shield
+    "rotating_shield_5positions_4angles",
     # the inputs of one transformation, not a list of transformations: the
     # first is run by an eye plaque input template
     "COMS16mm_example_pose",
