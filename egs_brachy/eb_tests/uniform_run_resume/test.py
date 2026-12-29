@@ -16,6 +16,11 @@ Three jobs are run, and then run again:
   earlier results must be in its working directory, and not in the output
   directory, where they would count as those of a finished job. The job can be
   resumed once they are moved back
+- with calculation = resume, for text and gzip files, and one of them is stopped
+  after its first batch. The file in its working directory must be complete: the
+  job can be resumed, and has the histories of the earlier run and of the batches.
+  The phantom has more voxels here, since the end of a file is only missing if the
+  file is larger than what is written at once
 - with calculation = resume, and the file of one of them cannot be read. The file
   must not be changed
 - with calculation = analyze and calculation = combine, which must not change the
@@ -39,6 +44,7 @@ EGSINP = "uniform_run_resume.egsinp"
 NAME = "eb_test_run_uresume"
 N_JOBS = 3
 N_HISTORIES = 1000 # of each job
+N_BATCHES = 10
 TIMEOUT_S = 600
 
 # Exit codes of the jobs, histories of each job, histories of the combined results
@@ -50,6 +56,8 @@ EXPECTED = {
     'doses of the resumed jobs, gzip': 'as in one run',
     'resumed and stopped: earlier results': 'only in the working directory',
     'stopped, then resumed': (0, 2000),
+    'stopped after a batch, then resumed': (0, 'histories of both runs and of the batches'),
+    'stopped after a batch, then resumed, gzip': (0, 'histories of both runs and of the batches'),
     'file cannot be read': ('job stops', 'file not changed'),
     'analyzed': ([0, 0, 0], 'files not changed'),
     'combined': 'files not changed',
@@ -68,10 +76,11 @@ def remove(pattern):
 class Run:
     """Parallel jobs with their own input file"""
 
-    def __init__(self, name, gzip=False):
+    def __init__(self, name, gzip=False, voxels=3):
         self.name = NAME + "_" + name
         self.extension = ".egsdat.gz" if gzip else ".egsdat"
         self.gzip = gzip
+        self.voxels = voxels # in each direction
 
     def write_input(self, calculation, histories=N_HISTORIES):
         lines = ["ncase = %d" % (histories*N_JOBS), "calculation = " + calculation]
@@ -79,6 +88,10 @@ class Run:
             lines.append("egsdat file format = gzip")
         with open("eb_test_run.egsinp") as f:
             text = re.sub(r"ncase = \d+", "\n    ".join(lines), f.read(), count=1)
+        if self.voxels != 3:
+            planes = ", ".join("%.4f" % (-0.75 + 1.5*i/self.voxels) for i in range(self.voxels + 1))
+            text, n = re.subn(r"([xyz]-planes) = .*", r"\1 = " + planes, text)
+            assert n == 3
         with open(self.name + ".egsinp", "w") as f:
             f.write(text)
 
@@ -127,24 +140,40 @@ class Run:
                 doses.append(f.read())
         return doses
 
-    def stop_in_first_batch(self, job, calculation):
-        """Returns the file of the job in its working directory, or None"""
-        self.write_input(calculation, histories=10**8)
+    def stop(self, job, calculation, after_batch=False, histories=10**8):
+        """Stop the job in its first batch, or once it has written the results
+        of a batch. Returns its file in the working directory, or None"""
+        self.write_input(calculation, histories)
+        before = self.data(job)
         process = self.start(job)
+        run_dir = "egsrun_%d_*/" % process.pid
+
+        def ready():
+            if after_batch:
+                files = glob.glob(run_dir + self.data_file(job))
+                if not files:
+                    return False
+                with open(files[0], "rb") as f:
+                    return f.read() != before
+            logs = glob.glob(run_dir + "%s_w%d.egslog" % (self.name, job))
+            if not logs:
+                return False
+            with open(logs[0]) as f:
+                return "Running" in f.read()
+
         try:
-            log = "egsrun_%d_*/%s_w%d.egslog" % (process.pid, self.name, job)
             start = time.time()
             while time.time() - start < TIMEOUT_S and process.poll() is None:
-                logs = glob.glob(log)
-                if logs:
-                    with open(logs[0]) as f:
-                        if "Running" in f.read():
-                            break
+                try:
+                    if ready():
+                        break
+                except OSError:
+                    pass # the file was just replaced
                 time.sleep(0.02)
         finally:
             process.kill()
             process.wait()
-        files = glob.glob("egsrun_%d_*/%s" % (process.pid, self.data_file(job)))
+        files = glob.glob(run_dir + self.data_file(job))
         return files[0] if files else None
 
 
@@ -180,7 +209,7 @@ def stopped():
     jobs.run_all("first")
     before = jobs.data(1)
 
-    moved = jobs.stop_in_first_batch(1, "resume")
+    moved = jobs.stop(1, "resume")
     in_output = jobs.data(1) is not None
     kept = False
     if moved:
@@ -196,9 +225,25 @@ def stopped():
     exit_code = jobs.run(1)
     actual['stopped, then resumed'] = (exit_code, jobs.histories(1))
 
-    jobs.stop_in_first_batch(2, "first")
+    jobs.stop(2, "first")
     actual['first, stopped: earlier results'] = 'deleted' if jobs.data(2) is None else 'in the output directory'
     return actual
+
+
+def stopped_after_batch(gzip):
+    jobs = Run("batch_gzip" if gzip else "batch_text", gzip, voxels=30)
+    jobs.write_input("first")
+    jobs.run(1)
+    histories = 10**6
+    moved = jobs.stop(1, "resume", after_batch=True, histories=histories)
+    if moved:
+        os.rename(moved, jobs.data_file(1))
+    jobs.write_input("resume")
+    exit_code = jobs.run(1)
+    in_batches = jobs.histories(1) - 2*N_HISTORIES
+    right = in_batches > 0 and in_batches % (histories//N_BATCHES) == 0
+    return {'stopped after a batch, then resumed' + (", gzip" if gzip else ""): (
+        exit_code, 'histories of both runs and of the batches' if right else jobs.histories(1))}
 
 
 def files_kept():
@@ -242,7 +287,8 @@ def compare_results(egslst, inp_name):
         with ThreadPoolExecutor() as pool:
             doses = pool.submit(one_run)
             parts = [pool.submit(resumed, doses, False), pool.submit(resumed, doses, True),
-                     pool.submit(stopped), pool.submit(files_kept)]
+                     pool.submit(stopped), pool.submit(files_kept),
+                     pool.submit(stopped_after_batch, False), pool.submit(stopped_after_batch, True)]
             for part in parts:
                 actual.update(part.result())
     finally:
