@@ -246,7 +246,6 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     StepCounter steps_in_phantoms;
     StepCounter steps_in_other;
 
-    ogzstream *gz_data_out;  ///< GZip file for outputing egsdat
     igzstream *gz_data_in;  ///< GZip file for outputing egsdat
 
     /*! \brief set up Phantom objects for any geometries that user has
@@ -384,7 +383,6 @@ public:
         flu_cutoff(0),
         ginfo(),
         gcr_phantom(0), gcr_phantom_reg(0),
-        gz_data_out(0),
         gz_data_in(0),
         nsources(0),
         effective_histories(0) {
@@ -470,10 +468,6 @@ public:
 
         if (gz_data_in) {
             delete gz_data_in;
-        }
-
-        if (gz_data_out) {
-            delete gz_data_out;
         }
 
     };

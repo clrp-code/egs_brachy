@@ -134,6 +134,30 @@ left by an earlier run with more jobs. The log lists these jobs as well.
 
 If a file is found but cannot be read, no results are written.
 
+\subsubsection resumejobs Resuming parallel jobs
+
+With `calculation = resume` (or `restart`), each job of a parallel run with the
+uniform run control (`-u` or `rco type = uniform`) reads its file
+`<output name>_wN.egsdat` and adds its part of `ncase` to the histories in it.
+Use the same number of jobs as before.
+
+The job that combines the results counts the files in the output directory to
+know which jobs have finished. A job therefore moves its file to its working
+directory, `egsrun_*`, until it ends. If the job is stopped, its results are
+there: before the job is resumed again, move the file back to the output
+directory. If the job writes a phase space in append mode, the phase space file
+can have particles that are not in its header. The job then stops with a message
+that gives the size to cut the file to.
+
+A job that has not started yet still has its earlier file in the output
+directory, and counts as finished. If the last job ends before this, the combined
+results have the earlier results of that job. Combine the results again once all
+the jobs have ended, see \ref combinejobs.
+
+With `calculation = first`, each job deletes its file of an earlier run when it
+starts. With `check jobs completed = no` in the run control block, the files are
+neither moved nor deleted at the start of the jobs.
+
 \subsubsection strictinput Unknown inputs
 
 At the start of a simulation, egs\_brachy compares the names in the input file
