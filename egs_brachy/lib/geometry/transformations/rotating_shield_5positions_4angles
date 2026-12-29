@@ -1,0 +1,125 @@
+## 5 positions along the z axis (-1, -0.5, 0, 0.5 and 1 cm), each with 4 angles
+## about the z axis (0, 90, 180 and 270 degrees, in radians below), for a source
+## in a shield that rotates. The 4 angles at a position are at the same place:
+## only for `run mode = superposition`. What is on the +x side at 0 degrees is on
+## the -y side at 90, on the -x side at 180 and on the +y side at 270 degrees.
+
+# z = -1 cm, 0 degrees
+:start transformation:
+    rotation = 0, 0, 0
+    translation = 0, 0, -1
+:stop transformation:
+
+# z = -1 cm, 90 degrees
+:start transformation:
+    rotation = 0, 0, 1.570796327
+    translation = 0, 0, -1
+:stop transformation:
+
+# z = -1 cm, 180 degrees
+:start transformation:
+    rotation = 0, 0, 3.141592654
+    translation = 0, 0, -1
+:stop transformation:
+
+# z = -1 cm, 270 degrees
+:start transformation:
+    rotation = 0, 0, 4.712388980
+    translation = 0, 0, -1
+:stop transformation:
+
+# z = -0.5 cm, 0 degrees
+:start transformation:
+    rotation = 0, 0, 0
+    translation = 0, 0, -0.5
+:stop transformation:
+
+# z = -0.5 cm, 90 degrees
+:start transformation:
+    rotation = 0, 0, 1.570796327
+    translation = 0, 0, -0.5
+:stop transformation:
+
+# z = -0.5 cm, 180 degrees
+:start transformation:
+    rotation = 0, 0, 3.141592654
+    translation = 0, 0, -0.5
+:stop transformation:
+
+# z = -0.5 cm, 270 degrees
+:start transformation:
+    rotation = 0, 0, 4.712388980
+    translation = 0, 0, -0.5
+:stop transformation:
+
+# z = 0 cm, 0 degrees
+:start transformation:
+    rotation = 0, 0, 0
+    translation = 0, 0, 0
+:stop transformation:
+
+# z = 0 cm, 90 degrees
+:start transformation:
+    rotation = 0, 0, 1.570796327
+    translation = 0, 0, 0
+:stop transformation:
+
+# z = 0 cm, 180 degrees
+:start transformation:
+    rotation = 0, 0, 3.141592654
+    translation = 0, 0, 0
+:stop transformation:
+
+# z = 0 cm, 270 degrees
+:start transformation:
+    rotation = 0, 0, 4.712388980
+    translation = 0, 0, 0
+:stop transformation:
+
+# z = 0.5 cm, 0 degrees
+:start transformation:
+    rotation = 0, 0, 0
+    translation = 0, 0, 0.5
+:stop transformation:
+
+# z = 0.5 cm, 90 degrees
+:start transformation:
+    rotation = 0, 0, 1.570796327
+    translation = 0, 0, 0.5
+:stop transformation:
+
+# z = 0.5 cm, 180 degrees
+:start transformation:
+    rotation = 0, 0, 3.141592654
+    translation = 0, 0, 0.5
+:stop transformation:
+
+# z = 0.5 cm, 270 degrees
+:start transformation:
+    rotation = 0, 0, 4.712388980
+    translation = 0, 0, 0.5
+:stop transformation:
+
+# z = 1 cm, 0 degrees
+:start transformation:
+    rotation = 0, 0, 0
+    translation = 0, 0, 1
+:stop transformation:
+
+# z = 1 cm, 90 degrees
+:start transformation:
+    rotation = 0, 0, 1.570796327
+    translation = 0, 0, 1
+:stop transformation:
+
+# z = 1 cm, 180 degrees
+:start transformation:
+    rotation = 0, 0, 3.141592654
+    translation = 0, 0, 1
+:stop transformation:
+
+# z = 1 cm, 270 degrees
+:start transformation:
+    rotation = 0, 0, 4.712388980
+    translation = 0, 0, 1
+:stop transformation:

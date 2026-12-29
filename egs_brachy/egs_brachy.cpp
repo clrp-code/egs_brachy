@@ -1206,6 +1206,14 @@ int EB_Application::initRunControl() {
     int format = run_control->getInput("egsdat file format", format_choices, 0);
     output_egsdat_format = format == 0 ? "text" : "gzip";
 
+    vector<string> calculations;
+    calculations.push_back("first");
+    calculations.push_back("resume");
+    calculations.push_back("restart");
+    calculations.push_back("combine");
+    calculations.push_back("analyze");
+    new_simulation = run_control->getInput("calculation", calculations, 0) == 0;
+
     // A uniform run can be requested with -u or in the input: egs_brachy needs
     // its own run control object for both
     vector<string> rco_types;
@@ -1581,6 +1589,9 @@ int EB_Application::initVarianceReduction() {
             single_generator = true;
             egsInformation("    Overriding requested 'single generator = no' parameter. Setting to 'yes'\n");
         }
+        if (recycle_opts->rotate && run_mode != RM_VC_ONLY) {
+            checkSourceSymmetry();
+        }
         egsInformation("\n");
 
         delete ri;
@@ -1689,6 +1700,64 @@ int EB_Application::initVarianceReduction() {
     timing_blocks.stopTimer();
     return 0;
 
+}
+
+void EB_Application::checkSourceSymmetry() {
+
+    // the particles are generated in the first source
+    if (run_mode == RM_SUPERPOSITION) {
+        superpos_geom->setActiveByIndex(0);
+    }
+
+    // a source that differs from its rotation only in a very small part is
+    // taken to be symmetric
+    const int npaths = 10000;
+    const EGS_Float max_changed = 0.01;
+
+    SourceSymmetry symmetry(geometry, &ginfo, source_transforms[0]);
+    const EGS_Float changed = symmetry.changedPaths(npaths);
+
+    if (changed < 0) {
+        egsWarning("\nParticle recycling: no source geometry was found at the first source location, so it is\n"
+                   "not known if the source is symmetric about its axis.\n");
+        return;
+    }
+
+    source_symmetric = changed <= max_changed ? 1 : 0;
+    egsInformation("    Source symmetric about its axis      = %s\n", source_symmetric ? "yes" : "no");
+    if (source_symmetric) {
+        return;
+    }
+
+    egsWarning("\nParticle recycling: the recycled particles are rotated by a random angle about the z axis\n"
+               "of the source, and the source geometries are not symmetric about this axis (%.1f%% of the\n"
+               "straight paths through them change with the rotation). The dose is then an average over all\n"
+               "angles of the source, not the dose of the source as it is placed.\n", 100*changed);
+
+    if (symmetry.distanceToSource() > 0) {
+        egsWarning("The origin of the source is not in a source geometry: the closest one is %.3g cm away.\n",
+                   symmetry.distanceToSource());
+    }
+
+    // The histories of an earlier simulation have been rotated already, and
+    // other recycling inputs would change the normalization of its dose
+    if (recycle_opts->allow_asymmetric || !new_simulation) {
+        return;
+    }
+
+    egsFatal("\nSimulation stopped. This also happens if the source transformations are not the same as those\n"
+             "of the source geometry. If they are the same, the ways to go on are:\n"
+             "  - For the dose of the source as it is placed, use these inputs in the particle recycling\n"
+             "    block:\n"
+             "        times to reuse recycled particles = 1\n"
+             "        rotate recycled particles = no\n"
+             "  - For the average over all angles, use:\n"
+             "        allow asymmetric source = yes\n"
+             "%s",
+             run_mode == RM_SUPERPOSITION ? "" :
+             "  - If the source is symmetric, and a shield or an applicator around it is not, list only the\n"
+             "    source in 'source geometries', and use an 'extra volume correction' for the shield or the\n"
+             "    applicator.\n");
 }
 
 int EB_Application::initRussianRoulette(EGS_Input *scoring_options) {
@@ -2085,7 +2154,7 @@ void EB_Application::copyParticleToSourceLoc(EGS_Particle *p, int source, bool k
 
     // where is new particle
     int new_reg = geometry->isWhere(new_loc);
-    int new_med = geometry->medium(new_reg);
+    int new_med = new_reg >= 0 ? geometry->medium(new_reg) : -1;
 
     // add a new particle to top of stack
 
@@ -2698,6 +2767,10 @@ EB_JSONObject EB_Application::varianceReductionMetadata() {
     vr.add("particle recycling", recycle_opts != 0);
     if (recycle_opts) {
         vr.add("times recycled", recycle_opts->nrecycle);
+        vr.add("recycled particles rotated", recycle_opts->rotate);
+        if (source_symmetric >= 0) {
+            vr.add("source symmetric about its axis", source_symmetric == 1);
+        }
     }
     return vr;
 }
@@ -4013,6 +4086,7 @@ extern "C" {
         auto recyclePtr = vrPtr->addBlockInput("particle recycling");
         recyclePtr->addSingleInput("times to reuse recycled particles", false, "The number of times a particle escaping the source is reused at each source location. Defaults to 1.");
         recyclePtr->addSingleInput("rotate recycled particles", false, "Whether each reused particle is rotated by a random angle about the z-axis. Enforced when particles are reused more than once. Defaults to no.", eb_yes_no);
+        recyclePtr->addSingleInput("allow asymmetric source", false, "Whether recycled particles can be rotated if the source geometries are not symmetric about the z-axis. The dose is then an average over all angles of the source. Defaults to no: the simulation stops.", eb_yes_no);
 
         // The editor looks up a nested block without a library by its title
         // alone and finds the egs++ block of that title first, so the inputs

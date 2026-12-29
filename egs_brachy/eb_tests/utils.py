@@ -166,6 +166,10 @@ def doses_of_changed_input(inp, name, changes, ext='.phantom.3ddose'):
         p = Popen('egs_brachy -i ' + name, shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE)
         out, err = p.communicate(timeout=600)
         text = out.decode('utf-8', 'replace') + err.decode('utf-8', 'replace')
+        if p.returncode != 0:
+            # shown by pytest when the test fails
+            print("--- end of the output of the run %s, which stopped ---\n%s"
+                  % (name, "\n".join(text.splitlines()[-40:])))
         doses = read3ddose(name + ext) if os.path.exists(name + ext) else None
         return p.returncode, text, doses
     finally:

@@ -124,6 +124,8 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     //SpectrumScoringControl *spec_scoring;
 
     RecycleOpts *recycle_opts;
+    int source_symmetric = -1; ///< for particle recycling with rotation: 1 if the source is symmetric about its axis, 0 if not, -1 if not known
+    bool new_simulation = true; ///< false if the calculation input is not `first`: the run uses results of an earlier simulation
     bool single_generator;
     bool is_phsp_source;
 
@@ -513,6 +515,11 @@ public:
 
     /*! \brief initialze all variance reduction parameters */
     int initVarianceReduction();
+
+    /*! \brief Check that the source is symmetric about its axis, for recycled
+     * particles that are rotated about it. If it is not, stops a new simulation
+     * unless the user allows it, and gives a warning otherwise. */
+    void checkSourceSymmetry();
 
     /*! \brief Initialize Russian roulette variance reduction if requested */
     int initRussianRoulette(EGS_Input *);

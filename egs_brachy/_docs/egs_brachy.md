@@ -214,6 +214,45 @@ Disabling the single generator (see [eb_tests/single_generator/multiple_generato
  geometry in single generator mode). Note that in some situations (particle
  recycling for example) single generator will always be enabled by egs_brachy.
 
+#### A Shield That Rotates
+
+A shield that is at several angles during a treatment, such as a tungsten shield
+that rotates about an HDR source, can be simulated in one superposition run. Each
+combination of a dwell position and an angle is a source location of its own. See
+[ex_hdr_rotating_shield.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/lib/examples/ex_hdr_rotating_shield.egsinp)
+for an example with 5 positions and 4 angles.
+
+- Put the source in the shield (for example with an `egs_genvelope`), and place
+  the result in the phantom with an EGS_ASwitchedEnvelope. Only one copy is
+  present at a time, so copies at the same position, with other angles, do not
+  disturb each other.
+- Give one transformation for each position and angle, for example
+  `rotation = 0, 0, 1.5707963` and `translation = 0, 0, 0.5`. The angles are in
+  radians, and the rotation is done first. A positive angle about the z-axis turns
+  the +x side of the shield towards -y.
+- Use the same transformations, in the same order, for the source. An include file
+  that is used in both places avoids differences.
+- Give the dwell time at each position and angle as `source weights`.
+- List the shield in `source geometries` as well as the source, e.g.
+  `source geometries = shielded_source, seed`, and use shapes that enclose the
+  shield for the region discovery and for the `source volume correction`. This
+  correction only takes the volume of the `source geometries` off that of the
+  voxels: without the shield in the list, the dose is too low in the voxels that
+  hold a part of the shield. An `extra volume correction` does not replace this,
+  since the copies of the shield overlap (see \ref supervc).
+- Do not use particle recycling: it rotates the particles, and the source with its
+  shield is not symmetric about its axis (see \ref recycling).
+- A phase space or a spectrum on the surface of the source is scored where the
+  particles leave the shield.
+- For absolute doses, give `air kerma per history` and `half-life` in the
+  `absolute dose` block, or copy the `source data` block of the source to the
+  geometry of the source with its shield (see \ref absdose). The air kerma is that
+  of the source without the shield.
+
+The parts of an applicator that do not move belong in the phantom geometry. The
+dose is that of the given angles, not of a continuous rotation: use more angles to
+see if the difference matters.
+
 \subsection geomspec Geometry Specification
 
 In general, arbitrary egs++ geometries can be included in a simulation
@@ -1397,11 +1436,47 @@ by an arbitrary angle about the z-axis prior to being reused. (If
 `times to reuse recycled particles` is greater than 1, particle rotation is
 enforced).
 
+The rotation is only right for a source that is symmetric about its z-axis. The
+particles are rotated and the source is not: with a source that has a shield on
+one side, for example, the dose is an average over all angles of the shield.
+egs_brachy therefore compares the source geometries with themselves after
+rotations by random angles, with 10 000 random straight paths through them at
+the first source location. If more than 1% of the paths have another length in one
+of the media, by more than 0.003 cm, the source is not symmetric and the simulation
+stops. The log has the result (`Source symmetric about its axis`). A source that is
+not at the same place as its geometry also gives this result: the transformations
+in the `source definition` and those of the source geometry have to be the same.
+Otherwise, there are three ways to go on:
+
+- For the dose of the source as it is placed, recycle without rotation:
+  `times to reuse recycled particles = 1` and `rotate recycled particles = no`. With
+  one source, or in superposition mode, this is the same as no recycling.
+- If the source itself is symmetric, and is in a shield or an applicator that is
+  not, only list the source in `source geometries`. The particles are recycled
+  where they leave these geometries for the first time, so before they reach the
+  shield, and they can be rotated. The shield or the applicator then needs an
+  `extra volume correction`. Do not do this for a shield that moves with the source
+  if the source locations are closer together than the shield is long (see
+  \ref supervc).
+- For the average over all angles, for example for sources whose angle in the
+  patient is not known, add `allow asymmetric source = yes` to the
+  `particle recycling` block. The simulation then runs, with a warning.
+
+In the source library, the CivaString and CivaThin models are not symmetric about
+their axis. The test is only of the geometry: a distribution of activity, or a
+phase space, that is not symmetric about the axis is not detected.
+
+The results of an earlier simulation can still be continued, combined and analyzed
+if the source is not symmetric. There is only a warning then. Do not change the
+`particle recycling` block for this: the dose is normalized with the number of
+times that the particles are reused in the input.
+
 Examples of particle recycling may be seen in the following test files:
 [eb_tests/phsp_run/phsp_run.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/phsp_run/phsp_run.egsinp),
 [eb_tests/recycling/recycling.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/recycling/recycling.egsinp),
 [eb_tests/tg43mode_recycle/tg43mode_recycling.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/tg43mode_recycle/tg43mode_recycling.egsinp),
-[eb_tests/variable_w_recycling/variable_w_recycling.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/variable_w_recycling/variable_w_recycling.egsinp).
+[eb_tests/variable_w_recycling/variable_w_recycling.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/variable_w_recycling/variable_w_recycling.egsinp),
+[eb_tests/recycling_asymmetric_source/recycling_asymmetric_source.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/recycling_asymmetric_source/recycling_asymmetric_source.egsinp).
 
 
 #### Particle Recycling with PHSP Sources
@@ -1420,7 +1495,8 @@ of the particle are made and placed at the location of all the sources (so the
 Currently when running in superposition mode recycled particles are only
 generated for the currently active source rather than all source locations (
     i.e. when a particle escapes a source only `Nrecycle` particles are created
-    rather than `Nrecycle*Nsource`).
+    rather than `Nrecycle*Nsource`). The particles are generated at the first source
+location, with only the source of that location present.
 
 \subsubsection rangerejection Range Rejection
 
@@ -2118,7 +2194,7 @@ simulation. The simulation is the same in all the files of a run:
 | `phantom` | the name, type, voxels, extent, and the density of each medium. For a phantom that is part of a transformed geometry, also its position in the simulation geometry: a point of the phantom is multiplied by the rotation matrix, then shifted by the translation. `"at more than one position": true` takes its place for a phantom at several positions |
 | `simulation` | the input file and its checksums, date (UTC), run mode, source, histories, independent histories (which the uncertainties are calculated with), geometry errors, stuck particles and energy balance, and the terms of the conversion to absolute dose if there is one |
 | `transport parameters` | the values in use, including defaults. Energies are in MeV, and Ecut includes the electron rest energy |
-| `variance reduction` | the techniques in use and their settings |
+| `variance reduction` | the techniques in use and their settings. For recycled particles that are rotated, also if the source was found to be symmetric about its axis |
 | `volume correction` | the type, method, settings, CPU time and random number generator of each correction that was calculated, and the names of the files for volumes that were read from files |
 | `random number generator` | the type and the initial seeds of the generator of the simulation. The volume corrections have their own |
 | `performance` | the CPU time, histories per CPU second and particle steps |
