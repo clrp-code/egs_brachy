@@ -189,6 +189,34 @@ The run mode is set using a 'run mode' input block:
 :stop run mode:
 \endverbatim
 
+#### A Shield That Rotates
+
+A shield that is at several angles during a treatment, such as a tungsten shield
+that rotates about an HDR source, can be simulated in one superposition run. Each
+combination of a dwell position and an angle is a source location of its own. See
+[ex_hdr_rotating_shield.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/lib/examples/ex_hdr_rotating_shield.egsinp)
+for an example with 5 positions and 4 angles.
+
+- Put the source in the shield (for example with an `egs_genvelope`), and place
+  the result in the phantom with an EGS_ASwitchedEnvelope. Only one copy is
+  present at a time, so copies at the same position, with other angles, do not
+  disturb each other.
+- Give one transformation for each position and angle, for example
+  `rotation = 0, 0, 1.5707963` and `translation = 0, 0, 0.5`. The rotation is done
+  first. A positive angle about the z-axis takes the +x side of the shield to -y.
+- Use the same transformations, in the same order, for the source. An include file
+  that is used in both places avoids differences.
+- Give the dwell time at each position and angle as `source weights`.
+- List only the source in `source geometries`, not the shield (see \ref
+  recycling). A phase space or a spectrum on the surface of the source is then
+  scored where the particles leave the source, before they reach the shield.
+- The shapes for the region discovery and for the source volume correction have to
+  enclose the shield, not only the source.
+
+The parts of an applicator that do not move belong in the phantom geometry. The
+dose is that of the given angles, not of a continuous rotation: use more angles to
+see if the difference matters.
+
 In simulations with more than a single source, egs_brachy uses the first source
 as a particle generator.  That is, all particles are initiated at the location
 of the first source and transported until they escape the source geometry. From
@@ -1397,11 +1425,35 @@ by an arbitrary angle about the z-axis prior to being reused. (If
 `times to reuse recycled particles` is greater than 1, particle rotation is
 enforced).
 
+The rotation is only right for a source that is symmetric about its z-axis. The
+particles are rotated and the source is not: with a source that has a shield on
+one side, for example, the dose is an average over all angles of the shield.
+egs_brachy therefore compares the source geometries with themselves after
+rotations by random angles, with 10 000 random straight paths through them at
+the first source location. If more than 1% of the paths have another length in one
+of the media, the source is not symmetric and the simulation stops. The log has
+the result (`Source symmetric about its axis`). There are three ways to go on:
+
+- For the dose of the source as it is placed, recycle without rotation:
+  `times to reuse recycled particles = 1` and `rotate recycled particles = no`.
+- If the source itself is symmetric, and is in a shield or an applicator that is
+  not, only list the source in `source geometries`. The particles are recycled
+  where they leave these geometries for the first time, so before they reach the
+  shield, and the rotation is right.
+- For the average over all angles, for example for sources whose angle in the
+  patient is not known, add `allow asymmetric source = yes` to the
+  `particle recycling` block. The simulation then runs, with a warning.
+
+In the source library, the CivaString and CivaThin models are not symmetric about
+their axis. The test is only of the geometry: a distribution of activity, or a
+phase space, that is not symmetric about the axis is not detected.
+
 Examples of particle recycling may be seen in the following test files:
 [eb_tests/phsp_run/phsp_run.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/phsp_run/phsp_run.egsinp),
 [eb_tests/recycling/recycling.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/recycling/recycling.egsinp),
 [eb_tests/tg43mode_recycle/tg43mode_recycling.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/tg43mode_recycle/tg43mode_recycling.egsinp),
-[eb_tests/variable_w_recycling/variable_w_recycling.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/variable_w_recycling/variable_w_recycling.egsinp).
+[eb_tests/variable_w_recycling/variable_w_recycling.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/variable_w_recycling/variable_w_recycling.egsinp),
+[eb_tests/recycling_asymmetric_source/recycling_asymmetric_source.egsinp](https://github.com/clrp-code/egs_brachy/blob/main/egs_brachy/eb_tests/recycling_asymmetric_source/recycling_asymmetric_source.egsinp).
 
 
 #### Particle Recycling with PHSP Sources
@@ -1420,7 +1472,8 @@ of the particle are made and placed at the location of all the sources (so the
 Currently when running in superposition mode recycled particles are only
 generated for the currently active source rather than all source locations (
     i.e. when a particle escapes a source only `Nrecycle` particles are created
-    rather than `Nrecycle*Nsource`).
+    rather than `Nrecycle*Nsource`). The particles are generated at the first source
+location, with only the source of that location present.
 
 \subsubsection rangerejection Range Rejection
 
