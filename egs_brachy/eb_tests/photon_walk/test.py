@@ -107,7 +107,7 @@ def compare_results(egslst, inp_name):
             diff = max(abs(a - b)/max(abs(a), abs(b)) if a != b else 0
                        for what in ("doses", "uncs") for a, b in zip(walk[what], steps[what]))
             with_dose = sum(d > 0 for d in steps["doses"])
-            walks, voxels = map(int, re.search(r"Photon walks: (\d+), voxels: (\d+)", text).groups())
+            walks, voxels = map(int, re.search(r"Photon walks \(in this job\): (\d+), voxels: (\d+)", text).groups())
             actual[case + (kind or " total")] = {"largest difference": diff, "voxels with dose": with_dose,
                                                  "voxels per walk": voxels/max(walks, 1)}
             passed = (passed and diff < MAX_DIFF and with_dose >= MIN_WITH_DOSE and walks > 0

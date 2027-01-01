@@ -556,8 +556,8 @@ public:
     /*! \brief user scoring of dose, spectra etc */
     int ausgab(int iarg);
 
-    /*! \brief PROTOTYPE of the photon walk. Move the photon through several
-     * voxels of a uniform rz phantom in one step, scoring its tracklength in
+    /*! \brief Photon walk: move the photon through several voxels
+     * of a uniform rz phantom in one step, scoring its tracklength in
      * each. Returns false, with nothing changed, if it must take a normal step. */
     bool photonWalk();
 

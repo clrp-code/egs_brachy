@@ -1590,6 +1590,41 @@ energy` inputs are used to set the maximum energy of electrons (in MeV,
 \endverbatim
 
 
+\subsubsection photonwalk Photon Walk
+
+With `photon walk = yes`, a photon goes straight to its next interaction through
+all the voxels on the way, instead of taking a step for each voxel. The
+tracklength dose is scored in each of these voxels. This is not an approximation:
+the free path and the interactions are sampled as before, with the same random
+numbers. It makes simulations with many small voxels faster: about 4 to 5 times
+for photons only, and about 2 times for Co-60 with electron transport, in a
+phantom with voxels of 0.1 mm.
+
+\verbatim
+
+:start variance reduction:
+    photon walk = yes
+:stop variance reduction:
+
+\endverbatim
+
+The default is `no`. The simulation stops, and says why, if it does not have
+all of the following:
+
+- `run mode = normal`, one phantom and one source location;
+- an `egs_rz` phantom of one medium, without density scaling, and with nothing in
+  it except the source geometries;
+- a source volume correction whose shape is a box, a cylinder or a sphere that
+  holds the whole source: photons take normal steps in and around it;
+- `score tracklength dose = yes`, without extra scoring regions, spectra, phase
+  space scoring or ausgab objects;
+- no moving geometries or sources.
+
+Without electron transport, the doses are the same as with `photon walk = no`,
+except for rounding in a few voxels. With electron transport, rounding changes
+the random numbers that the electrons use, so the doses agree within their
+uncertainties. The step counts of photons in the output are lower.
+
 \subsubsection bremsplit Bremsstrahlung Splitting
 
 To enable brem splitting in egs_brachy set  the `split brem photons` input to

@@ -2408,11 +2408,12 @@ void EB_Application::initPhotonWalk(EGS_Input *vr) {
     yn.push_back("no");
     yn.push_back("yes");
     do_walk = vr->getInput("photon walk", yn, 0) == 1;
-    egsInformation("Photon walk (prototype)                          = %s\n", do_walk ? "Yes" : "No");
+    egsInformation("Photon walk                                      = %s\n", do_walk ? "Yes" : "No");
     if (do_walk) {
         string problem = setupPhotonWalk();
         if (!problem.empty()) {
-            egsFatal("\nphoton walk: %s\n", problem.c_str());
+            egsFatal("\nThis simulation cannot use 'photon walk = yes': %s.\n"
+                     "With 'photon walk = no', photons take a step for each voxel.\n", problem.c_str());
         }
         egsInformation("Photon walk, cylinder around the source          = radius %g cm, z from %g to %g cm\n",
                        sqrt(walk_src_r2), walk_src_z0, walk_src_z1);
@@ -2470,6 +2471,10 @@ string EB_Application::setupPhotonWalk() {
     return "";
 }
 
+/* The free path of the photon is sampled as for normal steps, and the medium is
+ * the same everywhere, so the photon goes straight to its next interaction. The
+ * planes and cylinders on the way are found from the equations of the line, and
+ * the tracklength in each voxel is scored here instead of in ausgab. */
 bool EB_Application::photonWalk() {
 
     walk_scored = false;
@@ -2478,7 +2483,8 @@ bool EB_Application::photonWalk() {
     }
     // these are set up after initPhotonWalk()
     if (a_objects_list.size() > 0) {
-        egsFatal("\nphoton walk: it cannot be used with ausgab objects, which score step by step\n");
+        egsFatal("\nThis simulation cannot use 'photon walk = yes': it has ausgab objects, which score step by step.\n"
+                 "With 'photon walk = no', photons take a step for each voxel.\n");
     }
 
     const int np = the_stack->np-1;
@@ -3073,6 +3079,7 @@ EB_JSONObject EB_Application::varianceReductionMetadata() {
     if (the_egsvr->i_play_RR) {
         vr.add("russian roulette survival probability", the_egsvr->prob_RR);
     }
+    vr.add("photon walk", do_walk);
     vr.add("particle recycling", recycle_opts != 0);
     if (recycle_opts) {
         vr.add("times recycled", recycle_opts->nrecycle);
@@ -3247,7 +3254,9 @@ void EB_Application::outputResults() {
 
     timing_blocks.stopTimer();
 
-    egsInformation("\nPhoton walks: %lld, voxels: %lld\n", (long long)walk_count, (long long)walk_voxels);
+    if (do_walk) {
+        egsInformation("\nPhoton walks (in this job): %lld, voxels: %lld\n", (long long)walk_count, (long long)walk_voxels);
+    }
     egsInformation("\nStep Counts\n%s\n", sep.c_str());
     EGS_Float total_steps = 0;
 
@@ -4420,7 +4429,7 @@ extern "C" {
         // Variance reduction
         auto vrPtr = appInput->addBlockInput("variance reduction");
         vrPtr->setAppName(app);
-        vrPtr->addSingleInput("photon walk", false, "Prototype: photons cross several voxels of an rz phantom in one step.", eb_yes_no);
+        vrPtr->addSingleInput("photon walk", false, "Whether photons cross several voxels of an rz phantom in one step, which is faster. The phantom must be of one medium, with one source location in it. Defaults to no.", eb_yes_no);
         auto globalRRPtr = vrPtr->addSingleInput("global range rejection", false, "Whether to use range rejection outside of the sources. Defaults to yes.", eb_yes_no);
         vrPtr->addSingleInput("global range rejection max energy", false, "The maximum total energy in MeV (including rest mass) of electrons that range rejection is applied to outside of the sources. At least 0.512; defaults to 2.511.")->addDependency(globalRRPtr, "yes");
         auto sourceRRPtr = vrPtr->addSingleInput("source range rejection", false, "Whether to use range rejection inside the sources. Defaults to no.", eb_yes_no);
