@@ -1596,9 +1596,10 @@ With `photon walk = yes`, a photon goes straight to its next interaction through
 all the voxels on the way, instead of taking a step for each voxel. The
 tracklength dose is scored in each of these voxels. This is not an approximation:
 the free path and the interactions are sampled as before, with the same random
-numbers. It makes simulations with many small voxels faster: about 4 to 5 times
-for photons only, and about 2 times for Co-60 with electron transport, in a
-phantom with voxels of 0.1 mm.
+numbers. It makes simulations with many small voxels faster: in rz phantoms with
+voxels of 0.1 mm, about 4 to 5 times for photons only, and about 2 times for Co-60
+with electron transport; in xyz and spherical phantoms with voxels of 0.1 to 1 mm,
+2 to 4 times and 1.6 to 1.7 times.
 
 The walk changes only the CPU time: the variance for a given number of histories
 stays the same. The input is in the `variance reduction` block with the other
@@ -1616,14 +1617,21 @@ The default is `no`. The simulation stops, and says why, if it does not have
 all of the following:
 
 - `run mode = normal`, one phantom and one source location;
-- an `egs_rz` phantom of one medium, without density scaling, and with nothing in
-  it except the source geometries;
+- a phantom of one medium, without density scaling, and with nothing in it except
+  the source geometries: `egs_rz`, `EGS_XYZGeometry`, or `egs_spheres` with the
+  center at the origin;
 - a source volume correction whose shape is a box, a cylinder or a sphere that
   holds everything listed in `source geometries`: photons take normal steps in
   and around it;
 - `score tracklength dose = yes`, without extra scoring regions, spectra, phase
   space scoring or ausgab objects;
 - no moving geometries or sources.
+
+The simulation also stops if it finds a part of the source geometries outside the
+shape. It looks at a million points or more at the start, and where photons go
+during the run. A small part that is away from the shape can be missed: in a
+phantom of 30 cm, one of 1 mm radius was not found in a million histories. Check
+that the shape holds the whole source.
 
 Without electron transport, the doses are the same as with `photon walk = no`,
 except for rounding in a few voxels. With electron transport, rounding changes

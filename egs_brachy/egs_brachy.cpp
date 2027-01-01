@@ -2453,33 +2453,59 @@ string EB_Application::setupPhotonWalk() {
     }
 
     EGS_BaseGeometry *g = phantom_geoms[0]->geometry;
-    if (g->getType() != "EGS_RZ" || geometry->hasRhoScaling()) {
-        return "it needs an rz phantom without density scaling";
+    const string type = g->getType();
+    if (type == "EGS_RZ") {
+        walk_grid = WALK_RZ;
     }
-    walk_nz = g->getNRegDir(0);
-    walk_nr = g->getNRegDir(1);
-    for (int i=0; i<=walk_nz; i++) {
-        walk_z.push_back(g->getBound(0,i));
+    else if (type == "EGS_XYZGeometry") {
+        walk_grid = WALK_XYZ;
     }
-    for (int i=0; i<=walk_nr; i++) {
-        walk_r2.push_back(g->getBound(1,i)*g->getBound(1,i));
+    else if (type == "EGS_cSpheres") {
+        walk_grid = WALK_SPHERES;
+    }
+    else {
+        return "it needs an rz, xyz or spherical phantom (egs_rz, EGS_XYZGeometry or egs_spheres)";
+    }
+    if (geometry->hasRhoScaling()) {
+        return "it needs a phantom without density scaling";
+    }
+    const int ndir = walk_grid == WALK_RZ ? 2 : walk_grid == WALK_XYZ ? 3 : 1;
+    walk_nreg = 1;
+    for (int dir=0; dir<ndir; dir++) {
+        const bool radius = walk_grid == WALK_SPHERES || (walk_grid == WALK_RZ && dir == 1);
+        walk_n[dir] = g->getNRegDir(dir);
+        walk_nreg *= walk_n[dir];
+        walk_bounds[dir].clear();
+        for (int i=0; i<=walk_n[dir]; i++) {
+            const EGS_Float bound = g->getBound(dir, i);
+            walk_bounds[dir].push_back(radius ? bound*bound : bound);
+        }
     }
 
-    // the walk relies on this numbering, at this position, and on one medium
-    for (int j=0; j<walk_nr; j++) {
-        EGS_Float r = 0.5*(sqrt(walk_r2[j]) + sqrt(walk_r2[j+1]));
-        for (int i=0; i<walk_nz; i++) {
-            int ir = i + walk_nz*j;
-            EGS_Vector x(r, 0, 0.5*(walk_z[i]+walk_z[i+1]));
-            bool in_cyl = r*r < walk_src_r2 && x.z > walk_src_z0 && x.z < walk_src_z1;
-            if (g->isWhere(x) != ir || ginfo.phantomRegFromRegion(ir) != ir ||
-                    geometry->medium(ir) != geometry->medium(0) || (!in_cyl && geometry->isWhere(x) != ir)) {
-                return "the phantom must be the envelope of the sources, of one medium, with nothing else in it";
+    // the walk relies on the center of the spheres, which a phantom does not tell
+    if (walk_grid == WALK_SPHERES) {
+        for (int ir=0; ir<walk_nreg; ir++) {
+            const EGS_Float r0 = sqrt(walk_bounds[0][ir]), r1 = sqrt(walk_bounds[0][ir+1]), eps = 1e-6*(r1 - r0);
+            for (int k=0; k<12; k++) {
+                const EGS_Float r = (k < 6 ? r0 + eps : r1 - eps)*(k%2 ? 1 : -1);
+                const int axis = (k/2)%3;
+                if (g->isWhere(EGS_Vector(axis == 0 ? r : 0, axis == 1 ? r : 0, axis == 2 ? r : 0)) != ir) {
+                    return "the center of a spherical phantom must be at the origin";
+                }
             }
         }
     }
+
+    // the walk relies on this numbering, at this position, and on one medium
+    for (int ir=0; ir<walk_nreg; ir++) {
+        const EGS_Vector x = walkPoint(ir, 0.5, 0.5, 0.5);
+        if (g->isWhere(x) != ir || ginfo.phantomRegFromRegion(ir) != ir ||
+                geometry->medium(ir) != geometry->medium(0) || (!inWalkCylinder(x) && geometry->isWhere(x) != ir)) {
+            return "the phantom must be the envelope of the sources, of one medium, with nothing else in it";
+        }
+    }
     // everything that is not the phantom must be in the source
-    for (int ir=walk_nz*walk_nr; ir<geometry->regions(); ir++) {
+    for (int ir=walk_nreg; ir<geometry->regions(); ir++) {
         if (geometry->isRealRegion(ir) && !ginfo.isSource(ir)) {
             return "a geometry other than the phantom is not in 'source geometries'";
         }
@@ -2488,22 +2514,40 @@ string EB_Application::setupPhotonWalk() {
     // ... and in the cylinder. checkSourcesInShape() does not see a part that is
     // diagonal to the shape, so look at a million points or more, as many in each
     // voxel. What is too small for this is found by photonWalk().
-    const int npoint = max(16, 1000000/(walk_nz*walk_nr));
-    const double golden = 0.6180339887498949;
-    double phi = 0, along = 0;
-    for (int ir=0; ir<walk_nz*walk_nr; ir++) {
-        const int i = ir % walk_nz, j = ir / walk_nz;
+    const int npoint = max(max(1, 1000000/walk_nreg), min(16, 10000000/walk_nreg));
+    double f0 = 0, f1 = 0, f2 = 0;
+    for (int ir=0; ir<walk_nreg; ir++) {
         for (int k=0; k<npoint; k++) {
-            phi = fmod(phi + golden, 1.);
-            along = fmod(along + 0.7548776662466927, 1.);
-            const EGS_Float r = sqrt(walk_r2[j] + (walk_r2[j+1] - walk_r2[j])*(k + 0.5)/npoint);
-            EGS_Vector x(r*cos(2*M_PI*phi), r*sin(2*M_PI*phi), walk_z[i] + (walk_z[i+1] - walk_z[i])*along);
-            if (!inWalkCylinder(x) && geometry->isWhere(x) >= walk_nz*walk_nr) {
+            // additive sequence, more even than random numbers in most places
+            f0 = fmod(f0 + 0.8191725133961645, 1.);
+            f1 = fmod(f1 + 0.6710436067037893, 1.);
+            f2 = fmod(f2 + 0.5497004779019703, 1.);
+            const EGS_Vector x = walkPoint(ir, (k + f0)/npoint, f1, f2);
+            if (!inWalkCylinder(x) && geometry->isWhere(x) >= walk_nreg) {
                 return walkSourceOutside(x);
             }
         }
     }
     return "";
+}
+
+EGS_Vector EB_Application::walkPoint(int ir, EGS_Float f0, EGS_Float f1, EGS_Float f2) const {
+
+    const vector<EGS_Float> *b = walk_bounds;
+    if (walk_grid == WALK_XYZ) {
+        const int ix = ir % walk_n[0], iy = (ir/walk_n[0]) % walk_n[1], iz = ir/(walk_n[0]*walk_n[1]);
+        return EGS_Vector(b[0][ix] + (b[0][ix+1] - b[0][ix])*f0,
+                          b[1][iy] + (b[1][iy+1] - b[1][iy])*f1,
+                          b[2][iz] + (b[2][iz+1] - b[2][iz])*f2);
+    }
+    if (walk_grid == WALK_SPHERES) {
+        const EGS_Float v0 = b[0][ir]*sqrt(b[0][ir]), v1 = b[0][ir+1]*sqrt(b[0][ir+1]);
+        const EGS_Float r = cbrt(v0 + (v1 - v0)*f0), cost = 2*f1 - 1, sint = sqrt(1 - cost*cost);
+        return EGS_Vector(r*sint*cos(2*M_PI*f2), r*sint*sin(2*M_PI*f2), r*cost);
+    }
+    const int iz = ir % walk_n[0], jr = ir/walk_n[0];
+    const EGS_Float r = sqrt(b[1][jr] + (b[1][jr+1] - b[1][jr])*f0);
+    return EGS_Vector(r*cos(2*M_PI*f1), r*sin(2*M_PI*f1), b[0][iz] + (b[0][iz+1] - b[0][iz])*f2);
 }
 
 bool EB_Application::inWalkCylinder(const EGS_Vector &x) const {
@@ -2517,10 +2561,154 @@ string EB_Application::walkSourceOutside(const EGS_Vector &x) const {
     return text;
 }
 
+/* The boundaries on the way of a photon in the walk. A path gives the distance
+ * from the start to the next boundary, and the region behind it. */
+namespace {
+
+/* planes normal to an axis */
+struct WalkPlanes {
+    const EGS_Float *bounds;
+    int n, i; ///< number of regions, current region
+    EGS_Float x, uinv, t; ///< start, 1/(direction cosine), distance to the next plane
+    int di, side;
+
+    WalkPlanes(const vector<EGS_Float> &b, int nreg, int ireg, EGS_Float xstart, EGS_Float u):
+        bounds(&b[0]), n(nreg), i(ireg), x(xstart), uinv(u != 0 ? 1/u : 0), t(veryFar),
+        di(u > 0 ? 1 : -1), side(u > 0 ? 1 : 0) {
+        if (u != 0) {
+            next();
+        }
+    }
+    void next() {
+        t = (bounds[i+side] - x)*uinv;
+    }
+    bool leaves() const {
+        return i + di < 0 || i + di >= n;
+    }
+    void cross() {
+        i += di;
+        next();
+    }
+};
+
+/* cylinders around an axis, or spheres around a point. The square of the distance
+ * to the axis or the point is a*t*t + 2*b*t + c */
+struct WalkRadii {
+    const EGS_Float *r2;
+    int n, i;
+    EGS_Float a, b, c, t;
+    int di;
+    bool inward;
+
+    WalkRadii(const vector<EGS_Float> &bounds, int nreg, int ireg, EGS_Float a_, EGS_Float b_, EGS_Float c_):
+        r2(&bounds[0]), n(nreg), i(ireg), a(a_), b(b_), c(c_), t(veryFar), di(1), inward(b_ < 0) {
+        next();
+    }
+    // A photon that only grazes the inner surface, for less than 1E-9 cm, does
+    // not enter it: if it did, the walk could end where it started.
+    void next() {
+        const EGS_Float min_chord = 1e-9;
+        t = veryFar;
+        di = 1;
+        if (a <= 0) {
+            return;
+        }
+        if (inward) {
+            const EGS_Float q = c - r2[i], d = b*b - a*q;
+            if (i > 0 && d > 0 && 2*sqrt(d) > min_chord*a) {
+                di = -1;
+                t = q/(sqrt(d) - b);
+                return;
+            }
+            inward = false;
+        }
+        const EGS_Float q = r2[i+1] - c, d = sqrt(max((EGS_Float)0, b*b + a*q));
+        t = b > 0 ? q/(b + d) : (d - b)/a;
+    }
+    bool leaves() const {
+        return i + di >= n;
+    }
+    void cross() {
+        i += di;
+        next();
+    }
+};
+
+struct WalkPathRZ {
+    WalkPlanes z;
+    WalkRadii r;
+    bool plane; ///< the next boundary is a plane
+    WalkPathRZ(const WalkPlanes &planes, const WalkRadii &radii): z(planes), r(radii), plane(z.t < r.t) {}
+    EGS_Float distance() const {
+        return plane ? z.t : r.t;
+    }
+    bool leaves() const {
+        return plane ? z.leaves() : r.leaves();
+    }
+    void cross() {
+        if (plane) {
+            z.cross();
+        }
+        else {
+            r.cross();
+        }
+        plane = z.t < r.t;
+    }
+    int region() const {
+        return z.i + z.n*r.i;
+    }
+};
+
+struct WalkPathXYZ {
+    WalkPlanes p[3];
+    int k; ///< direction of the next plane
+    WalkPathXYZ(const WalkPlanes &x, const WalkPlanes &y, const WalkPlanes &z): p{x, y, z} {
+        nearest();
+    }
+    void nearest() {
+        k = p[0].t < p[1].t ? 0 : 1;
+        if (p[2].t < p[k].t) {
+            k = 2;
+        }
+    }
+    EGS_Float distance() const {
+        return p[k].t;
+    }
+    bool leaves() const {
+        return p[k].leaves();
+    }
+    void cross() {
+        p[k].cross();
+        nearest();
+    }
+    int region() const {
+        return p[0].i + p[0].n*(p[1].i + p[1].n*p[2].i);
+    }
+};
+
+struct WalkPathSpheres {
+    WalkRadii r;
+    WalkPathSpheres(const WalkRadii &radii): r(radii) {}
+    EGS_Float distance() const {
+        return r.t;
+    }
+    bool leaves() const {
+        return r.leaves();
+    }
+    void cross() {
+        r.cross();
+    }
+    int region() const {
+        return r.i;
+    }
+};
+
+}
+
 /* The free path of the photon is sampled as for normal steps, and the medium is
  * the same everywhere, so the photon goes straight to its next interaction. The
- * planes and cylinders on the way are found from the equations of the line, and
- * the tracklength in each voxel is scored here instead of in ausgab. */
+ * boundaries on the way are found from the equations of the line, and the
+ * tracklength in each voxel is scored here instead of in ausgab. */
 bool EB_Application::photonWalk() {
 
     walk_scored = false;
@@ -2535,7 +2723,7 @@ bool EB_Application::photonWalk() {
 
     const int np = the_stack->np-1;
     const int ireg = the_stack->ir[np]-2;
-    if (ireg < 0 || ireg >= walk_nz*walk_nr || the_stack->wt[np] <= 0 || the_useful->medium <= 0) {
+    if (ireg < 0 || ireg >= walk_nreg || the_stack->wt[np] <= 0 || the_useful->medium <= 0) {
         return false;
     }
 
@@ -2577,59 +2765,49 @@ bool EB_Application::photonWalk() {
         return false;
     }
 
-    int iz = ireg % walk_nz, jr = ireg / walk_nz;
-    const int dz = w > 0 ? 1 : -1;
-    const int oz = w > 0 ? 1 : 0;
-    const EGS_Float winv = w != 0 ? 1/w : 0;
-    bool inward = b < 0;
-
-    // distances from the start to the next plane and to the next cylinder
-    EGS_Float tz = w != 0 ? (walk_z[iz+oz] - z)*winv : veryFar;
-    EGS_Float tr;
-    int dr;
-// The next cylinder. A photon that only grazes the inner one, for less than
-    // 1E-9 cm, does not enter it: if it did, the walk could end where it started.
-    const EGS_Float min_chord = 1e-9;
-    auto nextCylinder = [&]() {
-        tr = veryFar;
-        dr = 1;
-        if (a <= 0) {
-            return;
-        }
-        if (inward) {
-            const EGS_Float q = c - walk_r2[jr], d = b*b - a*q;
-            if (jr > 0 && d > 0 && 2*sqrt(d) > min_chord*a) {
-                dr = -1;
-                tr = q/(sqrt(d) - b);
-                return;
-            }
-            inward = false;
-        }
-        const EGS_Float q = walk_r2[jr+1] - c, d = sqrt(max((EGS_Float)0, b*b + a*q));
-        tr = b > 0 ? q/(b + d) : (d - b)/a;
-    };
-    nextCylinder();
-
-    EB_Phantom *phant = phantom_geoms[0];
     const int imed = the_useful->medium-1;
     EGS_Interpolator *interp = imed < (int)media_muen_by_index.size() ? media_muen_by_index[imed] : 0;
     // ausgab extrapolates the muen data or stops: leave it to a normal step
     if (interp && (the_epcont->gle > interp->getXmax() || the_epcont->gle < interp->getXmin() - 1E-6)) {
         return false;
     }
+    const EGS_Float f = (interp ? interp->interpolateFast(the_epcont->gle) : 0)*the_stack->E[np]*the_stack->wt[np];
+
+    const vector<EGS_Float> *bounds = walk_bounds;
+    const int *n = walk_n;
+    if (walk_grid == WALK_XYZ) {
+        WalkPathXYZ path(WalkPlanes(bounds[0], n[0], ireg % n[0], x, u),
+                         WalkPlanes(bounds[1], n[1], (ireg/n[0]) % n[1], y, v),
+                         WalkPlanes(bounds[2], n[2], ireg/(n[0]*n[1]), z, w));
+        return walkAlong(path, tend, tsrc, f);
+    }
+    if (walk_grid == WALK_SPHERES) {
+        WalkPathSpheres path(WalkRadii(bounds[0], n[0], ireg, a + w*w, b + z*w, c + z*z));
+        return walkAlong(path, tend, tsrc, f);
+    }
+    WalkPathRZ path(WalkPlanes(bounds[0], n[0], ireg % n[0], z, w),
+                    WalkRadii(bounds[1], n[1], ireg/n[0], a, b, c));
+    return walkAlong(path, tend, tsrc, f);
+}
+
+/* Takes the photon to its interaction at tend, or to the last boundary before a
+ * voxel where it must take a normal step. tsrc is the distance to the cylinder
+ * around the source, f the dose times the volume for a tracklength of 1 cm */
+template <class Path>
+bool EB_Application::walkAlong(Path &path, EGS_Float tend, EGS_Float tsrc, EGS_Float f) {
+
+    const int np = the_stack->np-1;
+    EB_Phantom *phant = phantom_geoms[0];
     EGS_Particle p;
     p.latch = the_stack->latch[np];
-    const EGS_Float f = (interp ? interp->interpolateFast(the_epcont->gle) : 0)*the_stack->E[np]*the_stack->wt[np];
 
     EGS_Float t = 0;
     int nvox = 0;
     while (true) {
-        const bool plane = tz < tr;
-        EGS_Float tnext = max(t, plane ? tz : tr);
-        int iz1 = plane ? iz + dz : iz, jr1 = plane ? jr : jr + dr;
+        const EGS_Float tnext = max(t, path.distance());
         const bool last = tnext >= tend;
         // leave these to a normal step, from the boundary where the photon is now
-        if (min(tnext, tend) >= tsrc || (!last && (iz1 < 0 || iz1 >= walk_nz || jr1 >= walk_nr))) {
+        if (min(tnext, tend) >= tsrc || (!last && path.leaves())) {
             if (!nvox) {
                 return false;
             }
@@ -2639,7 +2817,7 @@ bool EB_Application::photonWalk() {
         if (last && !nvox) {
             return false; // no boundary on the way
         }
-        const int ir = iz + walk_nz*jr;
+        const int ir = path.region();
         const EGS_Float vol = phant->getScoringVolume(ir);
         if (vol > 0) {
             phant->scoreTlen(ir, f*((last ? tend : tnext) - t)/vol, &p);
@@ -2649,19 +2827,14 @@ bool EB_Application::photonWalk() {
             break;
         }
         t = tnext;
-        iz = iz1;
-        jr = jr1;
-        if (plane) {
-            tz = (walk_z[iz+oz] - z)*winv;
-        }
-        else {
-            nextCylinder();
-        }
+        path.cross();
     }
 
     // nothing but the phantom may be on the way: see setupPhotonWalk()
-    const EGS_Vector end(x + u*the_epcont->ustep, y + v*the_epcont->ustep, z + w*the_epcont->ustep);
-    if (geometry->isWhere(end) >= walk_nz*walk_nr) {
+    const EGS_Float ustep = the_epcont->ustep;
+    const EGS_Vector end(the_stack->x[np] + the_stack->u[np]*ustep, the_stack->y[np] + the_stack->v[np]*ustep,
+                         the_stack->z[np] + the_stack->w[np]*ustep);
+    if (geometry->isWhere(end) >= walk_nreg) {
         egsFatal("\nThis simulation cannot use 'photon walk = yes': %s.\n"
                  "With 'photon walk = no', photons take a step for each voxel.\n", walkSourceOutside(end).c_str());
     }
@@ -2669,8 +2842,8 @@ bool EB_Application::photonWalk() {
     walk_count++;
     walk_voxels += nvox;
     walk_scored = true;
-    const int inew = iz + walk_nz*jr;
-    if (inew != ireg) {
+    const int inew = path.region();
+    if (inew != the_stack->ir[np]-2) {
         the_epcont->irnew = inew + 2;
         the_useful->medium_new = the_useful->medium;
         enterNewRegion();
@@ -4489,7 +4662,7 @@ extern "C" {
         // Variance reduction
         auto vrPtr = appInput->addBlockInput("variance reduction");
         vrPtr->setAppName(app);
-        vrPtr->addSingleInput("photon walk", false, "Whether photons cross several voxels of an rz phantom in one step, which is faster. The phantom must be of one medium, with one source location in it. Defaults to no.", eb_yes_no);
+        vrPtr->addSingleInput("photon walk", false, "Whether photons cross several voxels of an rz, xyz or spherical phantom in one step, which is faster. The phantom must be of one medium, with one source location in it. Defaults to no.", eb_yes_no);
         auto globalRRPtr = vrPtr->addSingleInput("global range rejection", false, "Whether to use range rejection outside of the sources. Defaults to yes.", eb_yes_no);
         vrPtr->addSingleInput("global range rejection max energy", false, "The maximum total energy in MeV (including rest mass) of electrons that range rejection is applied to outside of the sources. At least 0.512; defaults to 2.511.")->addDependency(globalRRPtr, "yes");
         auto sourceRRPtr = vrPtr->addSingleInput("source range rejection", false, "Whether to use range rejection inside the sources. Defaults to no.", eb_yes_no);
