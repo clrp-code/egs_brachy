@@ -2423,17 +2423,33 @@ void EB_Application::initPhotonWalk(EGS_Input *vr) {
 /* returns the reason why the simulation cannot use the photon walk, empty if it can */
 string EB_Application::setupPhotonWalk() {
 
-    if (phantom_geoms.size() != 1 || nsources != 1 || run_mode != RM_NORMAL) {
-        return "it needs one phantom, one source location and run mode = normal";
+    if (run_mode != RM_NORMAL) {
+        return "it needs 'run mode = normal'";
     }
-    if (!score_tlen || extra_scoring_reg.size() || spectrum_scorers.size() || phsp) {
-        return "it needs tracklength scoring, and cannot be used with extra scoring regions, spectra or a phase space";
+    if (phantom_geoms.size() != 1) {
+        return "it needs one phantom";
+    }
+    if (nsources != 1) {
+        return "it needs one source location";
+    }
+    if (!score_tlen) {
+        return "it needs 'score tracklength dose = yes'";
+    }
+    if (extra_scoring_reg.size()) {
+        return "it has extra scoring regions";
+    }
+    if (spectrum_scorers.size()) {
+        return "it scores a spectrum";
+    }
+    if (phsp) {
+        return "it scores a phase space";
     }
     if (!walk_src_known) {
-        return "it needs a source volume correction with a shape (box, cylinder or sphere) that holds the whole source";
+        return "it needs a source volume correction with a shape that is a box, a cylinder or a sphere\n"
+               "and holds the whole source (a warning above tells if the shape does not)";
     }
     if (containsDynamic()) {
-        return "it cannot be used with moving geometries or sources";
+        return "it has moving geometries or sources";
     }
 
     EGS_BaseGeometry *g = phantom_geoms[0]->geometry;
@@ -2462,13 +2478,43 @@ string EB_Application::setupPhotonWalk() {
             }
         }
     }
-    // everything that is not the phantom must be in the source, which the cylinder holds
+    // everything that is not the phantom must be in the source
     for (int ir=walk_nz*walk_nr; ir<geometry->regions(); ir++) {
         if (geometry->isRealRegion(ir) && !ginfo.isSource(ir)) {
             return "a geometry other than the phantom is not in 'source geometries'";
         }
     }
+
+    // ... and in the cylinder. checkSourcesInShape() does not see a part that is
+    // diagonal to the shape, so look at a million points or more, as many in each
+    // voxel. What is too small for this is found by photonWalk().
+    const int npoint = max(16, 1000000/(walk_nz*walk_nr));
+    const double golden = 0.6180339887498949;
+    double phi = 0, along = 0;
+    for (int ir=0; ir<walk_nz*walk_nr; ir++) {
+        const int i = ir % walk_nz, j = ir / walk_nz;
+        for (int k=0; k<npoint; k++) {
+            phi = fmod(phi + golden, 1.);
+            along = fmod(along + 0.7548776662466927, 1.);
+            const EGS_Float r = sqrt(walk_r2[j] + (walk_r2[j+1] - walk_r2[j])*(k + 0.5)/npoint);
+            EGS_Vector x(r*cos(2*M_PI*phi), r*sin(2*M_PI*phi), walk_z[i] + (walk_z[i+1] - walk_z[i])*along);
+            if (!inWalkCylinder(x) && geometry->isWhere(x) >= walk_nz*walk_nr) {
+                return walkSourceOutside(x);
+            }
+        }
+    }
     return "";
+}
+
+bool EB_Application::inWalkCylinder(const EGS_Vector &x) const {
+    return x.x*x.x + x.y*x.y < walk_src_r2 && x.z > walk_src_z0 && x.z < walk_src_z1;
+}
+
+string EB_Application::walkSourceOutside(const EGS_Vector &x) const {
+    char text[256];
+    snprintf(text, sizeof(text), "a part of the source geometries, at (%.4g, %.4g, %.4g) cm, is outside the\n"
+             "shape of the source volume correction", x.x, x.y, x.z);
+    return text;
 }
 
 /* The free path of the photon is sampled as for normal steps, and the medium is
@@ -2541,20 +2587,28 @@ bool EB_Application::photonWalk() {
     EGS_Float tz = w != 0 ? (walk_z[iz+oz] - z)*winv : veryFar;
     EGS_Float tr;
     int dr;
-#define WALK_NEXT_R \
-    tr = veryFar; dr = 1; \
-    if (a > 0) { \
-        if (inward) { \
-            EGS_Float q = c - walk_r2[jr], d = b*b - a*q; \
-            if (jr > 0 && d > 0) { dr = -1; tr = q/(sqrt(d) - b); } \
-            else { inward = false; } \
-        } \
-        if (!inward) { \
-            EGS_Float q = walk_r2[jr+1] - c, d = sqrt(max((EGS_Float)0, b*b + a*q)); \
-            tr = b > 0 ? q/(b + d) : (d - b)/a; \
-        } \
-    }
-    WALK_NEXT_R
+// The next cylinder. A photon that only grazes the inner one, for less than
+    // 1E-9 cm, does not enter it: if it did, the walk could end where it started.
+    const EGS_Float min_chord = 1e-9;
+    auto nextCylinder = [&]() {
+        tr = veryFar;
+        dr = 1;
+        if (a <= 0) {
+            return;
+        }
+        if (inward) {
+            const EGS_Float q = c - walk_r2[jr], d = b*b - a*q;
+            if (jr > 0 && d > 0 && 2*sqrt(d) > min_chord*a) {
+                dr = -1;
+                tr = q/(sqrt(d) - b);
+                return;
+            }
+            inward = false;
+        }
+        const EGS_Float q = walk_r2[jr+1] - c, d = sqrt(max((EGS_Float)0, b*b + a*q));
+        tr = b > 0 ? q/(b + d) : (d - b)/a;
+    };
+    nextCylinder();
 
     EB_Phantom *phant = phantom_geoms[0];
     const int imed = the_useful->medium-1;
@@ -2601,10 +2655,16 @@ bool EB_Application::photonWalk() {
             tz = (walk_z[iz+oz] - z)*winv;
         }
         else {
-            WALK_NEXT_R
+            nextCylinder();
         }
     }
-#undef WALK_NEXT_R
+
+    // nothing but the phantom may be on the way: see setupPhotonWalk()
+    const EGS_Vector end(x + u*the_epcont->ustep, y + v*the_epcont->ustep, z + w*the_epcont->ustep);
+    if (geometry->isWhere(end) >= walk_nz*walk_nr) {
+        egsFatal("\nThis simulation cannot use 'photon walk = yes': %s.\n"
+                 "With 'photon walk = no', photons take a step for each voxel.\n", walkSourceOutside(end).c_str());
+    }
 
     walk_count++;
     walk_voxels += nvox;

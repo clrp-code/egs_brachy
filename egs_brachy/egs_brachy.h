@@ -231,6 +231,8 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool walk_src_known; ///< the cylinder was found
     void initPhotonWalk(EGS_Input *vr);
     string setupPhotonWalk();
+    bool inWalkCylinder(const EGS_Vector &x) const;
+    string walkSourceOutside(const EGS_Vector &x) const; ///< the message for a part of the source at x
 
     GeomInfo ginfo; ///< meta data about the geometries
 

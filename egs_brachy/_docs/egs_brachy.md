@@ -1615,7 +1615,8 @@ all of the following:
 - an `egs_rz` phantom of one medium, without density scaling, and with nothing in
   it except the source geometries;
 - a source volume correction whose shape is a box, a cylinder or a sphere that
-  holds the whole source: photons take normal steps in and around it;
+  holds everything listed in `source geometries`: photons take normal steps in
+  and around it;
 - `score tracklength dose = yes`, without extra scoring regions, spectra, phase
   space scoring or ausgab objects;
 - no moving geometries or sources.
