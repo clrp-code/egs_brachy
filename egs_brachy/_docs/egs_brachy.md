@@ -2081,6 +2081,15 @@ If `score scatter dose` is enabled, egs\_brachy will score primary, single
 scattered and multiple scattered dose (normalized to total radiant energy) and
 output them to 3ddose files with the format `{input_file}_{phantom_name}.{pr,ss,ms,to}.3ddose`
 The units of the doses are Gray per radiant energy (Gy/R) or simply inverse grams (g^-1).
+The radiant energy is the sum of the kinetic energies of all particles that leave the source.
+
+A particle that leaves the source is primary until it interacts outside of the source.
+The interactions that count are those of photons and the annihilation of positrons.
+Each one counts once: the fluorescent photons that follow a first interaction are single-scattered,
+as is the Compton-scattered photon. A Compton event that EGSnrc rejects
+(`Bound Compton scattering = On`) leaves the photon as it was, and does not count.
+Bremsstrahlung does not count: the photons stay in the category of their electron.
+The same holds for the fluorescent photons that follow electron impact ionization.
 
 Note that for voxels with volume corrections, the uncertainty in the 3ddose
 file represents the total uncertainty of the calculation which is the error on

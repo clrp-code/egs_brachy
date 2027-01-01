@@ -1,0 +1,94 @@
+# Rejected samplings of bound Compton scattering. See test.py.
+
+:start run control:
+    ncase = 400000
+:stop run control:
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 51 27
+:stop rng definition:
+
+:start media definition:
+    AE = 0.521
+    UE = 2.511
+    AP = 0.001
+    UP = 2.000
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_spheres
+        radii = 2 4 6
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = source
+        library = egs_spheres
+        radii = 0.001
+        :start media input:
+            media = AIR_TG43
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = phantom_w_source
+        library = egs_genvelope
+        base geometry = phantom
+        inscribed geometries = source
+    :stop geometry:
+
+    source geometries = source
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start source definition:
+    :start source:
+        name = point
+        library = egs_point_source
+        position = 0 0 0
+        charge = 0
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.030
+        :stop spectrum:
+    :stop source:
+
+    :start transformations:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = point
+:stop source definition:
+
+:start scoring options:
+    score tracklength dose = yes
+    score scatter dose = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:
+
+:start MC transport parameter:
+    Global ECUT = 1.512
+    Global PCUT = 0.001
+    Bound Compton Scattering = On
+:stop MC transport parameter:
+
+:start variance reduction:
+    split brem photons = 1
+    russian roulette = no
+:stop variance reduction:

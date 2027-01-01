@@ -145,6 +145,9 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool score_tlen;   ///< true when tracklength estimator is enabled
     bool score_edep;   ///< true when energy deposition is enabled
     bool score_scat;   ///< true when scatter scoring is enabled
+    int compton_np;          ///< stack size, latch and energy of the photon before
+    int compton_latch;       ///< the last Compton event outside of the sources
+    EGS_Float compton_E;     ///< (scatter scoring only)
 
     string output_egsdat_format; ///< text or gzip
 
@@ -366,6 +369,9 @@ public:
         phsp_hist_start_set(false),
         score_edep(0),
         score_scat(0),
+        compton_np(0),
+        compton_latch(0),
+        compton_E(0),
         metadata_writer(this),
         output_3ddose_files(true),
         n_egsdat_read(0),
