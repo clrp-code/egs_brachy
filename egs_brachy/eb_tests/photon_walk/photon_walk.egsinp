@@ -1,0 +1,116 @@
+# Photons that cross several voxels of an rz phantom in one step. See test.py.
+
+:start run control:
+    ncase = 100000
+:stop run control:
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 51 27
+:stop rng definition:
+
+:start media definition:
+    AE = 0.521
+    UE = 2.511
+    AP = 0.001
+    UP = 2.000
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+
+    # voxels of different sizes
+    :start geometry:
+        name = phantom
+        library = egs_rz
+        radii = 0.1 0.25 0.3 0.7 1 2 3
+        z-planes = -3 -2 -1.2 -1 -0.6 -0.5 -0.2 0 0.1 0.3 0.5 1 1.1 2 3
+        :start media input:
+            media = WATER_0.998
+        :stop media input:
+    :stop geometry:
+
+    # dense, not in the middle of the phantom, and across several voxels
+    :start geometry:
+        name = source
+        library = egs_rz
+        radii = 0.4
+        z-planes = -0.35 0.75
+        :start media input:
+            media = Ti10W90
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = phantom_w_source
+        library = egs_genvelope
+        base geometry = phantom
+        inscribed geometries = source
+    :stop geometry:
+
+    source geometries = source
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start volume correction:
+    :start source volume correction:
+        correction type = correct
+        density of random points (cm^-3) = 1E5
+        :start shape:
+            library = egs_cylinder_shape
+            radius = 0.401
+            height = 1.102
+            midpoint = 0 0 0.2
+            axis = 0 0 1
+        :stop shape:
+    :stop source volume correction:
+:stop volume correction:
+
+:start source definition:
+    # at the surface of the source, so that photons leave it on one side and
+    # come back to it on all
+    :start source:
+        name = surface
+        library = egs_point_source
+        position = 0.3999 0 0.3
+        charge = 0
+        :start spectrum:
+            type = monoenergetic
+            energy = 0.4
+        :stop spectrum:
+    :stop source:
+
+    :start transformations:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = surface
+:stop source definition:
+
+:start scoring options:
+    score tracklength dose = yes
+    score energy deposition = no
+    score scatter dose = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = WATER_0.998
+:stop scoring options:
+
+:start MC transport parameter:
+    Global ECUT = 2.511
+    Global PCUT = 0.001
+    Rayleigh Scattering = On
+    Bound Compton Scattering = On
+    Atomic Relaxations = On
+:stop MC transport parameter:
+
+:start variance reduction:
+    photon walk = yes
+:stop variance reduction:

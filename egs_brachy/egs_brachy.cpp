@@ -815,6 +815,7 @@ int EB_Application::correctVolumes() {
     EGS_Input *vol_cor_inp = input->takeInputItem("volume correction");
 
     const bool has_block = vol_cor_inp != 0;
+    walk_src_known = false;
     if (has_block) {
 
         // read these before the corrections, which can take a while, to stop
@@ -832,6 +833,10 @@ int EB_Application::correctVolumes() {
                                      superposition ? &envelope_sources : 0);
 
         source_vc_results = vc.runSourceCorrection(timing_blocks);
+
+        EGS_Float walk_src_r = 0;
+        walk_src_known = vc.getSourceCylinder(walk_src_r, walk_src_z0, walk_src_z1);
+        walk_src_r2 = walk_src_r*walk_src_r;
 
         gen_vc_results = vc.runGeneralCorrection(timing_blocks);
         if (superposition) {
@@ -1555,6 +1560,12 @@ int EB_Application::initVarianceReduction() {
     egsInformation("\n\negs_brachy Variance Reduction Information\n%s\n\n",string(80,'=').c_str());
 
     EGS_Input *vr = input->takeInputItem("variance reduction");
+    do_walk = false;
+    walk_scored = false;
+    walk_count = walk_voxels = 0;
+    if (vr) {
+        initPhotonWalk(vr);
+    }
 
     /* Range rejection on by default in non source objects
      * and off in any source objects */
@@ -2391,11 +2402,297 @@ EGS_Float EB_Application::muenOutsideData(const EGS_Interpolator *interp, EGS_Fl
     return muen1*pow(muen1/muen0, (gle - x1)/(x1 - x0));
 }
 
+void EB_Application::initPhotonWalk(EGS_Input *vr) {
+
+    vector<string> yn;
+    yn.push_back("no");
+    yn.push_back("yes");
+    do_walk = vr->getInput("photon walk", yn, 0) == 1;
+    egsInformation("Photon walk                                      = %s\n", do_walk ? "Yes" : "No");
+    if (do_walk) {
+        string problem = setupPhotonWalk();
+        if (!problem.empty()) {
+            egsFatal("\nThis simulation cannot use 'photon walk = yes': %s.\n"
+                     "With 'photon walk = no', photons take a step for each voxel.\n", problem.c_str());
+        }
+        egsInformation("Photon walk, cylinder around the source          = radius %g cm, z from %g to %g cm\n",
+                       sqrt(walk_src_r2), walk_src_z0, walk_src_z1);
+    }
+}
+
+/* returns the reason why the simulation cannot use the photon walk, empty if it can */
+string EB_Application::setupPhotonWalk() {
+
+    if (run_mode != RM_NORMAL) {
+        return "it needs 'run mode = normal'";
+    }
+    if (phantom_geoms.size() != 1) {
+        return "it needs one phantom";
+    }
+    if (nsources != 1) {
+        return "it needs one source location";
+    }
+    if (!score_tlen) {
+        return "it needs 'score tracklength dose = yes'";
+    }
+    if (extra_scoring_reg.size()) {
+        return "it has extra scoring regions";
+    }
+    if (spectrum_scorers.size()) {
+        return "it scores a spectrum";
+    }
+    if (phsp) {
+        return "it scores a phase space";
+    }
+    if (!walk_src_known) {
+        return "it needs a source volume correction with a shape that is a box, a cylinder or a sphere\n"
+               "and holds the whole source (a warning above tells if the shape does not)";
+    }
+    if (containsDynamic()) {
+        return "it has moving geometries or sources";
+    }
+
+    EGS_BaseGeometry *g = phantom_geoms[0]->geometry;
+    if (g->getType() != "EGS_RZ" || geometry->hasRhoScaling()) {
+        return "it needs an rz phantom without density scaling";
+    }
+    walk_nz = g->getNRegDir(0);
+    walk_nr = g->getNRegDir(1);
+    for (int i=0; i<=walk_nz; i++) {
+        walk_z.push_back(g->getBound(0,i));
+    }
+    for (int i=0; i<=walk_nr; i++) {
+        walk_r2.push_back(g->getBound(1,i)*g->getBound(1,i));
+    }
+
+    // the walk relies on this numbering, at this position, and on one medium
+    for (int j=0; j<walk_nr; j++) {
+        EGS_Float r = 0.5*(sqrt(walk_r2[j]) + sqrt(walk_r2[j+1]));
+        for (int i=0; i<walk_nz; i++) {
+            int ir = i + walk_nz*j;
+            EGS_Vector x(r, 0, 0.5*(walk_z[i]+walk_z[i+1]));
+            bool in_cyl = r*r < walk_src_r2 && x.z > walk_src_z0 && x.z < walk_src_z1;
+            if (g->isWhere(x) != ir || ginfo.phantomRegFromRegion(ir) != ir ||
+                    geometry->medium(ir) != geometry->medium(0) || (!in_cyl && geometry->isWhere(x) != ir)) {
+                return "the phantom must be the envelope of the sources, of one medium, with nothing else in it";
+            }
+        }
+    }
+    // everything that is not the phantom must be in the source
+    for (int ir=walk_nz*walk_nr; ir<geometry->regions(); ir++) {
+        if (geometry->isRealRegion(ir) && !ginfo.isSource(ir)) {
+            return "a geometry other than the phantom is not in 'source geometries'";
+        }
+    }
+
+    // ... and in the cylinder. checkSourcesInShape() does not see a part that is
+    // diagonal to the shape, so look at a million points or more, as many in each
+    // voxel. What is too small for this is found by photonWalk().
+    const int npoint = max(16, 1000000/(walk_nz*walk_nr));
+    const double golden = 0.6180339887498949;
+    double phi = 0, along = 0;
+    for (int ir=0; ir<walk_nz*walk_nr; ir++) {
+        const int i = ir % walk_nz, j = ir / walk_nz;
+        for (int k=0; k<npoint; k++) {
+            phi = fmod(phi + golden, 1.);
+            along = fmod(along + 0.7548776662466927, 1.);
+            const EGS_Float r = sqrt(walk_r2[j] + (walk_r2[j+1] - walk_r2[j])*(k + 0.5)/npoint);
+            EGS_Vector x(r*cos(2*M_PI*phi), r*sin(2*M_PI*phi), walk_z[i] + (walk_z[i+1] - walk_z[i])*along);
+            if (!inWalkCylinder(x) && geometry->isWhere(x) >= walk_nz*walk_nr) {
+                return walkSourceOutside(x);
+            }
+        }
+    }
+    return "";
+}
+
+bool EB_Application::inWalkCylinder(const EGS_Vector &x) const {
+    return x.x*x.x + x.y*x.y < walk_src_r2 && x.z > walk_src_z0 && x.z < walk_src_z1;
+}
+
+string EB_Application::walkSourceOutside(const EGS_Vector &x) const {
+    char text[256];
+    snprintf(text, sizeof(text), "a part of the source geometries, at (%.4g, %.4g, %.4g) cm, is outside the\n"
+             "shape of the source volume correction", x.x, x.y, x.z);
+    return text;
+}
+
+/* The free path of the photon is sampled as for normal steps, and the medium is
+ * the same everywhere, so the photon goes straight to its next interaction. The
+ * planes and cylinders on the way are found from the equations of the line, and
+ * the tracklength in each voxel is scored here instead of in ausgab. */
+bool EB_Application::photonWalk() {
+
+    walk_scored = false;
+    if (!do_walk) {
+        return false;
+    }
+    // these are set up after initPhotonWalk()
+    if (a_objects_list.size() > 0) {
+        egsFatal("\nThis simulation cannot use 'photon walk = yes': it has ausgab objects, which score step by step.\n"
+                 "With 'photon walk = no', photons take a step for each voxel.\n");
+    }
+
+    const int np = the_stack->np-1;
+    const int ireg = the_stack->ir[np]-2;
+    if (ireg < 0 || ireg >= walk_nz*walk_nr || the_stack->wt[np] <= 0 || the_useful->medium <= 0) {
+        return false;
+    }
+
+    const EGS_Float x = the_stack->x[np], y = the_stack->y[np], z = the_stack->z[np];
+    const EGS_Float u = the_stack->u[np], v = the_stack->v[np], w = the_stack->w[np];
+    const EGS_Float a = u*u + v*v, b = x*u + y*v, c = x*x + y*y;
+    const EGS_Float tend = the_epcont->ustep;
+
+    // distance to the cylinder around the source: the walk ends before the
+    // voxel in which the photon reaches it
+    EGS_Float tsrc = veryFar;
+    {
+        EGS_Float t0 = 0, t1 = tend;
+        bool hit = true;
+        if (w != 0) {
+            EGS_Float ta = (walk_src_z0 - z)/w, tb = (walk_src_z1 - z)/w;
+            t0 = max(t0, min(ta, tb));
+            t1 = min(t1, max(ta, tb));
+        }
+        else {
+            hit = z >= walk_src_z0 && z <= walk_src_z1;
+        }
+        if (hit && t0 <= t1) {
+            EGS_Float d = b*b - a*(c - walk_src_r2);
+            if (a > 0 && d >= 0) {
+                d = sqrt(d);
+                t0 = max(t0, (-b - d)/a);
+                t1 = min(t1, (-b + d)/a);
+            }
+            else {
+                hit = c <= walk_src_r2;
+            }
+            if (hit && t0 <= t1) {
+                tsrc = t0;
+            }
+        }
+    }
+    if (tsrc <= 0) {
+        return false;
+    }
+
+    int iz = ireg % walk_nz, jr = ireg / walk_nz;
+    const int dz = w > 0 ? 1 : -1;
+    const int oz = w > 0 ? 1 : 0;
+    const EGS_Float winv = w != 0 ? 1/w : 0;
+    bool inward = b < 0;
+
+    // distances from the start to the next plane and to the next cylinder
+    EGS_Float tz = w != 0 ? (walk_z[iz+oz] - z)*winv : veryFar;
+    EGS_Float tr;
+    int dr;
+// The next cylinder. A photon that only grazes the inner one, for less than
+    // 1E-9 cm, does not enter it: if it did, the walk could end where it started.
+    const EGS_Float min_chord = 1e-9;
+    auto nextCylinder = [&]() {
+        tr = veryFar;
+        dr = 1;
+        if (a <= 0) {
+            return;
+        }
+        if (inward) {
+            const EGS_Float q = c - walk_r2[jr], d = b*b - a*q;
+            if (jr > 0 && d > 0 && 2*sqrt(d) > min_chord*a) {
+                dr = -1;
+                tr = q/(sqrt(d) - b);
+                return;
+            }
+            inward = false;
+        }
+        const EGS_Float q = walk_r2[jr+1] - c, d = sqrt(max((EGS_Float)0, b*b + a*q));
+        tr = b > 0 ? q/(b + d) : (d - b)/a;
+    };
+    nextCylinder();
+
+    EB_Phantom *phant = phantom_geoms[0];
+    const int imed = the_useful->medium-1;
+    EGS_Interpolator *interp = imed < (int)media_muen_by_index.size() ? media_muen_by_index[imed] : 0;
+    // ausgab extrapolates the muen data or stops: leave it to a normal step
+    if (interp && (the_epcont->gle > interp->getXmax() || the_epcont->gle < interp->getXmin() - 1E-6)) {
+        return false;
+    }
+    EGS_Particle p;
+    p.latch = the_stack->latch[np];
+    const EGS_Float f = (interp ? interp->interpolateFast(the_epcont->gle) : 0)*the_stack->E[np]*the_stack->wt[np];
+
+    EGS_Float t = 0;
+    int nvox = 0;
+    while (true) {
+        const bool plane = tz < tr;
+        EGS_Float tnext = max(t, plane ? tz : tr);
+        int iz1 = plane ? iz + dz : iz, jr1 = plane ? jr : jr + dr;
+        const bool last = tnext >= tend;
+        // leave these to a normal step, from the boundary where the photon is now
+        if (min(tnext, tend) >= tsrc || (!last && (iz1 < 0 || iz1 >= walk_nz || jr1 >= walk_nr))) {
+            if (!nvox) {
+                return false;
+            }
+            the_epcont->ustep = t;
+            break;
+        }
+        if (last && !nvox) {
+            return false; // no boundary on the way
+        }
+        const int ir = iz + walk_nz*jr;
+        const EGS_Float vol = phant->getScoringVolume(ir);
+        if (vol > 0) {
+            phant->scoreTlen(ir, f*((last ? tend : tnext) - t)/vol, &p);
+        }
+        nvox++;
+        if (last) {
+            break;
+        }
+        t = tnext;
+        iz = iz1;
+        jr = jr1;
+        if (plane) {
+            tz = (walk_z[iz+oz] - z)*winv;
+        }
+        else {
+            nextCylinder();
+        }
+    }
+
+    // nothing but the phantom may be on the way: see setupPhotonWalk()
+    const EGS_Vector end(x + u*the_epcont->ustep, y + v*the_epcont->ustep, z + w*the_epcont->ustep);
+    if (geometry->isWhere(end) >= walk_nz*walk_nr) {
+        egsFatal("\nThis simulation cannot use 'photon walk = yes': %s.\n"
+                 "With 'photon walk = no', photons take a step for each voxel.\n", walkSourceOutside(end).c_str());
+    }
+
+    walk_count++;
+    walk_voxels += nvox;
+    walk_scored = true;
+    const int inew = iz + walk_nz*jr;
+    if (inew != ireg) {
+        the_epcont->irnew = inew + 2;
+        the_useful->medium_new = the_useful->medium;
+        enterNewRegion();
+    }
+    return true;
+}
+
+extern __extc__ void F77_OBJ_(eb_photon_howfar,EB_PHOTON_HOWFAR)() {
+    EB_Application *app = static_cast<EB_Application *>(EGS_Application::activeApplication());
+    if (!app->photonWalk()) {
+        egsHowfar();
+    }
+}
+
 int EB_Application::ausgab(int iarg) {
 
     bool is_photon = top_p.q == 0;
     bool is_before_transport = iarg == BeforeTransport;
     bool is_after_transport = iarg == AfterTransport;
+    if (is_after_transport) {
+        walk_scored = false;
+    }
 
     if (is_after_transport && isStuck()) {
         the_stack->latch[the_stack->np - 1] = top_p.latch;
@@ -2542,7 +2839,7 @@ int EB_Application::ausgab(int iarg) {
 
     /* And finally below here we handle dose scoring */
     bool in_vaccuum = the_useful->medium <= 0;
-    bool score_tracklength = score_tlen && is_photon && is_before_transport;
+    bool score_tracklength = score_tlen && is_photon && is_before_transport && !walk_scored;
     bool score_interaction = score_edep && iarg <= ExtraEnergy;
     bool dose_scoring_not_needed = !is_extra_scoring_reg && (!in_phantom || in_vaccuum || !(score_tracklength || score_interaction));
 
@@ -2842,6 +3139,7 @@ EB_JSONObject EB_Application::varianceReductionMetadata() {
     if (the_egsvr->i_play_RR) {
         vr.add("russian roulette survival probability", the_egsvr->prob_RR);
     }
+    vr.add("photon walk", do_walk);
     vr.add("particle recycling", recycle_opts != 0);
     if (recycle_opts) {
         vr.add("times recycled", recycle_opts->nrecycle);
@@ -3016,6 +3314,9 @@ void EB_Application::outputResults() {
 
     timing_blocks.stopTimer();
 
+    if (do_walk) {
+        egsInformation("\nPhoton walks (in this job): %lld, voxels: %lld\n", (long long)walk_count, (long long)walk_voxels);
+    }
     egsInformation("\nStep Counts\n%s\n", sep.c_str());
     EGS_Float total_steps = 0;
 
@@ -4188,6 +4489,7 @@ extern "C" {
         // Variance reduction
         auto vrPtr = appInput->addBlockInput("variance reduction");
         vrPtr->setAppName(app);
+        vrPtr->addSingleInput("photon walk", false, "Whether photons cross several voxels of an rz phantom in one step, which is faster. The phantom must be of one medium, with one source location in it. Defaults to no.", eb_yes_no);
         auto globalRRPtr = vrPtr->addSingleInput("global range rejection", false, "Whether to use range rejection outside of the sources. Defaults to yes.", eb_yes_no);
         vrPtr->addSingleInput("global range rejection max energy", false, "The maximum total energy in MeV (including rest mass) of electrons that range rejection is applied to outside of the sources. At least 0.512; defaults to 2.511.")->addDependency(globalRRPtr, "yes");
         auto sourceRRPtr = vrPtr->addSingleInput("source range rejection", false, "Whether to use range rejection inside the sources. Defaults to no.", eb_yes_no);
