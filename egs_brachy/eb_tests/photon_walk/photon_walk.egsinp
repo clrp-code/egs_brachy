@@ -1,4 +1,4 @@
-# Photons that cross several voxels of an rz phantom in one step. See test.py.
+# Photons that cross several voxels of a phantom in one step. See test.py.
 
 :start run control:
     ncase = 100000

@@ -224,13 +224,18 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     /* photon walk */
     bool do_walk;
     bool walk_scored; ///< the tracklength of the current step is scored already
-    int walk_nz, walk_nr;
-    vector<EGS_Float> walk_z, walk_r2; ///< planes, and squares of the radii (from 0)
+    enum WalkGrid {WALK_RZ, WALK_XYZ, WALK_SPHERES};
+    WalkGrid walk_grid; ///< type of the phantom
+    int walk_nreg; ///< regions of the phantom
+    int walk_n[3]; ///< regions in each direction: z and r, or x, y and z, or r
+    vector<EGS_Float> walk_bounds[3]; ///< planes, or squares of the radii (from 0), in each direction
     EGS_Float walk_src_r2, walk_src_z0, walk_src_z1; ///< cylinder around the source
     EGS_I64 walk_count, walk_voxels;
     bool walk_src_known; ///< the cylinder was found
     void initPhotonWalk(EGS_Input *vr);
     string setupPhotonWalk();
+    EGS_Vector walkPoint(int ir, EGS_Float f0, EGS_Float f1, EGS_Float f2) const; ///< the point of region ir at these fractions (0 to 1) of its volume
+    template <class Path> bool walkAlong(Path &path, EGS_Float tend, EGS_Float tsrc, EGS_Float f);
     bool inWalkCylinder(const EGS_Vector &x) const;
     string walkSourceOutside(const EGS_Vector &x) const; ///< the message for a part of the source at x
 
@@ -559,7 +564,7 @@ public:
     int ausgab(int iarg);
 
     /*! \brief Photon walk: move the photon through several voxels
-     * of a uniform rz phantom in one step, scoring its tracklength in
+     * of a uniform rz, xyz or spherical phantom in one step, scoring its tracklength in
      * each. Returns false, with nothing changed, if it must take a normal step. */
     bool photonWalk();
 

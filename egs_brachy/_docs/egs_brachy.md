@@ -1616,8 +1616,9 @@ The default is `no`. The simulation stops, and says why, if it does not have
 all of the following:
 
 - `run mode = normal`, one phantom and one source location;
-- an `egs_rz` phantom of one medium, without density scaling, and with nothing in
-  it except the source geometries;
+- a phantom of one medium, without density scaling, and with nothing in it except
+  the source geometries: `egs_rz`, `EGS_XYZGeometry`, or `egs_spheres` with the
+  center at the origin;
 - a source volume correction whose shape is a box, a cylinder or a sphere that
   holds everything listed in `source geometries`: photons take normal steps in
   and around it;

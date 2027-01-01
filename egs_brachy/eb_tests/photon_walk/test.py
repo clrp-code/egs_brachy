@@ -1,6 +1,6 @@
 """
 
-The photon walk: photons cross several voxels of an rz phantom in one step.
+The photon walk: photons cross several voxels of a phantom in one step.
 
 The walk scores the tracklength in each voxel on the way and takes the same
 random numbers as the normal steps, one voxel at a time. Without electrons,
@@ -11,13 +11,15 @@ The source is dense, is not in the middle of the phantom and covers several
 voxels, whose sizes differ: a walk that misses the source, a boundary or a part
 of the path changes the dose. The comparison is made for photons of 0.4 MeV in
 water, and of 0.06 MeV in calcification, where fluorescent photons and
-scattered ones of low energy are followed too, and with particle recycling.
+scattered ones of low energy are followed too, and with particle recycling, all
+three in an rz phantom; then in an xyz phantom and in concentric spheres.
 
 The walk cannot be used with all simulations. It must stop, and say why, with
 two source locations, without the shape that tells where the source is, with
-an xyz phantom, with something else than the source in the phantom, with a part
-of the source outside the shape, also if it is diagonal to it, and when a
-spectrum is scored.
+another type of phantom, with spheres that are not centered at the origin, with
+something else than the source in the phantom, with a part of the source outside
+the shape, also if it is diagonal to it (in the three types of phantom), and
+when a spectrum is scored.
 
 """
 
@@ -30,7 +32,8 @@ EGSINP = "photon_walk.egsinp"
 
 MAX_DIFF = 1E-6 # relative, in each voxel
 MIN_VOXELS = 2 # per walk, on average
-MIN_WITH_DOSE = 50 # voxels, of 98: 12 are in the source
+MIN_WITH_DOSE = {"xyz": 300, "spheres": 9} # voxels, of 336 and 12
+MIN_WITH_DOSE_RZ = 50 # of 98: 12 are in the source
 KINDS = ("", ".pr", ".ss", ".ms", ".to")
 NO_WALK = ("photon walk = yes", "photon walk = no")
 RECYCLING = """    :start particle recycling:
@@ -38,6 +41,30 @@ RECYCLING = """    :start particle recycling:
         rotate recycled particles = yes
     :stop particle recycling:
 """
+SHAPE = re.compile(r":start volume correction:.*:stop volume correction:\n", re.S)
+RZ_PHANTOM = """        library = egs_rz
+        radii = 0.1 0.25 0.3 0.7 1 2 3
+        z-planes = -3 -2 -1.2 -1 -0.6 -0.5 -0.2 0 0.1 0.3 0.5 1 1.1 2 3
+"""
+XYZ_PHANTOM = """        library = egs_ndgeometry
+        type = EGS_XYZGeometry
+        x-planes = -3 -1 -0.5 -0.3 0 0.2 0.45 1.1 3
+        y-planes = -3 -0.7 -0.1 0.1 0.35 2 3
+        z-planes = -3 -1.5 -0.5 0.1 0.3 1 2 3
+"""
+SPHERES = """        library = egs_spheres
+        midpoint = 0 0 0
+        radii = 0.05 0.2 0.25 0.5 0.6 0.9 1 1.3 1.7 2 2.5 3
+"""
+BOX_PHANTOM = """        library = egs_box
+        box size = 6
+"""
+BOX_VOLUME = """    :start phantom region volumes:
+        phantom name = phantom
+        region numbers = 0
+        region volumes = 216
+    :stop phantom region volumes:
+:stop volume correction:"""
 CASES = {
     "water": [],
     "calcification": [("media = WATER_0.998\n        :stop", "media = CALCIFICATION_ICRU46\n        :stop"),
@@ -46,19 +73,10 @@ CASES = {
     "recycling": [("ncase = 100000", "ncase = 30000"),
                   ("score scatter dose = yes", "score scatter dose = no"),
                   ("    photon walk = yes\n", "    photon walk = yes\n" + RECYCLING)],
+    "xyz": [(RZ_PHANTOM, XYZ_PHANTOM)],
+    "spheres": [(RZ_PHANTOM, SPHERES)],
 }
 
-SHAPE = re.compile(r":start volume correction:.*:stop volume correction:\n", re.S)
-RZ_PHANTOM = """        library = egs_rz
-        radii = 0.1 0.25 0.3 0.7 1 2 3
-        z-planes = -3 -2 -1.2 -1 -0.6 -0.5 -0.2 0 0.1 0.3 0.5 1 1.1 2 3
-"""
-XYZ_PHANTOM = """        library = egs_ndgeometry
-        type = EGS_XYZGeometry
-        x-planes = -3 -1 1 3
-        y-planes = -3 -1 1 3
-        z-planes = -3 -1 1 3
-"""
 SPECTRUM = """    :start spectrum scoring:
         type = fluence in region
         particle type = photon
@@ -98,20 +116,24 @@ def refused(inp, name):
     """The simulations that did not stop with the reason."""
 
     without_shape = SHAPE.sub("", inp)
+    diagonal = [("    :start geometry:\n        name = phantom_w_source\n", OTHER_GEOMETRY.replace("0 0 -2", "1.5 0 -2")),
+                ("inscribed geometries = source", "inscribed geometries = source other"),
+                ("source geometries = source\n", "source geometries = source other\n")]
     cases = {
+        "diagonal": (inp, diagonal, DIAGONAL_PART),
+        "diagonal_xyz": (inp, [(RZ_PHANTOM, XYZ_PHANTOM)] + diagonal, DIAGONAL_PART),
+        "diagonal_spheres": (inp, [(RZ_PHANTOM, SPHERES)] + diagonal, DIAGONAL_PART),
         "two_locations": (inp, [(ONE_LOCATION, ONE_LOCATION + ONE_LOCATION.replace("0 0 0", "0 0 -1.8")),
                                 ("score scatter dose = yes", "score scatter dose = no")],
                           "it needs one source location"),
         "no_shape": (without_shape, [], "it needs a source volume correction with a shape"),
-        "xyz": (inp, [(RZ_PHANTOM, XYZ_PHANTOM)], "it needs an rz phantom"),
+        "box": (inp, [(RZ_PHANTOM, BOX_PHANTOM), (":stop volume correction:", BOX_VOLUME)],
+                "it needs an rz, xyz or spherical phantom"),
+        "off_center": (inp, [(RZ_PHANTOM, SPHERES.replace("midpoint = 0 0 0", "midpoint = 0 0.001 0"))],
+                       "the center of a spherical phantom must be at the origin"),
         "other": (inp, [("    :start geometry:\n        name = phantom_w_source\n", OTHER_GEOMETRY),
                         ("inscribed geometries = source", "inscribed geometries = source other")],
                   "is not in 'source geometries'"),
-        "diagonal": (inp, [("    :start geometry:\n        name = phantom_w_source\n",
-                            OTHER_GEOMETRY.replace("0 0 -2", "1.5 0 -2")),
-                           ("inscribed geometries = source", "inscribed geometries = source other"),
-                           ("source geometries = source\n", "source geometries = source other\n")],
-                     DIAGONAL_PART),
         "spectrum": (inp, [(":stop scoring options:", SPECTRUM + ":stop scoring options:")], "it scores a spectrum"),
     }
     return [c for c, (text, changes, reason) in cases.items()
@@ -141,7 +163,7 @@ def compare_results(egslst, inp_name):
             walks, voxels = map(int, re.search(r"Photon walks \(in this job\): (\d+), voxels: (\d+)", text).groups())
             actual[case + (kind or " total")] = {"largest difference": diff, "voxels with dose": with_dose,
                                                  "voxels per walk": voxels/max(walks, 1)}
-            passed = (passed and diff < MAX_DIFF and with_dose >= MIN_WITH_DOSE and walks > 0
+            passed = (passed and diff < MAX_DIFF and with_dose >= MIN_WITH_DOSE.get(case, MIN_WITH_DOSE_RZ) and walks > 0
                       and voxels >= MIN_VOXELS*walks)
 
     actual["did not stop"] = refused(inp, inp_name)
