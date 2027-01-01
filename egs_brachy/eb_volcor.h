@@ -293,6 +293,11 @@ public:
      * a box, a cylinder or a sphere. */
     void surroundBounds(int n, EGS_Float distance, vector<EGS_Vector> &points, vector<EGS_Vector> &directions);
 
+    /*! \brief corners of a box that holds the bounding shape
+     *
+     * None for a shape that is not a box, a cylinder or a sphere. */
+    vector<EGS_Vector> boundsCorners();
+
     /*! \brief how far a point is outside a box, cylinder or sphere
      *
      * This is the length to add to the half size (or the radius) of the shape
@@ -491,6 +496,7 @@ class VolumeCorrector {
 
     SourceSwitch *source_switch; ///< the sources of a superposition run, otherwise 0
     bool sources_corrected; ///< has the source volume correction been applied?
+    bool sources_in_shape; ///< does the shape hold all of the sources? (see checkSourcesInShape)
 
     void setupOptions();
 
@@ -518,7 +524,8 @@ public:
 
         transforms(transforms),
         source_switch(superposition_sources),
-        sources_corrected(false) {
+        sources_corrected(false),
+        sources_in_shape(false) {
 
         setupOptions();
 
@@ -542,6 +549,13 @@ public:
             delete base_transform_inv;
         }
     }
+
+    /*! \brief a cylinder along the z axis that holds the source at the first
+     * location, from the shape of the source volume correction
+     *
+     * Call it after runSourceCorrection(). Returns false if the source volume
+     * correction was not run, or if its shape does not hold all of the source. */
+    bool getSourceCylinder(EGS_Float &radius, EGS_Float &zmin, EGS_Float &zmax);
 
     Results runSourceCorrection(EB_TimingTree &timer) {
         timer.addTimer("VolumeCorrector::runSourceCorrection");

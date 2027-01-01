@@ -463,6 +463,24 @@ void Options::surroundBounds(int n, EGS_Float distance, vector<EGS_Vector> &poin
     }
 }
 
+vector<EGS_Vector> Options::boundsCorners() {
+    vector<EGS_Vector> corners;
+    if (half_size.empty()) {
+        return corners;
+    }
+    for (int i = 0; i < 8; i++) {
+        EGS_Vector x(i & 1 ? half_size[0] : -half_size[0],
+                     i & 2 ? half_size[1] : -half_size[1],
+                     i & 4 ? half_size[2] : -half_size[2]);
+        x += centre;
+        if (bounds->getTransform()) {
+            bounds->getTransform()->transform(x);
+        }
+        corners.push_back(x);
+    }
+    return corners;
+}
+
 EGS_Float Options::distanceOutside(EGS_Vector point) {
     if (bounds->getTransform()) {
         bounds->getTransform()->inverseTransform(point);
@@ -1305,6 +1323,29 @@ EGS_Float VolumeCorrector::distanceOutsideShapes(const EGS_Vector &point) {
     return nearest;
 }
 
+bool VolumeCorrector::getSourceCylinder(EGS_Float &radius, EGS_Float &zmin, EGS_Float &zmax) {
+
+    if (!sources_in_shape || transforms.empty()) {
+        return false;
+    }
+    const EGS_Float margin = 1E-3; // cm, more than the tolerance of checkSourcesInShape
+    vector<EGS_Vector> corners = source_opts->boundsCorners();
+    radius = 0;
+    zmin = veryFar;
+    zmax = -veryFar;
+    for (size_t i = 0; i < corners.size(); i++) {
+        EGS_Vector x(corners[i]);
+        transforms[0]->transform(x);
+        radius = max(radius, (EGS_Float)sqrt(x.x*x.x + x.y*x.y));
+        zmin = min(zmin, x.z);
+        zmax = max(zmax, x.z);
+    }
+    radius += margin;
+    zmin -= margin;
+    zmax += margin;
+    return !corners.empty();
+}
+
 // The source volume correction only samples points in its shape, so it leaves
 // out any part of the source geometries outside of it. Warn if there is one:
 // look at points all around the shape at the first source location, and follow
@@ -1356,6 +1397,7 @@ void VolumeCorrector::checkSourcesInShape() {
     }
 
     if (outside.empty()) {
+        sources_in_shape = !points.empty();
         return;
     }
     string parts;
