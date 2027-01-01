@@ -221,6 +221,15 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     bool source_i_do_rr;  ///< enable range rejection in sources
     EGS_Float source_e_max_rr;  ///< max range rejection energy for source objects
 
+    /* photon walk */
+    bool do_walk;
+    bool walk_scored; ///< the tracklength of the current step is scored already
+    int walk_nz, walk_nr;
+    vector<EGS_Float> walk_z, walk_r2; ///< planes, and squares of the radii (from 0)
+    EGS_Float walk_src_r2, walk_src_z0, walk_src_z1; ///< cylinder around the source
+    EGS_I64 walk_count, walk_voxels;
+    void initPhotonWalk(EGS_Input *vr);
+
     GeomInfo ginfo; ///< meta data about the geometries
 
     EB_Phantom *gcr_phantom;  ///< phantom object to use in getCurrentResult (defaults to 1st phantom)
@@ -544,6 +553,11 @@ public:
 
     /*! \brief user scoring of dose, spectra etc */
     int ausgab(int iarg);
+
+    /*! \brief PROTOTYPE of the photon walk. Move the photon through several
+     * voxels of a uniform rz phantom in one step, scoring its tracklength in
+     * each. Returns false, with nothing changed, if it must take a normal step. */
+    bool photonWalk();
 
     /*! \brief Output intermediate results.
      * The egs_brachy version outputs the standard egs++ data

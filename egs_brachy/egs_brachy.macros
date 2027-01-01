@@ -52,6 +52,11 @@ REPLACE {$RANGE-DISCARD;} WITH {;
 };
 
 
+/* PROTOTYPE: photon steps go through photonWalk in egs_brachy.cpp */
+REPLACE {$CALL-HOWFAR-IN-PHOTON;} WITH {;
+  IF( ustep > dnear(np) | wt(np) <= 0 ) [ call eb_photon_howfar; ]
+};
+
 /* Use explicit M and N-shell atomic transitions */
 REPLACE {$EADL_RELAX} WITH {.true.}
 
