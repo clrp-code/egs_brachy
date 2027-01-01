@@ -75,7 +75,7 @@ RADIONUCLIDE_SOURCE = """    :start source:
     simulation source = photons
 """
 
-MEV_PER_G = 1.60217662E-10 # Gy
+MEV_PER_G = 1.602176634E-10 # Gy, EGS_MEV_PER_G_TO_GY of egs_constants.h
 
 JOBS = 2
 
