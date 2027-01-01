@@ -173,6 +173,9 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     int steps_at_same_loc;
     EGS_I64 n_stuck;
 
+    /// photon steps of this run scored at an energy above the muen data
+    EGS_I64 n_above_muen;
+
     /// geometry errors read from egsdat files: of the first part of a restarted
     /// run, or of the combined jobs. run->geomErrorCount only has those of this
     /// job, since the geometry error limit applies to it.
@@ -378,6 +381,7 @@ public:
         n_jobs_combined(0),
         record_n_init(0),
         n_stuck(0),
+        n_above_muen(0),
         n_geom_errors_read(0),
         superpos_geom(0),
         superpos_offset(0),
