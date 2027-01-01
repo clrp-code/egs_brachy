@@ -2049,10 +2049,11 @@ void EB_Application::initScatScoring(EGS_Input *scoring_options) {
             phantom_geoms[p]->enableScatterScoring();
         }
 
-        // must be the same calls as in isScatterCall()
+        // the calls in isScatterCall(), and AfterCompton
         AusgabCall photon_scat_calls[] = {
             BeforeAnnihFlight, BeforeAnnihRest,
-            BeforePair, BeforeCompton, BeforePhoto, BeforeRayleigh
+            BeforePair, BeforeCompton, BeforePhoto, BeforeRayleigh,
+            AfterCompton // not counted: to undo the count of a rejected event
         };
 
         int ncalls = sizeof(photon_scat_calls)/sizeof(photon_scat_calls[0]);
@@ -2417,7 +2418,19 @@ int EB_Application::ausgab(int iarg) {
      * that the interaction produces, fluorescent photons included, so each
      * interaction counts once. */
     if (score_scat && !in_source && isScatterCall(iarg)) {
+        if (iarg == BeforeCompton) {
+            compton_np = the_stack->np;
+            compton_latch = top_p.latch;
+            compton_E = top_p.E;
+        }
         latch_control.addScatter(&top_p);
+    }
+
+    /* With `Bound Compton scattering = On`, EGSnrc can reject the event and
+     * leave the photon as it was: it has not been scattered. */
+    if (score_scat && !in_source && iarg == AfterCompton && is_photon &&
+            the_stack->np == compton_np && top_p.E == compton_E) {
+        top_p.latch = compton_latch;
     }
 
     bool next_is_source = ginfo.isSource(irnew);

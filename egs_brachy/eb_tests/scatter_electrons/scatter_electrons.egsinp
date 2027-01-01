@@ -84,7 +84,8 @@
 
 :start MC transport parameter:
     Global ECUT = 0.521
-    Global PCUT = 0.010
+    Global PCUT = 0.001
+    Electron Impact Ionization = Off
 :stop MC transport parameter:
 
 :start variance reduction:

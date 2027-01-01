@@ -2086,7 +2086,9 @@ The radiant energy is the sum of the kinetic energies of all particles that leav
 A particle that leaves the source is primary until it interacts outside of the source.
 The interactions that count are those of photons and the annihilation of positrons.
 Each one counts once: the fluorescent photons that follow a first interaction are single-scattered,
-as is the Compton-scattered photon. Bremsstrahlung does not count: the photons stay in the category of their electron.
+as is the Compton-scattered photon. A Compton event that EGSnrc rejects
+(`Bound Compton scattering = On`) leaves the photon as it was, and does not count.
+Bremsstrahlung does not count: the photons stay in the category of their electron.
 The same holds for the fluorescent photons that follow electron impact ionization.
 
 Note that for voxels with volume corrections, the uncertainty in the 3ddose

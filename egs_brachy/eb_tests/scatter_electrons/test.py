@@ -14,6 +14,9 @@ produce bremsstrahlung.
    of the electrons must not change that. egs_brachy counted each call of ausgab
    that it turns on, before and after bremsstrahlung, as a scatter.
 
+3. The fluorescent photons that follow electron impact ionization are primary
+   too, like bremsstrahlung. They add to the primary dose near the source.
+
 """
 
 import json
@@ -25,9 +28,11 @@ EGSINP = "scatter_electrons.egsinp"
 
 MAX_ENERGY_DIFF = 2E-5 # relative; the energies are written with 6 digits
 N_SIGMA = 5
+MIN_RATIO_EII = 1.3 # primary dose of the first sphere with / without electron impact ionization
 
 EXPECTED = {"radiant energy / energy escaping sources": 1,
-            "primary dose with russian roulette": "the same within %d standard deviations" % N_SIGMA}
+            "primary dose with russian roulette": "the same within %d standard deviations" % N_SIGMA,
+            "primary dose of the first sphere, with / without impact ionization": "> %g" % MIN_RATIO_EII}
 
 
 def compare_results(egslst, inp_name):
@@ -49,7 +54,16 @@ def compare_results(egslst, inp_name):
     diffs = [(b - a)/((a*ua)**2 + (b*ub)**2)**0.5 if a > 0 and b > 0 else float("inf")
              for a, ua, b, ub in zip(without["doses"], without["uncs"], rr["doses"], rr["uncs"])]
 
-    actual = {"radiant energy / energy escaping sources": ratio, "primary dose with russian roulette": diffs}
-    passed = abs(ratio - 1) < MAX_ENERGY_DIFF and len(diffs) > 0 and all(abs(d) < N_SIGMA for d in diffs)
+    code, text, eii = doses_of_changed_input(
+        inp, inp_name + "_eii", [("Impact Ionization = Off", "Impact Ionization = On")], ".phantom.pr.3ddose")
+    if eii is None:
+        return False, "the run with electron impact ionization failed:\n" + text[-2000:], EXPECTED
+    ratio_eii = eii["doses"][0]/without["doses"][0]
+
+    actual = {"radiant energy / energy escaping sources": ratio,
+              "primary dose with russian roulette": diffs,
+              "primary dose of the first sphere, with / without impact ionization": ratio_eii}
+    passed = (abs(ratio - 1) < MAX_ENERGY_DIFF and len(diffs) > 0 and all(abs(d) < N_SIGMA for d in diffs)
+              and ratio_eii > MIN_RATIO_EII)
 
     return passed, actual, EXPECTED
