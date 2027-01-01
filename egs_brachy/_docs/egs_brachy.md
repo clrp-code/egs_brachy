@@ -1600,6 +1600,10 @@ numbers. It makes simulations with many small voxels faster: about 4 to 5 times
 for photons only, and about 2 times for Co-60 with electron transport, in a
 phantom with voxels of 0.1 mm.
 
+The walk changes only the CPU time: the variance for a given number of histories
+stays the same. The input is in the `variance reduction` block with the other
+options that make simulations more efficient.
+
 \verbatim
 
 :start variance reduction:
