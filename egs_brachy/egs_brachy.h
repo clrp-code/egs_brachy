@@ -173,8 +173,11 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     int steps_at_same_loc;
     EGS_I64 n_stuck;
 
-    /// photon steps of this run scored at an energy above the muen data
+    /// photon steps of this job scored at an energy above the muen data, the
+    /// highest energy, and the end of the data then (logarithms)
     EGS_I64 n_above_muen;
+    EGS_Float max_gle_above_muen;
+    EGS_Float end_of_muen;
 
     /// geometry errors read from egsdat files: of the first part of a restarted
     /// run, or of the combined jobs. run->geomErrorCount only has those of this
@@ -304,6 +307,10 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     void initEDepScoring(EGS_Input *);
 
     /*! \brief energy deposition scoring initialization  */
+    /*! \brief muen of a photon with an energy outside of the data: extrapolated
+     * above them, or stops the run */
+    EGS_Float muenOutsideData(const EGS_Interpolator *interp, EGS_Float gle);
+
     void initScatScoring(EGS_Input *);
 
     /*! \brief disable all ausgab calls*/
@@ -382,6 +389,8 @@ public:
         record_n_init(0),
         n_stuck(0),
         n_above_muen(0),
+        max_gle_above_muen(-1E30),
+        end_of_muen(0),
         n_geom_errors_read(0),
         superpos_geom(0),
         superpos_offset(0),

@@ -62,7 +62,7 @@
         charge = 1
         :start spectrum:
             type = monoenergetic
-            energy = 0.4
+            energy = 0.2
         :stop spectrum:
     :stop source:
 

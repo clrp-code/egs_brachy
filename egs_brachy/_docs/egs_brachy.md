@@ -678,10 +678,14 @@ The 'scoring options' input block currently has the following keys:
    with a source of higher energies (the data of the library end at 1.5 MeV),
    the simulation stops before it starts. Such a source needs a muen file that
    covers its energies, or `score tracklength dose = no` with
-   `score energy deposition = yes`. With a source of positrons, annihilation
-   in flight can give photons of more energy than the source, by up to 0.77 MeV.
-   Above the data, the coefficient is extrapolated from the last 20% of the
-   energies, and a warning gives the number of photon steps that this was done for.
+   `score energy deposition = yes`. With a source of positrons, the
+   photons from annihilation can have more energy than the source: 0.511 MeV for
+   positrons that stop, and up to 0.77 MeV more than the source for annihilation in
+   flight. Up to twice the highest energy of the data, the coefficient is
+   extrapolated, and a warning in the log of each job gives the number of photon
+   steps and the highest energy (combined and analyzed results do not repeat it).
+   The simulation stops at a photon above that, or below the lowest energy of the
+   data. The energy `UP` of the media should cover the annihilation photons too.
 - 'muen for media': (Optional) a list of the materials that muen data is required for.
    Dose will be set to 0 for any phantom media that don't have muen data
    available. (Can be used instead of or in conjunction with `muen for medium`).

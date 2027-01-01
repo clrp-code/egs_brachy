@@ -1962,8 +1962,8 @@ void EB_Application::initMuenData(EGS_Input *scoring_options) {
         }
 
         // The muen data must reach the highest energy of the source. Only the
-        // photons of positrons that annihilate in flight can have more, see
-        // muenAboveData()
+        // photons of positrons that annihilate can have more, see
+        // muenOutsideData()
         EGS_Float muen_emax = dp.getMaxEnergy(scoring_med);
         if (source && source->getEmax() > muen_emax) {
             egsFatal(
@@ -2353,19 +2353,42 @@ static bool isScatterCall(int iarg) {
     }
 }
 
-/* The mass energy absorption coefficient above the highest energy of the data.
- * The slope, in log-log scale, is that of the last 20% of the energies and not
- * of the last interval, which is so narrow that the noise of the data sets its
- * slope. x is the logarithm of the energy. */
-static EGS_Float muenAboveData(const EGS_Interpolator *interp, EGS_Float x) {
+/* The mass energy absorption coefficient at an energy outside of the data. The
+ * energy is that of the photon of this step, gle its logarithm.
+ *
+ * Above the data, it is extrapolated, up to twice the highest energy. The
+ * slope, in log-log scale, is that of the data from 82% of this energy on and
+ * not that of the last interval, which is so narrow that the noise of the data
+ * sets its slope. Further up, and below the data, the value would be a guess:
+ * the run stops. */
+EGS_Float EB_Application::muenOutsideData(const EGS_Interpolator *interp, EGS_Float gle) {
+
     const EGS_Float x1 = interp->getXmax();
+    const EGS_Float max_extrapolation = log(2.);
+
+    if (gle < interp->getXmin() || gle > x1 + max_extrapolation) {
+        egsFatal("\n\nThe tracklength dose needs the muen data at %g MeV, the energy of a photon in the phantom.\n"
+                 "The muen data of this medium are from %g to %g MeV. Use a muen file that covers the energies of\n"
+                 "the photons. For a source of positrons, these include the annihilation photons of 0.511 MeV and\n"
+                 "more. Or score the energy deposited:\n"
+                 "    score tracklength dose = no\n"
+                 "    score energy deposition = yes\n",
+                 exp(gle), exp(interp->getXmin()), exp(x1));
+    }
+
+    n_above_muen++;
+    if (gle > max_gle_above_muen) {
+        max_gle_above_muen = gle;
+        end_of_muen = x1;
+    }
+
     const EGS_Float x0 = max(interp->getXmin(), x1 - 0.2);
     const EGS_Float muen0 = interp->interpolate(x0);
     const EGS_Float muen1 = interp->interpolate(x1);
     if (x0 >= x1 || muen0 <= 0 || muen1 <= 0) {
         return muen1;
     }
-    return muen1*pow(muen1/muen0, (x - x1)/(x1 - x0));
+    return muen1*pow(muen1/muen0, (gle - x1)/(x1 - x0));
 }
 
 int EB_Application::ausgab(int iarg) {
@@ -2547,13 +2570,11 @@ int EB_Application::ausgab(int iarg) {
         EGS_Float muen_val = 0;
         if (interp) {
             const EGS_Float gle = the_epcont->gle;
-            if (gle <= interp->getXmax()) {
+            // the margin is for the rounding of the lowest energy of the data
+            if (gle <= interp->getXmax() && gle >= interp->getXmin() - 1E-6) {
                 muen_val = interp->interpolateFast(gle);
             } else {
-                // a photon from a positron that annihilated in flight can have
-                // more energy than the source
-                muen_val = muenAboveData(interp, gle);
-                n_above_muen++;
+                muen_val = muenOutsideData(interp, gle);
             }
         }
         EGS_Float tracklength_edep = the_epcont->tvstep*top_p.E*muen_val*top_p.wt;
@@ -2920,9 +2941,10 @@ void EB_Application::outputResults() {
 
     if (n_above_muen > 0) {
         egsWarning("\n\nThe tracklength dose was scored with extrapolated muen data in %lld photon steps of this\n"
-                   "run: the photons had more energy than the highest one of the muen data. This is expected if\n"
-                   "positrons annihilate in flight. A muen file with higher energies avoids the extrapolation.\n",
-                   n_above_muen);
+                   "job, for photons of up to %.4g MeV: the muen data end at %.4g MeV. Only the photons of positrons\n"
+                   "that annihilate have more energy than the source. The closer the two energies, the better the\n"
+                   "extrapolation. A muen file that reaches the higher one avoids it.\n",
+                   n_above_muen, exp(max_gle_above_muen), exp(end_of_muen));
     }
 
 
