@@ -815,6 +815,7 @@ int EB_Application::correctVolumes() {
     EGS_Input *vol_cor_inp = input->takeInputItem("volume correction");
 
     const bool has_block = vol_cor_inp != 0;
+    walk_src_known = false;
     if (has_block) {
 
         // read these before the corrections, which can take a while, to stop
@@ -832,6 +833,10 @@ int EB_Application::correctVolumes() {
                                      superposition ? &envelope_sources : 0);
 
         source_vc_results = vc.runSourceCorrection(timing_blocks);
+
+        EGS_Float walk_src_r = 0;
+        walk_src_known = vc.getSourceCylinder(walk_src_r, walk_src_z0, walk_src_z1);
+        walk_src_r2 = walk_src_r*walk_src_r;
 
         gen_vc_results = vc.runGeneralCorrection(timing_blocks);
         if (superposition) {
@@ -2404,26 +2409,35 @@ void EB_Application::initPhotonWalk(EGS_Input *vr) {
     yn.push_back("yes");
     do_walk = vr->getInput("photon walk", yn, 0) == 1;
     egsInformation("Photon walk (prototype)                          = %s\n", do_walk ? "Yes" : "No");
-    if (!do_walk) {
-        return;
+    if (do_walk) {
+        string problem = setupPhotonWalk();
+        if (!problem.empty()) {
+            egsFatal("\nphoton walk: %s\n", problem.c_str());
+        }
+        egsInformation("Photon walk, cylinder around the source          = radius %g cm, z from %g to %g cm\n",
+                       sqrt(walk_src_r2), walk_src_z0, walk_src_z1);
     }
+}
 
-    vector<EGS_Float> cyl;
-    if (vr->getInput("photon walk source cylinder", cyl) || cyl.size() != 3) {
-        egsFatal("photon walk: needs 'photon walk source cylinder = radius zmin zmax'\n");
+/* returns the reason why the simulation cannot use the photon walk, empty if it can */
+string EB_Application::setupPhotonWalk() {
+
+    if (phantom_geoms.size() != 1 || nsources != 1 || run_mode != RM_NORMAL) {
+        return "it needs one phantom, one source location and run mode = normal";
     }
-    walk_src_r2 = cyl[0]*cyl[0];
-    walk_src_z0 = cyl[1];
-    walk_src_z1 = cyl[2];
-
-    if (phantom_geoms.size() != 1 || nsources != 1 || run_mode != RM_NORMAL || !score_tlen ||
-            extra_scoring_reg.size() || spectrum_scorers.size() || phsp) {
-        egsFatal("photon walk: only for one phantom, one source, a normal run and plain dose scoring\n");
+    if (!score_tlen || extra_scoring_reg.size() || spectrum_scorers.size() || phsp) {
+        return "it needs tracklength scoring, and cannot be used with extra scoring regions, spectra or a phase space";
+    }
+    if (!walk_src_known) {
+        return "it needs a source volume correction with a shape (box, cylinder or sphere) that holds the whole source";
+    }
+    if (containsDynamic()) {
+        return "it cannot be used with moving geometries or sources";
     }
 
     EGS_BaseGeometry *g = phantom_geoms[0]->geometry;
     if (g->getType() != "EGS_RZ" || geometry->hasRhoScaling()) {
-        egsFatal("photon walk: needs an rz phantom without density scaling (this is %s)\n", g->getType().c_str());
+        return "it needs an rz phantom without density scaling";
     }
     walk_nz = g->getNRegDir(0);
     walk_nr = g->getNRegDir(1);
@@ -2440,16 +2454,20 @@ void EB_Application::initPhotonWalk(EGS_Input *vr) {
         for (int i=0; i<walk_nz; i++) {
             int ir = i + walk_nz*j;
             EGS_Vector x(r, 0, 0.5*(walk_z[i]+walk_z[i+1]));
-            if (g->isWhere(x) != ir || ginfo.phantomRegFromRegion(ir) != ir ||
-                    geometry->medium(ir) != geometry->medium(0)) {
-                egsFatal("photon walk: the regions of the phantom are not as expected (region %d)\n", ir);
-            }
             bool in_cyl = r*r < walk_src_r2 && x.z > walk_src_z0 && x.z < walk_src_z1;
-            if (!in_cyl && geometry->isWhere(x) != ir) {
-                egsFatal("photon walk: the source is not inside its cylinder (region %d)\n", ir);
+            if (g->isWhere(x) != ir || ginfo.phantomRegFromRegion(ir) != ir ||
+                    geometry->medium(ir) != geometry->medium(0) || (!in_cyl && geometry->isWhere(x) != ir)) {
+                return "the phantom must be the envelope of the sources, of one medium, with nothing else in it";
             }
         }
     }
+    // everything that is not the phantom must be in the source, which the cylinder holds
+    for (int ir=walk_nz*walk_nr; ir<geometry->regions(); ir++) {
+        if (geometry->isRealRegion(ir) && !ginfo.isSource(ir)) {
+            return "a geometry other than the phantom is not in 'source geometries'";
+        }
+    }
+    return "";
 }
 
 bool EB_Application::photonWalk() {
@@ -2457,6 +2475,10 @@ bool EB_Application::photonWalk() {
     walk_scored = false;
     if (!do_walk) {
         return false;
+    }
+    // these are set up after initPhotonWalk()
+    if (a_objects_list.size() > 0) {
+        egsFatal("\nphoton walk: it cannot be used with ausgab objects, which score step by step\n");
     }
 
     const int np = the_stack->np-1;
@@ -4399,7 +4421,6 @@ extern "C" {
         auto vrPtr = appInput->addBlockInput("variance reduction");
         vrPtr->setAppName(app);
         vrPtr->addSingleInput("photon walk", false, "Prototype: photons cross several voxels of an rz phantom in one step.", eb_yes_no);
-        vrPtr->addSingleInput("photon walk source cylinder", false, "Prototype: radius, zmin and zmax of a cylinder around the source.");
         auto globalRRPtr = vrPtr->addSingleInput("global range rejection", false, "Whether to use range rejection outside of the sources. Defaults to yes.", eb_yes_no);
         vrPtr->addSingleInput("global range rejection max energy", false, "The maximum total energy in MeV (including rest mass) of electrons that range rejection is applied to outside of the sources. At least 0.512; defaults to 2.511.")->addDependency(globalRRPtr, "yes");
         auto sourceRRPtr = vrPtr->addSingleInput("source range rejection", false, "Whether to use range rejection inside the sources. Defaults to no.", eb_yes_no);

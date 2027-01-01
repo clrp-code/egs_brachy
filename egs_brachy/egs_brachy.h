@@ -228,7 +228,9 @@ class APP_EXPORT EB_Application : public EGS_AdvancedApplication {
     vector<EGS_Float> walk_z, walk_r2; ///< planes, and squares of the radii (from 0)
     EGS_Float walk_src_r2, walk_src_z0, walk_src_z1; ///< cylinder around the source
     EGS_I64 walk_count, walk_voxels;
+    bool walk_src_known; ///< the cylinder was found
     void initPhotonWalk(EGS_Input *vr);
+    string setupPhotonWalk();
 
     GeomInfo ginfo; ///< meta data about the geometries
 
