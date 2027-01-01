@@ -2518,7 +2518,7 @@ string EB_Application::setupPhotonWalk() {
     double f0 = 0, f1 = 0, f2 = 0;
     for (int ir=0; ir<walk_nreg; ir++) {
         for (int k=0; k<npoint; k++) {
-            // additive sequence that fills three dimensions evenly
+            // additive sequence, more even than random numbers in most places
             f0 = fmod(f0 + 0.8191725133961645, 1.);
             f1 = fmod(f1 + 0.6710436067037893, 1.);
             f2 = fmod(f2 + 0.5497004779019703, 1.);

@@ -17,7 +17,8 @@ three in an rz phantom; then in an xyz phantom and in concentric spheres.
 The walk cannot be used with all simulations. It must stop, and say why, with
 two source locations, without the shape that tells where the source is, with
 another type of phantom, with spheres that are not centered at the origin, with
-something else than the source in the phantom, with a part of the source outside
+a phantom of two media or with a relative density, with something else than the
+source in the phantom, with a part of the source outside
 the shape, also if it is diagonal to it (in the three types of phantom), and
 when a spectrum is scored.
 
@@ -77,6 +78,7 @@ CASES = {
     "spheres": [(RZ_PHANTOM, SPHERES)],
 }
 
+WATER = "            media = WATER_0.998\n"
 SPECTRUM = """    :start spectrum scoring:
         type = fluence in region
         particle type = photon
@@ -134,6 +136,11 @@ def refused(inp, name):
         "other": (inp, [("    :start geometry:\n        name = phantom_w_source\n", OTHER_GEOMETRY),
                         ("inscribed geometries = source", "inscribed geometries = source other")],
                   "is not in 'source geometries'"),
+        "two_media": (inp, [(RZ_PHANTOM, XYZ_PHANTOM),
+                            (WATER, WATER.replace("0.998\n", "0.998 CALCIFICATION_ICRU46\n            set medium = 5 1\n"))],
+                      "of one medium"),
+        "density": (inp, [(RZ_PHANTOM, XYZ_PHANTOM), (WATER, WATER + "            set relative density = 5 1.1\n")],
+                    "without density scaling"),
         "spectrum": (inp, [(":stop scoring options:", SPECTRUM + ":stop scoring options:")], "it scores a spectrum"),
     }
     return [c for c, (text, changes, reason) in cases.items()
