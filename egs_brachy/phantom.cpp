@@ -49,6 +49,7 @@
 #include "gzstream.h"
 #include "latch.h"
 #include "egs_run_control.h"
+#include "egs_constants.h"
 #include "egs_rz/egs_rz.h"
 
 
@@ -533,7 +534,7 @@ void EB_Phantom::getCurrentScore(int ireg, double &sum, double &sum2) {
 
 double EB_Phantom::getTlenNorm(EGS_I64 histories) {
     double eff_hist_norm = (double)effective_histories/histories;
-    return 1.60217662E-10*nsources*dose_scale/eff_hist_norm;
+    return EGS_MEV_PER_G_TO_GY*nsources*dose_scale/eff_hist_norm;
 }
 
 void EB_Phantom::getResult(EGS_ScoringArray *score, int ireg, string type, EGS_Float &r, EGS_Float &dr) {
@@ -551,9 +552,9 @@ void EB_Phantom::getResult(EGS_ScoringArray *score, int ireg, string type, EGS_F
 
 
     if (type == "tlen") {
-        r *= 1.60217662E-10*nsources*dose_scale/eff_hist_norm;
+        r *= EGS_MEV_PER_G_TO_GY*nsources*dose_scale/eff_hist_norm;
     } else if (type == "edep") {
-        r *= 1.60217662E-10*nsources*dose_scale/eff_hist_norm;
+        r *= EGS_MEV_PER_G_TO_GY*nsources*dose_scale/eff_hist_norm;
     } else { // scatter norm
         r *= (cur_history/total_radiant_e)*nsources*dose_scale/eff_hist_norm;
     }

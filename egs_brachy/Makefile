@@ -41,7 +41,7 @@ CPP_SOURCES = $(C_ADVANCED_SOURCES)
 # Specify here other header files that your user code depends upon.
 #
 
-common_egspp_h = egs_vector.h egs_math.h egs_functions.h
+common_egspp_h = egs_vector.h egs_math.h egs_functions.h egs_constants.h
 
 
 common_eb_deps = $(addprefix $(ABS_EGSPP), $(common_egspp_h))
