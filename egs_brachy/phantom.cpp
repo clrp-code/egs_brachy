@@ -141,7 +141,9 @@ void EB_Phantom::update(EB_Message message, void *data) {
         setHistory(*((EGS_I64 *)data));
     } else if (message == PARTICLE_ESCAPING_SOURCE) {
         EGS_Particle *p = static_cast<EGS_Particle *>(data);
-        total_radiant_e += p->E*p->wt;
+        // radiant energy does not include the rest mass of electrons and positrons
+        const EGS_Float rest_mass = p->q != 0 ? the_useful->prm : 0;
+        total_radiant_e += (p->E - rest_mass)*p->wt;
     }
 }
 

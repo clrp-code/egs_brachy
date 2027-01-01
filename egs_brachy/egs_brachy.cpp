@@ -2049,10 +2049,10 @@ void EB_Application::initScatScoring(EGS_Input *scoring_options) {
             phantom_geoms[p]->enableScatterScoring();
         }
 
+        // must be the same calls as in isScatterCall()
         AusgabCall photon_scat_calls[] = {
-            AfterAnnihFlight, AfterAnnihRest,
-            AfterPair, AfterCompton, AfterPhoto, AfterRayleigh,
-            FluorescentEvent
+            BeforeAnnihFlight, BeforeAnnihRest,
+            BeforePair, BeforeCompton, BeforePhoto, BeforeRayleigh
         };
 
         int ncalls = sizeof(photon_scat_calls)/sizeof(photon_scat_calls[0]);
@@ -2334,6 +2334,23 @@ bool EB_Application::isStuck() {
 
 }
 
+/* Whether an ausgab call is for an interaction that counts as a scatter: those
+ * of photons, and the annihilation of positrons. Other calls can be on for
+ * variance reduction, e.g. before and after bremsstrahlung, and do not count. */
+static bool isScatterCall(int iarg) {
+    switch (iarg) {
+    case EGS_Application::BeforeAnnihFlight:
+    case EGS_Application::BeforeAnnihRest:
+    case EGS_Application::BeforePair:
+    case EGS_Application::BeforeCompton:
+    case EGS_Application::BeforePhoto:
+    case EGS_Application::BeforeRayleigh:
+        return true;
+    default:
+        return false;
+    }
+}
+
 int EB_Application::ausgab(int iarg) {
 
     bool is_photon = top_p.q == 0;
@@ -2395,12 +2412,12 @@ int EB_Application::ausgab(int iarg) {
         return 0;
     }
 
-    /* track scattering with latch bits if required */
-    if (score_scat && (iarg > AfterTransport) && !in_source) {
+    /* track scattering with latch bits if required. The particle is flagged
+     * just before it interacts: EGSnrc copies its latch to all the particles
+     * that the interaction produces, fluorescent photons included, so each
+     * interaction counts once. */
+    if (score_scat && !in_source && isScatterCall(iarg)) {
         latch_control.addScatter(&top_p);
-        for (int ip=the_stack->npold-1; ip < the_stack->np; ip++) {
-            latch_control.addScatter(the_stack->latch[ip]);
-        }
     }
 
     bool next_is_source = ginfo.isSource(irnew);

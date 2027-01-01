@@ -1,0 +1,93 @@
+# Electrons that leave a source. See test.py.
+
+:start run control:
+    ncase = 20000
+:stop run control:
+
+:start rng definition:
+    type = ranmar
+    initial seeds = 51 27
+:stop rng definition:
+
+:start media definition:
+    AE = 0.521
+    UE = 2.511
+    AP = 0.001
+    UP = 2.000
+    material data file = $EGS_HOME/egs_brachy/lib/media/material.dat
+:stop media definition:
+
+:start run mode:
+    run mode = normal
+:stop run mode:
+
+:start geometry definition:
+
+    :start geometry:
+        name = phantom
+        library = egs_spheres
+        radii = 0.2 0.4 0.6 1
+        :start media input:
+            media = CALCIFICATION_ICRU46
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = source
+        library = egs_spheres
+        radii = 0.001
+        :start media input:
+            media = AIR_TG43
+        :stop media input:
+    :stop geometry:
+
+    :start geometry:
+        name = phantom_w_source
+        library = egs_genvelope
+        base geometry = phantom
+        inscribed geometries = source
+    :stop geometry:
+
+    source geometries = source
+    phantom geometries = phantom
+    simulation geometry = phantom_w_source
+
+:stop geometry definition:
+
+:start source definition:
+    :start source:
+        name = point
+        library = egs_point_source
+        position = 0 0 0
+        charge = -1
+        :start spectrum:
+            type = monoenergetic
+            energy = 1.0
+        :stop spectrum:
+    :stop source:
+
+    :start transformations:
+        :start transformation:
+            translation = 0 0 0
+        :stop transformation:
+    :stop transformations:
+
+    simulation source = point
+:stop source definition:
+
+:start scoring options:
+    score tracklength dose = yes
+    score scatter dose = yes
+    muen file = $EGS_HOME/egs_brachy/lib/muen/materials_1500keV.muendat
+    muen for media = CALCIFICATION_ICRU46
+:stop scoring options:
+
+:start MC transport parameter:
+    Global ECUT = 0.521
+    Global PCUT = 0.010
+:stop MC transport parameter:
+
+:start variance reduction:
+    split brem photons = 50
+    russian roulette = no
+:stop variance reduction:
