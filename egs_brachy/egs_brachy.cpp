@@ -2416,7 +2416,7 @@ void EB_Application::initPhotonWalk(EGS_Input *vr) {
     walk_src_z0 = cyl[1];
     walk_src_z1 = cyl[2];
 
-    if (phantom_geoms.size() != 1 || nsources != 1 || run_mode != RM_NORMAL || score_scat || !score_tlen ||
+    if (phantom_geoms.size() != 1 || nsources != 1 || run_mode != RM_NORMAL || !score_tlen ||
             extra_scoring_reg.size() || spectrum_scorers.size() || phsp) {
         egsFatal("photon walk: only for one phantom, one source, a normal run and plain dose scoring\n");
     }
