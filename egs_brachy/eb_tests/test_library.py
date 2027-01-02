@@ -471,6 +471,21 @@ def test_spectrum_runs(spectrum, sandbox, tmp_path):
     run_text(sandbox, text, tmp_path)
 
 
+def test_rh106_mean_energy():
+    """The mean energy of the beta particles of Rh-106 is 1.415 MeV in the data of LNHB"""
+    with open(os.path.join(LIB_DIR, "spectra", "Rh106_ICRU72_line.spectrum")) as f:
+        lines = [line.split(",") for line in f.readlines()[1:] if line.strip()]
+    lines = [[float(x) for x in line] for line in lines]
+    (number, _, mode), points = lines[0], lines[1:]
+    assert mode == 3 and number == len(points), "a continuous spectrum with all points is expected"
+    total = mean = 0
+    for (e1, p1), (e2, p2) in zip(points, points[1:]):
+        # the probability is linear between two points
+        total += (e2 - e1) * (p1 + p2) / 2
+        mean += (e2 - e1) * (p1 * (2 * e1 + e2) + p2 * (e1 + 2 * e2)) / 6
+    assert mean / total == pytest.approx(1.415, abs=0.01)
+
+
 # a line of data of a spectrum file: an energy and a probability, as egs++
 # reads them (separated by a comma, spaces or tabs)
 DATA_LINE_RE = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*[,\s]\s*[-+]?(\d+\.?\d*|\.\d+)")
