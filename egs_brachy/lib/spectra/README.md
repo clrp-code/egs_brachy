@@ -14,10 +14,10 @@ an egs++ source. All are photon spectra except that of Rh-106.
 | Cs-137 | `Cs137_NNDC_2.6_line.spectrum` | NNDC, NuDat 2.6 |
 | Yb-169 | `Yb169_NNDC_2.6_line.spectrum` | NNDC, NuDat 2.6 |
 | Ir-192 | `Ir192_NNDC_2.6_line.spectrum` | NNDC, NuDat 2.6 |
-| Rh-106 | `Rh106_ICRU72_line.spectrum` | Beta spectrum; see the first line of the file |
+| Rh-106 | `Rh106_ICRU72_line.spectrum` | ICRU Report 72, with corrected energies (see below). Beta spectrum, for a source of electrons (`charge = -1`) |
 
-These are the spectra of the CLRP TG-43 database (version 2): Safigholi et
-al., Med. Phys. 47 (2020) 4656-4669 for Pd-103, I-125 and Cs-131, and
+The photon spectra are those of the CLRP TG-43 database (version 2): Safigholi
+et al., Med. Phys. 47 (2020) 4656-4669 for Pd-103, I-125 and Cs-131, and
 Safigholi et al., Med. Phys. 50 (2023) 1928-1941 for the other photon
 emitters. The air kerma per history of every source model in
 `lib/geometry/sources` was calculated with the recommended spectrum of its
@@ -27,9 +27,19 @@ The other files (`I125_TG43.spectrum`, `Pd103_TG43.spectrum`,
 `Ir192_NNDC.spectrum`, `Ir192_bare_1993.spectrum`) are older or alternative
 spectra. They are not the ones of the database.
 
+The Rh-106 file is a continuous spectrum and not a line spectrum, in spite of
+its name. It has the beta particles of Rh-106 only: not its photons, and not
+the beta particles of Ru-106, which have less than 40 keV. Before version
+2027, all energies were one step (88.5 keV) too high, with a mean of 1.50 MeV,
+and were sampled as 40 separate energies. They were corrected by a comparison
+with a calculated spectrum, not with the report, and the last point, at the
+endpoint energy of 3.54 MeV, was added. The mean is now 1.418 MeV, and 1.415
+MeV in the data of LNHB.
+
 ## The spectrum sets what a history is
 
-A history of egs_brachy is one photon sampled from the spectrum. The
+A history of egs_brachy is one particle sampled from the spectrum: a photon, or
+an electron for the Rh-106 file. The
 intensities of the spectrum are normalised to one when it is read, so every
 quantity "per history" is per photon of that spectrum, not per decay. The
 number of photons per decay is different for each spectrum file, because the
