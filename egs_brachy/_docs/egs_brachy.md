@@ -2431,7 +2431,8 @@ spectrum source must not be combined with doses calculated with an
 `egs_radionuclide_source`, but it can be combined with doses calculated from a
 phase space file that was generated with the same spectrum source.  The
 air-kerma strength per history values in the library `.geom` files were
-calculated with the library spectra and are per emitted photon; to use an
+calculated with the library spectra (for Co-60, with the one before version
+2027, see `lib/spectra/README.md`) and are per emitted photon; to use an
 `egs_radionuclide_source`, recalculate the air-kerma strength per history with
 that source.
 

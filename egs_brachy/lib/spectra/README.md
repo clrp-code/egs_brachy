@@ -7,7 +7,7 @@ an egs++ source. All are photon spectra except that of Rh-106.
 
 | Radionuclide | File | Origin |
 |---|---|---|
-| Co-60 | `bareco60_line.spectrum` | Two gamma lines of equal intensity |
+| Co-60 | `bareco60_line.spectrum` | LNHB, the two main gamma lines (see the end of this file) |
 | Pd-103 | `Pd103_NNDC_2.6_line.spectrum` | NNDC, NuDat 2.6 |
 | I-125 | `I125_NCRP_line.spectrum` | NCRP Report 58 |
 | Cs-131 | `Cs131_NNDC_2.6_line.spectrum` | NNDC, NuDat 2.6 |
@@ -21,7 +21,9 @@ et al., Med. Phys. 47 (2020) 4656-4669 for Pd-103, I-125 and Cs-131, and
 Safigholi et al., Med. Phys. 50 (2023) 1928-1941 for the other photon
 emitters. The air kerma per history of every source model in
 `lib/geometry/sources` was calculated with the recommended spectrum of its
-radionuclide, which the `source data` block of the model names.
+radionuclide, which the `source data` block of the model names. Co-60 is the
+exception, for now: its spectrum was corrected after these calculations (see
+the end of this file).
 
 The other files (`I125_TG43.spectrum`, `Pd103_TG43.spectrum`,
 `Ir192_NNDC.spectrum`, `Ir192_bare_1993.spectrum`) are older or alternative
@@ -93,3 +95,25 @@ Spectra with different lines also change the results in a second, smaller way:
 the relative intensities of the photons that do leave the source are not the
 same, and this changes the dose-rate constant and the other TG-43 parameters
 slightly. The table above does not separate the two effects.
+
+## The Co-60 spectrum
+
+`bareco60_line.spectrum` has the energies and the photons per decay of the
+evaluation of R. G. Helmer (2006) in the Table de Radionucléides of LNHB
+(http://www.lnhb.fr/nuclides/Co-60_tables.pdf): 1173.228(3) keV, 0.9985(3), and
+1332.492(4) keV, 0.999826(6). The energies are those of Helmer and van der
+Leun, Nucl. Instrum. Methods A 450 (2000) 35-70.
+
+Before version 2027, the energies were 1.176 and 1.335 MeV, about 0.2% too
+high. These are the upper edges of the two bins with photons in
+`bareco60.spectrum` of EGSnrc, a histogram with the same title. Those bins are
+1 keV wide and do not contain the energies of the lines. They probably come from
+`co60.spectrum` of EGSnrc (Rogers et al., 1987), in which the lines are in bins
+of 10 keV with upper edges at 1.175 and 1.335 MeV.
+
+The air kerma per history of the Co-60 source models is still that of the old
+energies, until the next version of the CLRP TG-43 database. With the new
+energies, the dose and the air kerma per history are about 0.15% lower, so
+doses in Gy that use the air kerma per history of these models are about 0.15%
+too low until then. To avoid this, give your own `air kerma per history`,
+calculated with the new spectrum, in the `absolute dose` block.
