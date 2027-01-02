@@ -70,7 +70,7 @@
         radii =  0.039
 
 	    :start media input:
-           media = Ti AIR_TG43    # PEEK AIR_TG43
+           media = PEEK AIR_TG43
            set medium = 0 0	
         :stop media input:
 		 
