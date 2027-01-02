@@ -14,7 +14,7 @@ an egs++ source. All are photon spectra except that of Rh-106.
 | Cs-137 | `Cs137_NNDC_2.6_line.spectrum` | NNDC, NuDat 2.6 |
 | Yb-169 | `Yb169_NNDC_2.6_line.spectrum` | NNDC, NuDat 2.6 |
 | Ir-192 | `Ir192_NNDC_2.6_line.spectrum` | NNDC, NuDat 2.6 |
-| Rh-106 | `Rh106_ICRU72_line.spectrum` | ICRU Report 72, with corrected energies (see below). Beta spectrum, for a source of electrons (`charge = -1`) |
+| Rh-106 | `Rh106_ICRU72_line.spectrum` | ICRU Report 72, Table A.3. Beta spectrum, for a source of electrons (`charge = -1`) |
 
 The photon spectra are those of the CLRP TG-43 database (version 2): Safigholi
 et al., Med. Phys. 47 (2020) 4656-4669 for Pd-103, I-125 and Cs-131, and
@@ -31,10 +31,9 @@ The Rh-106 file is a continuous spectrum and not a line spectrum, in spite of
 its name. It has the beta particles of Rh-106 only: not its photons, and not
 the beta particles of Ru-106, which have less than 40 keV. Before version
 2027, all energies were one step (88.5 keV) too high, with a mean of 1.50 MeV,
-and were sampled as 40 separate energies. They were corrected by a comparison
-with a calculated spectrum, not with the report, and the last point, at the
-endpoint energy of 3.54 MeV, was added. The mean is now 1.418 MeV, and 1.415
-MeV in the data of LNHB.
+and were sampled as 40 separate energies. The file now has the 41 points of the
+table, from 0 to the endpoint energy of 3.54 MeV. The mean is 1.418 MeV, and
+1.415 MeV in the data of LNHB.
 
 ## The spectrum sets what a history is
 
