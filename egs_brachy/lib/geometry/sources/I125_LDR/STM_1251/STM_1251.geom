@@ -1,12 +1,16 @@
 # seed name: I125- STM_1251
-# air kerma: 3.51032E-14
+# air kerma: 4.05109E-14
 
 # Data of this source model, for the conversion to absolute dose.
 # The air kerma per history is the air-kerma strength per history (Gy cm^2),
 # for histories sampled from the air kerma spectrum.
+# Calculated with this model in January 2027 (statistical uncertainty 0.03%).
+# The value before, 3.51032E-14, was that of a model with a gold rod of
+# 0.018 cm radius. That is the diameter of the rod: Kirov and Williamson,
+# Med. Phys. 29, 262 (2002).
 :start source data:
     nuclide = I-125
-    air kerma per history = 3.51032E-14
+    air kerma per history = 4.05109E-14
     air kerma spectrum = I125_NCRP_line.spectrum
 :stop source data:
 
